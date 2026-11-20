@@ -174,7 +174,8 @@ def test_pnone_with_spf_hardfail_and_dkim_is_not_overstated():
     f = next(f for f in r["reason_chain"] if f["code"] == "SPF_WITHOUT_ENFORCEMENT")
     assert f["severity"] == "medium"
     assert f["evidence"] == "authnone.test: v=spf1 include:_spf.vendor.test -all"
-    assert f["explanation"] == r["summary"]
+    assert f["explanation"] != r["summary"] and f["explanation"] not in r["summary"]
+    assert "Today:" in f["explanation"] and "At p=quarantine:" in f["explanation"]
     assert "DMARC_NONE_NO_RUA" in drivers(r)
 
 

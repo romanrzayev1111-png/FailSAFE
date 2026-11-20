@@ -308,7 +308,13 @@ def _spf_without_enforcement(domain, spf, dkim, d, findings) -> bool:
         "Add a rua= address, review the reports, then move DMARC to p=quarantine and p=reject."
         if not d["rua"] else "Review the rua reports, then move DMARC to p=quarantine and p=reject.",
     ))
-    findings[-1]["explanation"] = _no_enforcement_text(domain, d)
+    # Deliberately different from the headline summary: this explains the mechanics.
+    findings[-1]["explanation"] = (
+        "Today: a forged message from a server not in the SPF record gets SPF fail and carries no valid "
+        "DKIM signature, so it fails DMARC; p=none then asks the receiver to deliver it anyway, and only "
+        "receivers with their own SPF-fail rules will reject or spam it. At p=quarantine: every receiver "
+        "that honours DMARC sends that same message to spam."
+    )
     return True
 
 
