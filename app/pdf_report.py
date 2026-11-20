@@ -48,6 +48,10 @@ def build_pdf(verdict: dict, roadmap: dict, start: date, inventory: dict | None 
     pdf.add_page()
     pdf.heading(verdict["domain"], 22)
     pdf.paragraph(f"{verdict['verdict']}  |  Scan date {start.isoformat()}")
+    if verdict.get("offline"):
+        # Same rule as every HTML page: cached results are never presented as a live scan.
+        pdf.paragraph(f"Cached DNS data captured {verdict.get('cached_at') or 'earlier'} "
+                      "(offline demo mode), not a live scan.")
     pdf.heading("Executive summary")
     for paragraph in executive_summary(verdict, roadmap, inventory):
         pdf.paragraph(paragraph)

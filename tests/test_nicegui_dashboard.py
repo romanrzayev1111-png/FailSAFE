@@ -103,3 +103,27 @@ def test_roadmap_dates_and_pdf_export():
     pdf = build_pdf(verdict, plan, start, inventory)
     assert pdf.startswith(b"%PDF-")
     assert pdf.rstrip().endswith(b"%%EOF")
+
+
+def _pdf_text(pdf: bytes) -> str:
+    import re
+    import zlib
+    chunks = []
+    for stream in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", pdf, re.S):
+        try:
+            chunks.append(zlib.decompress(stream))
+        except zlib.error:
+            chunks.append(stream)
+    return b" ".join(chunks).decode("latin-1")
+
+
+def test_pdf_marks_cached_offline_data():
+    raw_scan = scan("pnone.test")
+    live = evaluate(raw_scan) | {"records": raw_scan}
+    plan = build_roadmap(live)
+    assert "offline demo mode" not in _pdf_text(build_pdf(live, plan, date(2026, 11, 20)))
+
+    cached = live | {"offline": True, "cached_at": "2026-11-20T16:22:56Z"}
+    text = _pdf_text(build_pdf(cached, plan, date(2026, 11, 20)))
+    assert "Cached DNS data captured 2026-11-20T16:22:56Z" in text
+    assert "not a live scan" in text
