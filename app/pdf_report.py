@@ -64,6 +64,8 @@ def build_pdf(verdict: dict, roadmap: dict, start: date, inventory: dict | None 
     for finding in verdict["reason_chain"]:
         pdf.heading(f"{finding['severity'].upper()}  |  {finding['title']}", 11)
         pdf.paragraph(finding["evidence"])
+        if finding.get("explanation"):
+            pdf.paragraph(finding["explanation"])
         pdf.paragraph(finding["fix"])
 
     if inventory and roadmap["inventory_used"]:

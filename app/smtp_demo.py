@@ -13,12 +13,13 @@ from hmac import compare_digest
 from aiosmtpd.smtp import SMTP
 
 from app.collector import get_txt, normalize_domain
+from app.simulator import decide
 
 CHALLENGE_TTL = 15 * 60
 DEMO_FROM = "audit@northwind.example"
 DEMO_ENVELOPE = "delivery@transport.example"
 DEMO_RECIPIENT = "capture@inbox.example"
-DISPOSITIONS = {"none": "Monitor", "quarantine": "Quarantine", "reject": "Reject"}
+DEMO_POLICIES = ("none", "quarantine", "reject")
 
 
 @dataclass(frozen=True)
@@ -64,14 +65,14 @@ def verify_challenge(challenge: Challenge, lookup=get_txt) -> dict:
 
 
 def demo_preview(policy: str) -> dict:
-    if policy not in DISPOSITIONS:
+    if policy not in DEMO_POLICIES:
         return {"error": "Select p=none, p=quarantine or p=reject."}
     return {
         "header_from": DEMO_FROM,
         "envelope_from": DEMO_ENVELOPE,
         "recipient": DEMO_RECIPIENT,
         "dmarc": "fail",
-        "disposition": DISPOSITIONS[policy],
+        "disposition": decide(False, policy)["label"],
         "error": None,
     }
 

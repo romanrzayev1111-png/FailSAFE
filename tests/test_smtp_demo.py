@@ -32,7 +32,11 @@ def test_invalid_ownership_domain_returns_an_error(bad):
     assert create_challenge(bad)["error"]
 
 
-@pytest.mark.parametrize(("policy", "action"), [("none", "Monitor"), ("quarantine", "Quarantine"), ("reject", "Reject")])
+@pytest.mark.parametrize(("policy", "action"), [
+    ("none", "Delivered to inbox"),
+    ("quarantine", "Sent to spam / quarantine"),
+    ("reject", "Rejected at SMTP"),
+])
 def test_demo_uses_synthetic_addresses(policy, action):
     result = demo_preview(policy)
     assert result["header_from"] == DEMO_FROM

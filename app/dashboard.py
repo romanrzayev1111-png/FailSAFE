@@ -224,6 +224,8 @@ class Dashboard:
                         ui.label(finding["severity"].upper()).classes(f"fs-pill {style}")
                         ui.label(finding["title"]).classes("fs-card-title")
                     ui.label(finding["evidence"]).classes("fs-muted")
+                    if finding.get("explanation"):
+                        ui.label(finding["explanation"]).classes("fs-muted")
                     ui.label(finding["fix"])
 
     def dns_fixes(self, plan: dict, records: dict) -> None:

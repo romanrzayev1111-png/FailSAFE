@@ -396,11 +396,19 @@ def executive_summary(verdict, roadmap, inventory=None) -> list[str]:
                  "each recipient's provider, and results are inconsistent."]
     else:
         paras = [VERDICT_PLAIN.get(verdict.get("verdict"), "{d} was assessed.").format(d=d)]
-    serious = [f for f in chain if f.get("severity") in ("critical", "high")]
-    if serious:
-        top = PLAIN_FINDING.get(serious[0]["code"], serious[0]["title"].rstrip(".")).format(d=d)
-        paras.append(f"The audit found {len(serious)} serious issue{'s' if len(serious) != 1 else ''}. "
-                     f"The most important: {top}.")
+    if chain:
+        counts = {}
+        for f in chain:
+            counts[f.get("severity")] = counts.get(f.get("severity"), 0) + 1
+        names = {"critical": "critical", "high": "high", "medium": "medium", "low": "low", "info": "informational"}
+        parts = [f"{counts[s]} {names[s]}" for s in names if counts.get(s)]
+        text = (f"The audit recorded {len(chain)} finding{'s' if len(chain) != 1 else ''}: "
+                + ", ".join(parts) + ".")
+        serious = [f for f in chain if f.get("severity") in ("critical", "high")]
+        if serious:
+            top = PLAIN_FINDING.get(serious[0]["code"], serious[0]["title"].rstrip(".")).format(d=d)
+            text += f" The most important: {top}."
+        paras.append(text)
     if verdict.get("parked"):
         paras.append(f"{d} does not receive email, which makes it attractive to impersonate and simple to lock down.")
     if inventory and roadmap.get("inventory_used"):

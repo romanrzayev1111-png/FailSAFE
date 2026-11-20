@@ -37,6 +37,8 @@ def test_app_keeps_existing_endpoints_and_restores_history(tmp_path, monkeypatch
     history = History(str(tmp_path / "audit.db"))
     monkeypatch.setattr(main.history, "path", history.path)
     monkeypatch.setattr(main, "collect", scan)
+    monkeypatch.setattr(main, "get_addresses", lambda _domain: [])
+    monkeypatch.setattr(main, "get_mx_addresses", lambda _domain: [])
     monkeypatch.setattr(main, "get_ptr", lambda _ip: None)
     async def exercise():
         async with main.app.router.lifespan_context(main.app), AsyncClient(
@@ -54,6 +56,10 @@ def test_app_keeps_existing_endpoints_and_restores_history(tmp_path, monkeypatch
             assert response.json()["verdict"] == "SPOOFABLE"
             assert response.json()["records"]["spf"]["lookup_count"] == 1
             assert (await client.post("/api/scan", json={"domain": ""})).status_code == 400
+            simulation = await client.post("/api/simulate", json={"domain": "pnone.test"})
+            assert simulation.status_code == 200
+            assert simulation.json()["sends_email"] is False
+            assert simulation.json()["outcomes"]["reject"]["action"] == "reject"
 
             upload = await client.post("/api/rua", files={"file": (DEMO_XML.name, DEMO_XML.read_bytes())})
             assert upload.status_code == 200
