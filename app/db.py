@@ -14,6 +14,8 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
+from app.verdict import posture_score
+
 log = logging.getLogger("failsafe.db")
 
 DEFAULT_PATH = "failsafe.db"
@@ -67,6 +69,24 @@ CREATE INDEX IF NOT EXISTS change_events_domain_time ON change_events (domain, d
 CREATE INDEX IF NOT EXISTS change_events_time ON change_events (detected_at DESC);
 """
 
+# Columns added after the first release. init_db() adds whichever are missing, so old databases upgrade in place.
+# A monitored domain is a "watch". Scheduler times (next_run_at, last_run_at, claimed_until) are Unix seconds.
+MIGRATIONS = {
+    "monitored_domains": (
+        ("label", "TEXT"),
+        ("interval_seconds", "INTEGER"),          # NULL = FAILSAFE_MONITOR_INTERVAL
+        ("enabled", "INTEGER NOT NULL DEFAULT 1"),
+        ("next_run_at", "REAL"),                  # NULL = due now
+        ("last_run_at", "REAL"),
+        ("last_status", "TEXT"),                  # 'ok' | 'error'
+        ("last_error", "TEXT"),
+        ("consecutive_failures", "INTEGER NOT NULL DEFAULT 0"),
+        ("claimed_until", "REAL"),                # run lock; see claim_watch()
+    ),
+    "scans": (("score", "INTEGER"),),             # verdict.posture_score(), NULL for failed scans
+    "change_events": (("acknowledged_at", "TEXT"),),
+}
+
 
 def db_path() -> str:
     return os.environ.get("FAILSAFE_DB_PATH") or os.environ.get("FAILSAFE_DB") or DEFAULT_PATH
@@ -89,6 +109,12 @@ def init_db() -> bool:
             # Databases created before monitoring existed lack scans.seeded.
             if "seeded" not in [row[1] for row in conn.execute("PRAGMA table_info(scans)")]:
                 conn.execute("ALTER TABLE scans ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0")
+            # Scheduled watches, posture score and event acknowledgement: idempotent column additions.
+            for table, columns in MIGRATIONS.items():
+                have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+                for name, decl in columns:
+                    if name not in have:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
             conn.execute("PRAGMA journal_mode=WAL")
             conn.commit()
         return True
@@ -110,7 +136,7 @@ def _execute(sql, params=(), fetch=None):
                 conn.commit()
                 return cur.lastrowid
         except sqlite3.OperationalError as exc:
-            if attempt == 1 and "no such table" in str(exc) and init_db():
+            if attempt == 1 and ("no such table" in str(exc) or "no such column" in str(exc)) and init_db():
                 continue
             log.error("db error: %s", exc)
             return None
@@ -171,12 +197,13 @@ def save_scan(domain: str, scan: dict, verdict: dict | None, *, seeded: bool = F
         err = scan.get("error") or verdict.get("error")
         return _execute(
             "INSERT INTO scans (domain, scanned_at, verdict, summary, policy, spf_state, dkim_state, offline, "
-            "cached_at, error, findings_json, records_json, seeded) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "cached_at, error, findings_json, records_json, seeded, score) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (domain, scanned_at or _now(), None if err else verdict.get("verdict"), None if err else verdict.get("summary"),
              None if err else describe_policy(scan.get("dmarc")), None if err else describe_spf(scan.get("spf")),
              None if err else describe_dkim(scan.get("dkim")),
              1 if scan.get("offline") else 0, scan.get("cached_at"), err,
-             json.dumps(verdict.get("reason_chain") or []), json.dumps(scan, default=str), 1 if seeded else 0))
+             json.dumps(verdict.get("reason_chain") or []), json.dumps(scan, default=str), 1 if seeded else 0,
+             None if err else posture_score(verdict)))
     except (TypeError, ValueError) as exc:
         log.error("could not serialise scan of %s: %s", domain, exc)
         return None
@@ -187,6 +214,7 @@ def _row(r, full=False) -> dict:
                            "dkim_state", "cached_at", "error")}
     d["offline"] = bool(r["offline"])
     d["seeded"] = bool(r["seeded"]) if "seeded" in r.keys() else False
+    d["score"] = r["score"] if "score" in r.keys() else None
     if full:
         d["findings"] = json.loads(r["findings_json"] or "[]")
         d["scan"] = json.loads(r["records_json"] or "{}")
@@ -347,6 +375,104 @@ def list_monitored() -> list[str]:
     return [r["domain"] for r in rows]
 
 
+# ---------------------------------------------------------------- watches (monitored domains with a schedule)
+
+WATCH_FIELDS = ("domain", "added_at", "label", "interval_seconds", "enabled", "next_run_at", "last_run_at",
+                "last_status", "last_error", "consecutive_failures", "claimed_until")
+
+
+def _watch(r) -> dict:
+    d = {k: r[k] for k in WATCH_FIELDS}
+    d["enabled"] = bool(d["enabled"])
+    d["consecutive_failures"] = d["consecutive_failures"] or 0
+    return d
+
+
+def add_watch(domain: str, label: str | None, interval_seconds: int | None) -> bool:
+    """Insert a new watch. False if it already exists or the write failed."""
+    if get_watch(domain):
+        return False
+    return _execute("INSERT INTO monitored_domains (domain, added_at, label, interval_seconds, enabled) "
+                    "VALUES (?, ?, ?, ?, 1)", (domain, _now(), label, interval_seconds)) is not None
+
+
+def get_watch(domain: str) -> dict | None:
+    r = _execute("SELECT * FROM monitored_domains WHERE domain = ?", (domain,), fetch="one")
+    return _watch(r) if r else None
+
+
+def list_watches() -> list[dict]:
+    rows = _execute("SELECT * FROM monitored_domains ORDER BY domain", fetch="all") or []
+    return [_watch(r) for r in rows]
+
+
+def update_watch(domain: str, **fields) -> bool:
+    """Set any of label, interval_seconds, enabled, next_run_at."""
+    allowed = {k: v for k, v in fields.items() if k in ("label", "interval_seconds", "enabled", "next_run_at")}
+    if not allowed:
+        return True
+    sets = ", ".join(f"{k} = ?" for k in allowed)
+    return _execute(f"UPDATE monitored_domains SET {sets} WHERE domain = ?",
+                    (*[int(v) if isinstance(v, bool) else v for v in allowed.values()], domain)) is not None
+
+
+def due_watches(now: float, limit: int = 50) -> list[str]:
+    """Enabled, unclaimed watches whose next run is due; never-run and most overdue first."""
+    rows = _execute(
+        "SELECT domain FROM monitored_domains WHERE enabled = 1 AND (next_run_at IS NULL OR next_run_at <= ?) "
+        "AND (claimed_until IS NULL OR claimed_until < ?) ORDER BY COALESCE(next_run_at, 0), domain LIMIT ?",
+        (now, now, limit), fetch="all") or []
+    return [r["domain"] for r in rows]
+
+
+def claim_watch(domain: str, now: float, hold_seconds: float) -> bool:
+    """Atomically take the run lock. Only one process (or --reload twin) gets True for a given run."""
+    for attempt in (1, 2):
+        try:
+            with closing(_connect()) as conn:
+                cur = conn.execute(
+                    "UPDATE monitored_domains SET claimed_until = ? "
+                    "WHERE domain = ? AND (claimed_until IS NULL OR claimed_until < ?)",
+                    (now + hold_seconds, domain, now))
+                conn.commit()
+                return cur.rowcount == 1
+        except sqlite3.OperationalError as exc:
+            if attempt == 1 and "no such" in str(exc) and init_db():
+                continue
+            log.error("db error: %s", exc)
+            return False
+        except sqlite3.Error as exc:
+            log.error("db error: %s", exc)
+            return False
+    return False
+
+
+def finish_watch(domain: str, *, now: float, ok: bool, error: str | None, next_run_at: float,
+                 consecutive_failures: int) -> bool:
+    """Record a run's outcome and release the lock."""
+    return _execute(
+        "UPDATE monitored_domains SET last_run_at = ?, last_status = ?, last_error = ?, consecutive_failures = ?, "
+        "next_run_at = ?, claimed_until = NULL WHERE domain = ?",
+        (now, "ok" if ok else "error", None if ok else (error or "scan failed")[:300], consecutive_failures,
+         next_run_at, domain)) is not None
+
+
+def spread_overdue(now: float, window: float, rand) -> int:
+    """At startup, reschedule overdue (or never-run) enabled watches across the next `window` seconds."""
+    rows = _execute("SELECT domain FROM monitored_domains WHERE enabled = 1 AND (next_run_at IS NULL OR next_run_at <= ?)",
+                    (now,), fetch="all") or []
+    for r in rows:
+        _execute("UPDATE monitored_domains SET next_run_at = ? WHERE domain = ?", (now + rand() * window, r["domain"]))
+    return len(rows)
+
+
+def ack_event(event_id: int) -> dict | None:
+    """Mark a change event acknowledged (keeps the first acknowledgement time). None if it does not exist."""
+    _execute("UPDATE change_events SET acknowledged_at = COALESCE(acknowledged_at, ?) WHERE id = ?", (_now(), event_id))
+    r = _execute("SELECT * FROM change_events WHERE id = ?", (event_id,), fetch="one")
+    return _event(r) if r else None
+
+
 def scan_by_id(scan_id: int) -> dict | None:
     r = _execute("SELECT * FROM scans WHERE id = ?", (scan_id,), fetch="one")
     return _row(r, full=True) if r else None
@@ -379,6 +505,7 @@ def _event(r) -> dict:
         except ValueError:
             d[k] = r[k]
     d["seeded"] = bool(r["seeded"])
+    d["acknowledged_at"] = r["acknowledged_at"] if "acknowledged_at" in r.keys() else None
     return d
 
 
