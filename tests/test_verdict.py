@@ -81,8 +81,17 @@ def test_enforced_has_no_problems():
 
 def test_inherited_policy_is_explained():
     r = judge("mail.enforced.test")
-    f = next(f for f in r["reason_chain"] if f["code"] == "DMARC_INHERITED")
-    assert "_dmarc.enforced.test" in f["evidence"]
+    ev = next(f for f in r["reason_chain"] if f["code"] == "DMARC_INHERITED")["evidence"]
+    assert "No DMARC record at _dmarc.mail.enforced.test" in ev
+    assert "organizational domain enforced.test" in ev
+    assert "v=DMARC1; p=reject; rua=mailto:dmarc@enforced.test" in ev
+    assert "sp is absent, so sp defaults to p=reject" in ev
+
+
+def test_inherited_policy_with_explicit_sp():
+    r = judge("news.spset.test")
+    ev = next(f for f in r["reason_chain"] if f["code"] == "DMARC_INHERITED")["evidence"]
+    assert "sp=quarantine is set" in ev and r["verdict"] == PARTIALLY_PROTECTED
 
 
 def test_evidence_quotes_triggering_record():
@@ -153,3 +162,31 @@ def test_neutral_spf_under_enforcing_dmarc_explains_no_weight(domain, code, poli
 def test_neutral_spf_without_enforcement_is_high():
     f = next(f for f in judge("neutral-none.test")["reason_chain"] if f["code"] == "SPF_NEUTRAL_ALL")
     assert f["severity"] == "high" and f["drives_verdict"]
+
+
+def test_pnone_with_spf_hardfail_and_dkim_is_not_overstated():
+    r = judge("authnone.test")
+    assert r["verdict"] == SPOOFABLE
+    assert "Anyone can send" not in r["summary"]
+    for phrase in ("SPF (-all) and DKIM configured", "p=none", "no action",
+                   "depends on each receiver", "inconsistent", "no rua"):
+        assert phrase in r["summary"], phrase
+    f = next(f for f in r["reason_chain"] if f["code"] == "SPF_WITHOUT_ENFORCEMENT")
+    assert f["severity"] == "medium"
+    assert f["evidence"] == "authnone.test: v=spf1 include:_spf.vendor.test -all"
+    assert f["explanation"] == r["summary"]
+    assert "DMARC_NONE_NO_RUA" in drivers(r)
+
+
+def test_pnone_with_rua_gets_finding_but_monitored_summary():
+    r = judge("authnonerua.test")
+    assert r["verdict"] == MONITORED_ONLY
+    f = next(f for f in r["reason_chain"] if f["code"] == "SPF_WITHOUT_ENFORCEMENT")
+    assert "no rua" not in f["explanation"]
+
+
+@pytest.mark.parametrize("domain", ["nonenorua.test", "authnone-softall.test"])
+def test_pnone_without_hardfail_and_dkim_keeps_strong_summary(domain):
+    r = judge(domain)
+    assert r["verdict"] == SPOOFABLE and r["summary"].startswith("Anyone can send")
+    assert "SPF_WITHOUT_ENFORCEMENT" not in codes(r)

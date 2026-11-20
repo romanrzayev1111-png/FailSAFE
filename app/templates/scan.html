@@ -109,8 +109,15 @@
     const box = el("section", "rounded border-2 px-5 py-4 " + (VERDICT_STYLE[r.verdict] || "border-zinc-600"));
     const top = el("div", "flex flex-wrap items-baseline justify-between gap-2");
     top.append(el("div", "font-mono text-3xl font-bold tracking-tight", r.verdict));
-    top.append(el("div", "font-mono text-xs text-zinc-400", r.domain + "  ·  " + r.scan_ms + " ms"));
+    top.append(el("div", "font-mono text-xs text-zinc-400", r.scan_ms + " ms"));
     box.append(top);
+    const scanned = el("div", "mt-1 font-mono text-xs text-zinc-400");
+    scanned.append(el("span", "text-zinc-500", "scanned "));
+    scanned.append(el("span", "font-semibold text-zinc-100", r.scanned_domain || r.domain));
+    if (r.input && r.input.toLowerCase() !== (r.scanned_domain || "").toLowerCase()) {
+      scanned.append(el("span", "text-zinc-600", "  (normalised from input: " + r.input + ")"));
+    }
+    box.append(scanned);
     box.append(el("p", "mt-2 text-zinc-200", r.summary));
     const counts = {};
     r.reason_chain.forEach((f) => counts[f.severity] = (counts[f.severity] || 0) + 1);
@@ -138,6 +145,7 @@
     if (f.drives_verdict) head.append(el("span", "font-mono text-[10px] uppercase text-zinc-500", "drives verdict"));
     head.append(el("span", "ml-auto font-mono text-[10px] text-zinc-600", f.code));
     card.append(head);
+    if (f.explanation) card.append(el("p", "mt-2 text-xs leading-relaxed text-zinc-300", f.explanation));
     card.append(el("pre", "mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded bg-black/60 px-3 py-2 font-mono text-xs text-zinc-300", f.evidence));
     const fix = el("p", "mt-2 text-xs text-zinc-300");
     fix.append(el("span", "mr-1 font-mono font-semibold uppercase text-zinc-500", "fix"));

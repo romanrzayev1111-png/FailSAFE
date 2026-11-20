@@ -87,10 +87,17 @@ def get_mta_sts(domain: str) -> dict:
 
 
 def normalize_domain(raw) -> tuple[str | None, str | None]:
-    """Clean user input into a hostname. Returns (domain, error)."""
+    """Clean user input into a hostname. Returns (domain, error).
+
+    Strips scheme, path/query/fragment, user@, port, trailing dot and a leading
+    "www." (mail policy lives on the bare domain): https://www.x.az/ -> x.az
+    """
     try:
         d = str(raw).strip().lower()
-        d = re.sub(r"^[a-z]+://", "", d).split("/")[0].split("@")[-1].split(":")[0].rstrip(".")
+        d = re.sub(r"^[a-z][a-z0-9+.-]*://", "", d)
+        d = re.split(r"[/?#]", d, maxsplit=1)[0].split("@")[-1].split(":")[0].rstrip(".")
+        if d.startswith("www.") and d.count(".") >= 2:
+            d = d[4:]
         d = d.encode("idna").decode("ascii")
         labels = d.split(".")
         if len(d) > 253 or len(labels) < 2 or not all(_LABEL_RE.match(l) for l in labels):

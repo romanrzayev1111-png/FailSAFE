@@ -61,6 +61,7 @@ def evaluate(scan) -> dict:
         s = _spf_findings(domain, spf, findings, d)
         _dkim_findings(scan.get("dkim") or {}, findings)
         out["parked"] = _parked_findings(domain, scan.get("mx") or {}, dmarc, d, findings)
+        auth_no_enforce = _spf_without_enforcement(domain, spf, scan.get("dkim") or {}, d, findings)
 
         # Decision tree: first matching branch wins.
         if d["state"] != "ok" or (d["policy"] == "none" and not d["rua"]) or s["spoofable"]:
@@ -87,6 +88,9 @@ def evaluate(scan) -> dict:
         findings.sort(key=lambda f: (SEVERITY_ORDER[f["severity"]], not f["drives_verdict"]))
         out["verdict"] = verdict
         out["summary"] = SUMMARIES[verdict].format(d=domain)
+        if verdict == SPOOFABLE and auth_no_enforce:
+            # SPF -all + DKIM exist, so "anyone can send mail that passes" overstates it.
+            out["summary"] = _no_enforcement_text(domain, d)
         out["reason_chain"] = findings
     except Exception as exc:
         out["error"] = f"verdict failed: {exc}"
@@ -144,8 +148,15 @@ def _dmarc_findings(domain, dmarc, findings) -> dict:
     state.update(policy=policy, pct=pct, rua=rua)
 
     if inherited:
-        findings.append(_f("DMARC_INHERITED", "info", f"Policy inherited from organizational domain {org}",
-                           evidence, f"Publish a record at _dmarc.{domain} if this subdomain needs its own policy."))
+        sp_tag = parsed["tags"].get("sp")
+        sp_note = (f"sp={sp_tag} is set, so subdomains get {policy}."
+                   if sp_tag is not None else
+                   f"sp is absent, so sp defaults to p={dmarc.get('p')} and subdomains get {policy}.")
+        findings.append(_f(
+            "DMARC_INHERITED", "info", f"Policy inherited from organizational domain {org}",
+            f"No DMARC record at _dmarc.{domain}. The policy comes from the organizational domain {org}: "
+            f"{where}: {record}  {sp_note}",
+            f"Publish a record at _dmarc.{domain} if this subdomain needs its own policy."))
 
     if policy == "none":
         if not rua:
@@ -269,6 +280,37 @@ def _spf_findings(domain, spf, findings, d) -> dict:
 
 
 # ---------------------------------------------------------------- DKIM / parked
+
+def _has_real_dkim(dkim) -> bool:
+    if dkim.get("error") or dkim.get("wildcard"):
+        return False
+    return any(not k.get("revoked") for k in dkim.get("found", []))
+
+
+def _no_enforcement_text(domain, d) -> str:
+    text = (f"{domain} has SPF (-all) and DKIM configured, but DMARC p=none tells receivers to take "
+            "no action on DMARC failure, so whether a forgery is blocked depends on each receiver's "
+            "own handling and is inconsistent.")
+    if not d["rua"]:
+        text += " With no rua address, the domain owner cannot see what is being sent in its name."
+    return text
+
+
+def _spf_without_enforcement(domain, spf, dkim, d, findings) -> bool:
+    """p=none + SPF -all + a real DKIM key: authentication exists but nothing enforces it."""
+    if not (d["state"] == "ok" and d["policy"] == "none" and spf.get("found")
+            and not spf.get("error") and spf.get("all_qualifier") == "-all" and _has_real_dkim(dkim)):
+        return False
+    findings.append(_f(
+        "SPF_WITHOUT_ENFORCEMENT", "medium",
+        "SPF and DKIM are configured but DMARC p=none enforces nothing",
+        f"{domain}: {spf.get('record')}",
+        "Add a rua= address, review the reports, then move DMARC to p=quarantine and p=reject."
+        if not d["rua"] else "Review the rua reports, then move DMARC to p=quarantine and p=reject.",
+    ))
+    findings[-1]["explanation"] = _no_enforcement_text(domain, d)
+    return True
+
 
 def _dkim_findings(dkim, findings):
     if dkim.get("error") or "found" not in dkim:
