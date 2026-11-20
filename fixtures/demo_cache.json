@@ -12,8 +12,8 @@
   "bakcell.com": [
    "172.66.1.247",
    "162.159.141.251",
-   "2a06:98c1:58::1f2",
-   "2606:4700:7::1f2"
+   "2606:4700:7::1f2",
+   "2a06:98c1:58::1f2"
   ],
   "innoway.az": [
    "216.198.79.1"
@@ -37,17 +37,17 @@
    "5.191.90.88"
   ]
  },
- "captured_at": "2026-11-20T16:22:56Z",
+ "captured_at": "2026-11-20T22:45:49Z",
  "mx_addresses": {
   "ada.edu.az": [
-   "52.101.68.25",
-   "52.101.91.21",
-   "52.101.68.15",
-   "52.101.209.28",
-   "2a01:111:f403:ca04::d",
-   "2a01:111:f403:ca21::8",
-   "2a01:111:f403:ca48::10",
-   "2a01:111:f403:ca48::a"
+   "52.101.73.155",
+   "52.101.68.29",
+   "52.101.68.39",
+   "52.101.91.159",
+   "2a01:111:f403:ca3c::6",
+   "2a01:111:f403:ca48::c",
+   "2a01:111:f403:ca09::28",
+   "2a01:111:f403:ca38::8"
   ],
   "azercell.com": [
    "5.191.90.87",
@@ -74,7 +74,7 @@
  },
  "scans": {
   "ada.edu.az": {
-   "cached_at": "2026-11-20T16:22:59Z",
+   "cached_at": "2026-11-20T22:45:52Z",
    "dkim": {
     "checked": [
      "default",
@@ -97,6 +97,7 @@
     "error": null,
     "found": [
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "default._domainkey.ada.edu.az",
       "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz55GUwTPW93dnJr5atZhZYHQD8yfJK7gjFvGZbF3tqkj/V77JksoTIpvalgyOc2Fmh8BxkUaHjp3KvrsoCRZpiFKAojzTbQi1IcjfA+r+3v2W5zNnfe7A5+st0DOOJ4aSZXCv27TOmmZHHjqlmanoJH/NzOSRWtdvUkrHy8eVUN5JOdI1SPBclW/CpB33+IVf37CTclFX2SwFtWkNPeaWNL4NZTzGM8J+GHF8Lhq8eVsrQR8NbxHFSn5v3qjMqyWhss7pm29sAeLTpyYmHzt6VFHafAUMYVRh0nyJP+/tDTUAVZ3aCq8jblg/Q6Q93RvnpejZ5W/HK8f63cmGWq4/QIDAQAB;",
@@ -105,6 +106,7 @@
       "testing": false
      },
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "dkim._domainkey.ada.edu.az",
       "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAn0zBOq9kJCX9+J30CV32Y4QOsAd6eZ7C4PyDj6KOK7trNZ8LP/LBOOvcrRT24YAZkC6v7bHV+bkoYOuW/r86pUQ2nugIEuotZJJKCbBxptaovH5uYxR846bcSejeQZ48SoixOmsh3tyLrwq1sqsYfkwowaWs3gpCSqlsviG1TvkVxQr2EylaHx91qCtaQ1aB0TaCajs86/Kz461DOwLR/KLNjC7tj/ZeeY6TmQPZ+cEu4IPIADUFnL4XQOcmcHM84N3E8pXRYJA+1Pe1W2Yd5hNB4z6PgYUI/Uu6iDCDaSIY7ZgMLt9t8u8SmoURgQ7jIFJ1R61gsw0BOTu08aVlZwIDAQAB",
@@ -231,7 +233,7 @@
    }
   },
   "azercell.com": {
-   "cached_at": "2026-11-20T16:22:59Z",
+   "cached_at": "2026-11-20T22:45:53Z",
    "dkim": {
     "checked": [
      "default",
@@ -254,6 +256,7 @@
     "error": null,
     "found": [
      {
+      "key_bits": 1024,
       "key_type": "rsa",
       "name": "default._domainkey.azercell.com",
       "record": "v=DKIM1; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCP2ObQPc9yh5hjYiscdPt5GpLJajU0IAejMc1sHCBvTj5lxnj/C+ZGr6m4qK1v+Z3YEnOh2zHlUOAuBLn/KNJnRHR1j0+DF9CbaqzRN9OL5yV+bmnd8LKzbZldgzutE/fefr6XexEEjzGHYFc43cTzRMHrLyDDGeNY6P9EgZ6zuQIDAQAB;",
@@ -262,6 +265,7 @@
       "testing": false
      },
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "s1._domainkey.azercell.com",
       "record": "k=rsa; t=s; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4GsTVqP+GxpXLOXwB2qrB990Qcw5m1yk72MwZ1XqX/P0axfKu58mfLBy+r3uEvfIJtT6AbuzU+EvFxtK7NCF2B4fPhq0fNpjdxQK87Y9Kpm9MGA4Y89FIaJw/yPTxBtx5Y00Zqv/dLMCnXgcZNJAFLmz9us+GOhIplhYUzflBYPk9uxomxuP22MMbL4yUesx1h7Ycltv5uTl+onVvnARIgRq3oyUs1VTycuHYzdno+ffVJvEGBHtb4zjjW5DDh2/OtemZL0ddwqsbCltV0bb5dPEhkXVQrLKA0HYn7W6v+2bDlHeRy/N9u1bEBUkAeqCaVpS9UGN/NgbteOsH1nMKwIDAQAB",
@@ -270,6 +274,7 @@
       "testing": false
      },
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "s2._domainkey.azercell.com",
       "record": "k=rsa; t=s; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1fysbEdrvZ8yTe7Xq3WWkLeaBeXRBVdyIH5nuADtfPtPbIDfesugVwrywkKh35LQbIxM24NO3yRLrpQ2WO2eH6W5taCA1FZHHKQijUprjmTcPZTxw48/62+LDheX+RyxAotyn/Yan8hNkMPJ2e5zgtz/X+6c4vPvHknSy9B8c8RUfsicoLOw5yrZVEFDL8QBNPmhGC6QsELnwLO2kHM0pnUjoPwISjAfj93Ev9i+xfWvf8ix1AZv0dYtYxUD0qn76nxw8ket12xLz1du60Bh5q/mm+V+pl4e2KzD0FkzHkBi1S8BpSh67ih4cdQUTljdbuGYqNaBWFxqAGH3jkpvewIDAQAB",
@@ -368,7 +373,7 @@
    }
   },
   "bakcell.com": {
-   "cached_at": "2026-11-20T16:22:56Z",
+   "cached_at": "2026-11-20T22:45:49Z",
    "dkim": {
     "checked": [
      "default",
@@ -391,6 +396,7 @@
     "error": null,
     "found": [
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "mail._domainkey.bakcell.com",
       "record": "k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvLS6NW/vp8g033/sP7HCYvbvqKzK7NnmFjiH/9YGw4cOzS/M8jSmJqKtN+1WSOB0U00MDHMxJZXUAT7mXs25+6CcqYADkjk5rb38I4oyMkURNTNgTNOUqgKQ8L+/G+RCiMEY/2OxeSIm+ZvdCmJ31wI7Bgd7bEGfd+O87IuKIH1hkQcNzNvJRTKTHRFmDrs1jIwhMNvD9n96N6CnYIc0XYlkJjAf5jC2M1KIb3CDdAlgLJkC/mJKm46MJkZhdjF+g6Qu0RPS31RzTcwvMmdPIo3j4UA2cBhdOpdYu6OUFF3LEeiDhTomVqw6RTgypVVllY8whjuNtxW8dTB4Ujfo7QIDAQAB",
@@ -477,7 +483,7 @@
    }
   },
   "bbc.co.uk": {
-   "cached_at": "2026-11-20T16:23:06Z",
+   "cached_at": "2026-11-20T22:45:57Z",
    "dkim": {
     "checked": [
      "default",
@@ -606,7 +612,7 @@
    }
   },
   "example.com": {
-   "cached_at": "2026-11-20T16:23:06Z",
+   "cached_at": "2026-11-20T22:45:54Z",
    "dkim": {
     "checked": [
      "default",
@@ -629,6 +635,7 @@
     "error": null,
     "found": [
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "default._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -637,6 +644,7 @@
       "testing": false
      },
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "google._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -645,6 +653,7 @@
       "testing": false
      },
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "selector1._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -653,6 +662,7 @@
       "testing": false
      },
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "selector2._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -661,6 +671,7 @@
       "testing": false
      },
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "k1._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -669,6 +680,7 @@
       "testing": false
      },
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "k2._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -677,6 +689,7 @@
       "testing": false
      },
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "s1._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -685,6 +698,7 @@
       "testing": false
      },
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "s2._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -693,6 +707,7 @@
       "testing": false
      },
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "mail._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -701,6 +716,7 @@
       "testing": false
      },
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "dkim._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -709,6 +725,7 @@
       "testing": false
      },
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "zoho._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -717,6 +734,7 @@
       "testing": false
      },
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "sendgrid._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -725,6 +743,7 @@
       "testing": false
      },
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "mandrill._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -733,6 +752,7 @@
       "testing": false
      },
      {
+      "key_bits": null,
       "key_type": "rsa",
       "name": "smtp._domainkey.example.com",
       "record": "v=DKIM1; p=",
@@ -812,7 +832,7 @@
    }
   },
   "github.com": {
-   "cached_at": "2026-11-20T16:22:59Z",
+   "cached_at": "2026-11-20T22:45:56Z",
    "dkim": {
     "checked": [
      "default",
@@ -835,6 +855,7 @@
     "error": null,
     "found": [
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "google._domainkey.github.com",
       "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAj6T5sl/RwdSqGoYWaWaFbS2UAeyPrEmd0gogocmRfS441qwR8/0KB81Hw89P0l4YiFRrXYk7NVIGfyCRHAYYZUzCkGeOysI2EjgzLFhd/NEsbRzOEc/kWkK/RO6JFq/5lOn6M9AZw/ap9tds4JG9ApgNNdSpPxp9DmvpsOSgNMVflRxQFrk3kdS4RNAPKu/OPoA7dlR/A/pECryjRoYgENtDXzdnK70HgCekems6UDzxDj61cjyoKoXtEMF/QsaHEQ1Gjfv014rDJBsubk/kT5VqHkWHa/ia68Z5r228Ety/wFfQNjXTx/J7KGZ9GkZlKED659eiJcLnWcKDSiQlhwIDAQAB",
@@ -843,6 +864,7 @@
       "testing": false
      },
      {
+      "key_bits": 1024,
       "key_type": "rsa",
       "name": "selector1._domainkey.github.com",
       "record": "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxZC/z2cK+2s1f/ktzSDSeFzkfIHrjwtGFsfKMAYvKaXjPVNzKykpbXBkX5nB7dVUTFttda7aROr2iSrIseQ27Ui+4rUZVzgFanE8RaXhYM9n5wPKNv8GtLJk7JgcsYZ7ErgID4uW2sEYyV/dnRYw6rDzOaeRKkKELTUfJI5ebLQIDAQAB;",
@@ -851,6 +873,7 @@
       "testing": false
      },
      {
+      "key_bits": 1024,
       "key_type": "rsa",
       "name": "k1._domainkey.github.com",
       "record": "k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDbNrX2cY/GUKIFx2G/1I00ftdAj713WP9AQ1xir85i89sA2guU0ta4UX1Xzm06XIU6iBP41VwmPwBGRNofhBVR+e6WHUoNyIR4Bn84LVcfZE20rmDeXQblIupNWBqLXM1Q+VieI/eZu/7k9/vOkLSaQQdml4Cv8lb3PcnluMVIhQIDAQAB;",
@@ -859,6 +882,7 @@
       "testing": false
      },
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "k2._domainkey.github.com",
       "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv2aC2KjGKLOwTweBY5A9RpjsxaBXR9r7OAU6U8/zn92ivImI75naUujWbItRI/QmL1jy5PWGqLwoUA0b90ObWaLDc+i9MtTNmGeWO009hr20fIxhGg6XBT2kjZ1DTThopSe1nAndsupmcBwlQ5Q6LJ+ZAxLcujnPIxM0ZBLmgpkv8u6RfY4eFP8OLvdAW3oSuB0DyLDigQX4Sj8wBO4YIdQH6AAmBeOsidsKAFNFUCpc3vCxtBDR12U+cBg724l3sBkMQ8evnz6idnqxq9QAVYh8k4kJ+RP+6cqTdy7LjIm8xY/bQNpQIpGUAuDo2DjLcCDun9DAI4Q/3z+Q0o9QuQIDAQAB;",
@@ -867,6 +891,7 @@
       "testing": false
      },
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "s1._domainkey.github.com",
       "record": "k=rsa; t=s; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyn3fMCVpb7ryIRKOGXhXVGYmsWUitNlSckqGHOwNFZgFadplOrD+Qzf1XQkP7MH/VB/97DsAAJGtEXW1Uq71Hjnfr/DuBN/YfjF/gU70qEFb7q1sdIiNtjFL2TkOpoW+X/bhhPNheW/fYwyFb6ZHFM6LTgXyuimWRHTOUP3VjZzhNVda79nt+2WZYbS4l8HdMgWpTNHjpVw5PtXESA9KBg/evSRk5fIaXIX5eRXW3baoV9yVzD8O29/IL/DiSk+yNvaO0EHL5c4yGuZJhGzvpiznb2IDVdemJK4Dqzdy5FTN/SGYZhAEr7MguG3Z314hMS2scgMsOMgB64uj/6+6UwIDAQAB",
@@ -875,6 +900,7 @@
       "testing": false
      },
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "s2._domainkey.github.com",
       "record": "k=rsa; t=s; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnNt2/H6bKs99C6DAaokPp62KN9mKaD20D1PBakkObejkJvzM6Un/fKHPeI2/qXdvFFBPQE3mxMNoe+hwBVDgMgCuZEn8J6gZYI4amITure9/ny6+GaNVRoH2m6xAtWwKINkKxMayGiehkWlRVb7D23F0U8y+VDHKQFz1bnXA5jDpcDiMXy8i2lV5vEys+qt+1WGhDKCAwamT8c3xkZz8aXMJaXYCiN2HMgHDU81+mVCk4+u6mY+a98APVfFhsQ0KCq/mVZXaXTV06QrG9M5PtBHUFW7VtwXKp+AFrAut0KW1NnwaA5IGA5sc+n9dma7bSqdfGS+ixdSmJ69NwmYSHwIDAQAB",
@@ -1021,7 +1047,7 @@
    }
   },
   "google.com": {
-   "cached_at": "2026-11-20T16:23:06Z",
+   "cached_at": "2026-11-20T22:45:56Z",
    "dkim": {
     "checked": [
      "default",
@@ -1124,7 +1150,7 @@
    }
   },
   "gov.az": {
-   "cached_at": "2026-11-20T16:23:09Z",
+   "cached_at": "2026-11-20T22:45:58Z",
    "dkim": {
     "checked": [
      "default",
@@ -1147,6 +1173,7 @@
     "error": null,
     "found": [
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "dkim._domainkey.gov.az",
       "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjrnMj8gsOjHUtWWbnnZjaWC9JMM51HTRpYWuuq7tt+wntW/sgqYGhEJ0tr+4KFLAykdokYWmaMPyaKro5Hv7a8akfHSZMcde6P5d4i2p6JGHpAnGe6ihkHZiTRm/nTLaVNnx8tIaJzwFUDCJfUz6oLvDm9Dn+cOXcOjlaaUzruth24cJEPB+bcBg9XEq55wpfIXuUBiWPVo4m1W7Hdk+UYmeISGHQctCUh6aKr9fngD1CVsWq1O0x5g82yqFPAQ6cdD6lqdAXxtqiysYb0Ey+ptufZz7WRCaaJCELVrZ9os5fmzmzIQHwKnqSAtHd8pEdCN7eogU4aCZoqXRx2vyBQIDAQAB",
@@ -1234,7 +1261,7 @@
    }
   },
   "innoway.az": {
-   "cached_at": "2026-11-20T16:22:56Z",
+   "cached_at": "2026-11-20T22:45:52Z",
    "dkim": {
     "checked": [
      "default",
@@ -1257,6 +1284,7 @@
     "error": null,
     "found": [
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "default._domainkey.innoway.az",
       "record": "v=DKIM1; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkrPZursVB943HO9mpzS59IlebBMBK0IefIBnuBdDUWWQSzAbfsFbWp1Go1zgawZ2AWm8BqeIGe1aXLH/8l7z9ZYstk1tz0zn8CZFUmyTTR4K70PKhGTOQxjOTh5yzVyLk9cTbAKjGGrHk2Hle9YY19j0D43RUVuhiVe4pOQgAkBeZZpnf7XbtymIo/lmIn92diLg9PNDyEIz+oKL+XpCv9sw5nxg2RE4m+5EhVzSu3l4pML+6z5F+WMX+Xgu25MmOHnkojts+mSjygajEpjmvg5pabAKTzZ37ZBibLXEFUIz9TwdcDlnd5IcCzDIc2otI1lBw4swtOr/36saPweY3wIDAQAB",
@@ -1343,7 +1371,7 @@
    }
   },
   "kapitalbank.az": {
-   "cached_at": "2026-11-20T16:23:06Z",
+   "cached_at": "2026-11-20T22:45:56Z",
    "dkim": {
     "checked": [
      "default",
@@ -1366,6 +1394,7 @@
     "error": null,
     "found": [
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "k2._domainkey.kapitalbank.az",
       "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv2aC2KjGKLOwTweBY5A9RpjsxaBXR9r7OAU6U8/zn92ivImI75naUujWbItRI/QmL1jy5PWGqLwoUA0b90ObWaLDc+i9MtTNmGeWO009hr20fIxhGg6XBT2kjZ1DTThopSe1nAndsupmcBwlQ5Q6LJ+ZAxLcujnPIxM0ZBLmgpkv8u6RfY4eFP8OLvdAW3oSuB0DyLDigQX4Sj8wBO4YIdQH6AAmBeOsidsKAFNFUCpc3vCxtBDR12U+cBg724l3sBkMQ8evnz6idnqxq9QAVYh8k4kJ+RP+6cqTdy7LjIm8xY/bQNpQIpGUAuDo2DjLcCDun9DAI4Q/3z+Q0o9QuQIDAQAB;",
@@ -1374,6 +1403,7 @@
       "testing": false
      },
      {
+      "key_bits": 1024,
       "key_type": "rsa",
       "name": "mail._domainkey.kapitalbank.az",
       "record": "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCzdFuJF6s21g1W1bi+9oTOWN4jDstobjssVIk60Ku1qdcI0dczso0QMKvPVYPawgwhtkeNk2RXjOwMPunEPPB+TIuF9Yv/H5FrZbpAuTxjvJAhx17BzJz3pSdaSiKtrJ5plm/hQac7SAOhxpl3Zt5+timtv8P08j/1wjM52sTFswIDAQAB",
@@ -1457,7 +1487,7 @@
    }
   },
   "microsoft.com": {
-   "cached_at": "2026-11-20T16:23:06Z",
+   "cached_at": "2026-11-20T22:45:54Z",
    "dkim": {
     "checked": [
      "default",
@@ -1480,6 +1510,7 @@
     "error": null,
     "found": [
      {
+      "key_bits": 1024,
       "key_type": "rsa",
       "name": "selector2._domainkey.microsoft.com",
       "record": "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCPkb8bu8RGWeJGk3hJrouZXIdZ+HTp/azRp8IUOHp5wKvPUAi/54PwuLscUjRk4Rh3hjIkMpKRfJJXPxWbrT7eMLric7f/S0h+qF4aqIiQqHFCDAYfMnN6V3Wbke2U5EGm0H/cAUYkaf2AtuHJ/rdY/EXaldAm00PgT9QQMez66QIDAQAB;",
@@ -1604,7 +1635,7 @@
    }
   },
   "mit.edu": {
-   "cached_at": "2026-11-20T16:23:06Z",
+   "cached_at": "2026-11-20T22:45:56Z",
    "dkim": {
     "checked": [
      "default",
@@ -1627,6 +1658,7 @@
     "error": null,
     "found": [
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "google._domainkey.mit.edu",
       "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAiSbLt0suIW25ugxKvznkfDnggtLob3rBIDWzkEWx0YltgW3QCABLT5Cuc5dyuY1BJ4ECQUSWh37jKOJ2D4ib0l/Si7EkgnjLL/Wb0B9fRZZJz1afaLeFO4KD8Gu0BF954MeNiUQ8WmyiVDA9f0iF+j3WVcBWG3AwKrjxENOE94ehT8Pj/o6lUKQpGdX76GhHr7DOYgn2vRznGGW84WiWPOttoqvbLvLLhnwIKNZ6k14sEPKkxD2tATCOrxr8U7mnhmn52rYhA+idOceZBoBgomKf6vRvd0P4GDIMeNiMQnVBdU7FqxEl7LjyRGxKmZSvZlb8YtSv3CQfQHPXkSbGfQIDAQAB",
@@ -1635,6 +1667,7 @@
       "testing": false
      },
      {
+      "key_bits": 1024,
       "key_type": "rsa",
       "name": "selector2._domainkey.mit.edu",
       "record": "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC7nKiXj7FhbFXLuAfXtQZCTdxZQcoRJMBvQNk9+2I0i221l1gchHkhCrvjhKkOReFzR2ZgFG4ubtClnde2P6ZvMYzIlvH+ImkaH/xTxRJM4CjXNXAxc6+bxw8GKKbbHPW+LcL3uExcdOPaTjr1FkBJqbj4xGcjCbXeUyER1LCJBQIDAQAB;",
@@ -1643,6 +1676,7 @@
       "testing": false
      },
      {
+      "key_bits": 1024,
       "key_type": "rsa",
       "name": "k1._domainkey.mit.edu",
       "record": "k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDbNrX2cY/GUKIFx2G/1I00ftdAj713WP9AQ1xir85i89sA2guU0ta4UX1Xzm06XIU6iBP41VwmPwBGRNofhBVR+e6WHUoNyIR4Bn84LVcfZE20rmDeXQblIupNWBqLXM1Q+VieI/eZu/7k9/vOkLSaQQdml4Cv8lb3PcnluMVIhQIDAQAB;",
@@ -1651,6 +1685,7 @@
       "testing": false
      },
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "k2._domainkey.mit.edu",
       "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv2aC2KjGKLOwTweBY5A9RpjsxaBXR9r7OAU6U8/zn92ivImI75naUujWbItRI/QmL1jy5PWGqLwoUA0b90ObWaLDc+i9MtTNmGeWO009hr20fIxhGg6XBT2kjZ1DTThopSe1nAndsupmcBwlQ5Q6LJ+ZAxLcujnPIxM0ZBLmgpkv8u6RfY4eFP8OLvdAW3oSuB0DyLDigQX4Sj8wBO4YIdQH6AAmBeOsidsKAFNFUCpc3vCxtBDR12U+cBg724l3sBkMQ8evnz6idnqxq9QAVYh8k4kJ+RP+6cqTdy7LjIm8xY/bQNpQIpGUAuDo2DjLcCDun9DAI4Q/3z+Q0o9QuQIDAQAB;",
@@ -1659,6 +1694,7 @@
       "testing": false
      },
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "s1._domainkey.mit.edu",
       "record": "k=rsa; t=s; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwJKl5d8PwOrrs+0FNBHyHHXkaQ4Z6S5kVVoKvnIlQqp71RWuC3h8Hf2xDUUDx668sM1d/Sv+zJ+AjT8dNx0oJObQPpHQzOR+xCqKbvrMbo5NmGppv45RLUWnH7TK1oREEsGMLb1YEpQYIzzZvvxOi2bX3jd5DkryBsi5TkY+oAeJvnE9H2NwBCH4FN1LC4/k0kpNCQUUREH+PISWxsmCCFKh8tqjKeNw05/iMYtC16mBFvnwxOgADSmXnKkn362pDgwIJZpYoZkAjY7dAnmOL/6M7EOAVmdUA8QKLCV6IFP+bvcWQOpLMp7bq2wc9dnzwt23P3mjJtnHTGnAwzMacQIDAQAB",
@@ -1667,6 +1703,7 @@
       "testing": false
      },
      {
+      "key_bits": 1024,
       "key_type": "rsa",
       "name": "s2._domainkey.mit.edu",
       "record": "k=rsa; t=s; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDFg+11kzM8tduR8bFhz0TGAQN9582vo2W7hUUU+wSkJxYVWAb4Wu7uN0JTUudLwb5QVaRMgoUG1gQT7z3MlENf3mVj3A0CyUdWjjhLBq/Nf/3InXXxlzGYQd1aRBVvwoW9aBzBoC1S901XDxZudqqqj9AkSYd+hIlCE7RJ/X11LwIDAQAB",
@@ -1675,6 +1712,7 @@
       "testing": false
      },
      {
+      "key_bits": 1024,
       "key_type": "rsa",
       "name": "mandrill._domainkey.mit.edu",
       "record": "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCrLHiExVd55zd/IQ/J/mRwSRMAocV/hMB3jXwaHH36d9NaVynQFYV8NaWi69c1veUtRzGt7yAioXqLj7Z4TeEUoOLgrKsn8YnckGs9i3B3tVFB+Ch/4mPhXWiNfNdynHWBcPcbJ8kjEQ2U8y78dHZj1YeRXXVvWob2OaKynO8/lQIDAQAB;",
@@ -1764,7 +1802,7 @@
                      "domain": "_s004304136.autospf.email",
                      "issues": [],
                      "lookups": 2,
-                     "record": "v=spf1 ip6:2a01:111:f403::/49 ip6:2001:4860:4864::/56 ip6:2404:6800:4864::/56 ip6:2607:f8b0:4864::/56 ip6:2a00:1450:4864::/56 ip6:2c0f:fb50:4864::/56 ip6:2a01:111:f403:f807:: ip6:2a01:111:f403:f802::1 ip6:2a01:111:f403:c903::3 ip6:2a01:111:f403:f804::7 ip6:2a01:111:f403:8000::/51 ip6:2a01:111:f403:c000::/51 ip6:2a01:111:f403:f000::/52 exists:%{i}._spf.mta.salesforce.com exists:%{i}._spf.sparkpostmail.com -all"
+                     "record": "v=spf1 ip6:2a01:111:f403::/49 ip6:2001:4860:4864::/56 ip6:2404:6800:4864::/56 ip6:2607:f8b0:4864::/56 ip6:2a00:1450:4864::/56 ip6:2c0f:fb50:4864::/56 ip6:2a01:111:f403:f801:: ip6:2a01:111:f403:c95d::2 ip6:2a01:111:f403:f900::1 ip6:2a01:111:f403:c946::16 ip6:2a01:111:f403:8000::/51 ip6:2a01:111:f403:c000::/51 ip6:2a01:111:f403:f000::/52 exists:%{i}._spf.mta.salesforce.com exists:%{i}._spf.sparkpostmail.com -all"
                     }
                    ],
                    "domain": "_s004304135.autospf.email",
@@ -1782,31 +1820,31 @@
                "domain": "_s004304133.autospf.email",
                "issues": [],
                "lookups": 1,
-               "record": "v=spf1 ip4:40.172.175.158 ip4:52.101.202.144 ip4:45.14.148.0/22 ip4:20.1.128.197/32 ip4:20.10.24.226/32 ip4:192.178.47.0/24 ip4:192.179.92.0/22 ip4:209.85.128.0/17 ip4:139.60.152.0/22 ip4:198.187.196.100 ip4:198.187.196.130 ip4:198.245.81.0/24 ip4:159.135.226.248 ip4:159.135.233.165 ip4:12.228.6.215/32 ip4:208.117.48.0/20 ip4:198.37.144.0/20 ip4:134.128.64.0/18 ip4:159.26.176.0/20 ip4:137.22.245.0/24 include:_s004304134.autospf.email -all"
+               "record": "v=spf1 ip4:13.215.187.237 ip4:40.172.175.158 ip4:45.14.148.0/22 ip4:20.1.128.197/32 ip4:20.10.24.226/32 ip4:192.178.47.0/24 ip4:192.179.92.0/22 ip4:209.85.128.0/17 ip4:139.60.152.0/22 ip4:198.187.196.100 ip4:198.187.196.130 ip4:198.245.81.0/24 ip4:159.135.226.248 ip4:159.135.233.165 ip4:12.228.6.215/32 ip4:208.117.48.0/20 ip4:198.37.144.0/20 ip4:134.128.64.0/18 ip4:159.26.176.0/20 ip4:137.22.245.0/24 include:_s004304134.autospf.email -all"
               }
              ],
              "domain": "_s004304132.autospf.email",
              "issues": [],
              "lookups": 1,
-             "record": "v=spf1 ip4:52.103.0.0/17 ip4:104.47.0.0/17 ip4:52.101.42.162 ip4:52.101.41.192 ip4:34.251.228.195 ip4:142.0.176.0/20 ip4:69.48.230.0/25 ip4:20.96.12.43/32 ip4:20.1.130.13/32 ip4:98.97.248.0/21 ip4:64.69.212.0/24 ip4:15.200.201.185 ip4:159.183.195.16 ip4:143.55.237.127 ip4:143.55.237.162 ip4:143.55.237.120 ip4:185.12.80.0/22 ip4:216.198.0.0/18 ip4:168.245.0.0/17 ip4:159.183.0.0/16 ip4:13.215.187.237 include:_s004304133.autospf.email -all"
+             "record": "v=spf1 ip4:40.107.0.0/16 ip4:52.100.0.0/15 ip4:52.102.0.0/16 ip4:52.103.0.0/17 ip4:104.47.0.0/17 ip4:34.251.228.195 ip4:142.0.176.0/20 ip4:69.48.230.0/25 ip4:20.96.12.43/32 ip4:20.1.130.13/32 ip4:98.97.248.0/21 ip4:64.69.212.0/24 ip4:15.200.201.185 ip4:159.183.195.16 ip4:143.55.237.127 ip4:143.55.237.162 ip4:143.55.237.120 ip4:185.12.80.0/22 ip4:216.198.0.0/18 ip4:168.245.0.0/17 ip4:159.183.0.0/16 include:_s004304133.autospf.email -all"
             }
            ],
            "domain": "_s004304131.autospf.email",
            "issues": [],
            "lookups": 1,
-           "record": "v=spf1 ip4:52.19.113.120 ip4:74.125.0.0/16 ip4:52.222.89.228 ip4:15.200.44.248 ip4:139.60.0.0/22 ip4:74.112.65.118 ip4:208.85.54.226 ip4:129.41.172.69 ip4:13.111.0.0/16 ip4:143.55.237.88 ip4:167.89.0.0/17 ip4:50.31.32.0/19 ip4:198.21.0.0/21 ip4:149.72.0.0/16 ip4:52.76.190.252 ip4:3.218.253.173 ip4:35.160.78.215 ip4:54.195.228.99 ip4:40.172.14.241 ip4:40.107.0.0/16 ip4:52.100.0.0/15 ip4:52.102.0.0/16 include:_s004304132.autospf.email -all"
+           "record": "v=spf1 ip4:207.54.83.138 ip4:69.20.119.219 ip4:63.32.240.193 ip4:52.19.113.120 ip4:74.125.0.0/16 ip4:52.222.89.228 ip4:15.200.44.248 ip4:139.60.0.0/22 ip4:74.112.65.118 ip4:208.85.54.226 ip4:129.41.172.69 ip4:13.111.0.0/16 ip4:143.55.237.88 ip4:167.89.0.0/17 ip4:50.31.32.0/19 ip4:198.21.0.0/21 ip4:149.72.0.0/16 ip4:52.76.190.252 ip4:3.218.253.173 ip4:35.160.78.215 ip4:54.195.228.99 ip4:40.172.14.241 include:_s004304132.autospf.email -all"
           }
          ],
          "domain": "_s004304130.autospf.email",
          "issues": [],
          "lookups": 1,
-         "record": "v=spf1 ip4:18.9.25.0/24 ip4:18.9.28.0/24 ip4:74.112.64.38 ip4:129.41.172.4 ip4:69.72.32.253 ip4:69.72.47.188 ip4:69.72.34.120 ip4:69.72.45.120 ip4:12.228.6.215 ip4:52.45.50.190 ip4:52.31.29.196 ip4:52.60.142.64 ip4:13.237.94.13 ip4:54.66.240.63 ip4:40.92.0.0/15 ip4:52.5.134.202 ip4:52.101.60.65 ip4:154.62.6.0/24 ip4:207.54.83.136 ip4:207.54.83.137 ip4:207.54.83.138 ip4:69.20.119.219 ip4:63.32.240.193 include:_s004304131.autospf.email -all"
+         "record": "v=spf1 ip4:18.9.21.0/24 ip4:18.9.25.0/24 ip4:18.9.28.0/24 ip4:74.112.64.38 ip4:129.41.172.4 ip4:69.72.32.253 ip4:69.72.47.188 ip4:69.72.34.120 ip4:69.72.45.120 ip4:12.228.6.215 ip4:52.45.50.190 ip4:52.31.29.196 ip4:52.60.142.64 ip4:13.237.94.13 ip4:54.66.240.63 ip4:40.92.0.0/15 ip4:52.5.134.202 ip4:52.101.41.21 ip4:52.101.42.87 ip4:52.101.40.53 ip4:154.62.6.0/24 ip4:207.54.83.136 ip4:207.54.83.137 include:_s004304131.autospf.email -all"
         }
        ],
        "domain": "_s00430413.autospf.email",
        "issues": [],
        "lookups": 1,
-       "record": "v=spf1 ip4:3.99.6.92 ip4:52.61.91.9 ip4:69.72.41.2 ip4:52.42.20.3 ip4:62.23.85.10 ip4:18.9.1.0/24 ip4:69.72.41.28 ip4:207.54.75.14 ip4:207.54.75.15 ip4:207.54.75.16 ip4:142.0.177.24 ip4:142.0.187.58 ip4:52.222.73.83 ip4:52.222.62.51 ip4:52.222.75.85 ip4:160.1.62.192 ip4:15.200.21.50 ip4:18.7.16.0/24 ip4:18.7.21.0/24 ip4:18.7.34.0/24 ip4:18.7.62.0/24 ip4:18.7.68.0/24 ip4:18.7.71.0/24 ip4:18.9.21.0/24 include:_s004304130.autospf.email -all"
+       "record": "v=spf1 ip4:3.99.6.92 ip4:52.61.91.9 ip4:69.72.41.2 ip4:52.42.20.3 ip4:62.23.85.10 ip4:18.9.1.0/24 ip4:69.72.41.28 ip4:52.101.8.65 ip4:207.54.75.14 ip4:207.54.75.15 ip4:207.54.75.16 ip4:142.0.177.24 ip4:142.0.187.58 ip4:52.222.73.83 ip4:52.222.62.51 ip4:52.222.75.85 ip4:160.1.62.192 ip4:15.200.21.50 ip4:18.7.16.0/24 ip4:18.7.21.0/24 ip4:18.7.34.0/24 ip4:18.7.62.0/24 ip4:18.7.68.0/24 ip4:18.7.71.0/24 include:_s004304130.autospf.email -all"
       }
      ],
      "domain": "mit.edu",
@@ -1818,7 +1856,7 @@
    }
   },
   "pashabank.az": {
-   "cached_at": "2026-11-20T16:23:06Z",
+   "cached_at": "2026-11-20T22:45:52Z",
    "dkim": {
     "checked": [
      "default",
@@ -1841,6 +1879,7 @@
     "error": null,
     "found": [
      {
+      "key_bits": 1024,
       "key_type": "rsa",
       "name": "selector2._domainkey.pashabank.az",
       "record": "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDMxp3hrohQElxWYEoF38bra7+mP7PYSr634dKbVbNQJudD6BCupnFa0WEDLYoXzjufUbpRnxj5UTl/4dN5azmGZMvhuKO+kWVEaFSXThx7lLuFu4X1+9Z64NWdt8HUqVOAZWlthCLThCG94t8YqR/DZhcgL3/zGDhSFO5XZLe7/QIDAQAB;",
@@ -1849,6 +1888,7 @@
       "testing": false
      },
      {
+      "key_bits": 1024,
       "key_type": "rsa",
       "name": "k1._domainkey.pashabank.az",
       "record": "k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDbNrX2cY/GUKIFx2G/1I00ftdAj713WP9AQ1xir85i89sA2guU0ta4UX1Xzm06XIU6iBP41VwmPwBGRNofhBVR+e6WHUoNyIR4Bn84LVcfZE20rmDeXQblIupNWBqLXM1Q+VieI/eZu/7k9/vOkLSaQQdml4Cv8lb3PcnluMVIhQIDAQAB;",
@@ -1857,6 +1897,7 @@
       "testing": false
      },
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "mail._domainkey.pashabank.az",
       "record": "v=DKIM1; k=rsa; s=email; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzn9/+nLTxF8tyRgOoI4kd8t0uzhwjn1q/J75OPCfCFUGhYC25sEbv/GWVgc0zjb3nEs6T/s9k0rTG+YJUk+gmAcS6jCzDe4w9KB9a7GK3NUvfgyDmi00HqEi8CqTe/td4o3aEzVYELxZ8SadRuXNYthnUONhfiqA5nW5GJ1NcZQoD+Zq5KWpMGYjlj73iE6bTNFJcPdjf1xDlrFkQAopFUJrrbezGA7DZK7VcJzNXrKYXLPV7zTOpyq+vGGbLK5zJ5SlpBHlg1lH5xyZbEwbYdR+FrC1CtoP6qhGfoq5QLG4DzbS6aFERdCX9DbInNPUj1+0X4G/FZiuT04RTcB9owIDAQAB",
@@ -1895,7 +1936,7 @@
    "domain": "pashabank.az",
    "error": null,
    "mta_sts": {
-    "error": "MTA-STS lookup failed: timeout",
+    "error": null,
     "found": false,
     "id": null,
     "record": null
@@ -1956,7 +1997,7 @@
    }
   },
   "paypal.com": {
-   "cached_at": "2026-11-20T16:22:59Z",
+   "cached_at": "2026-11-20T22:45:54Z",
    "dkim": {
     "checked": [
      "default",
@@ -1979,6 +2020,7 @@
     "error": null,
     "found": [
      {
+      "key_bits": 2048,
       "key_type": "rsa",
       "name": "s1._domainkey.paypal.com",
       "record": "k=rsa; t=s; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxbgrZ8NI+r1z/S4RHUWdMmwmN+JGEY9Blcd1cqhocyKq+4qzU5TDXX4gKIZ2Apq3tTdA/a5hNEE4bPyhJAHFA0/x7Xhg//F4+iLwAB766QJ10Yjv7nQIqvzMmMpLctr5FjgnclGvPUgow3ofUpnmxyr1s9fR2JdvrRzXtwvuvbDV8j98iuIGYgcTcmQwJHH3HcGuxYOc57YZBNPUQbd5fcR5hcpbi+rWeT/SlNCCLNLP4gmXVg7lPc37Yo3CG5gpAsTAf/4RIxb22aL2xW596h/Hi1EebekpqF1dWogRs7x2JK1JYQaVIJEYNSuv5nqLR6FA1SUmB1375JL4pTXS6QIDAQAB",
@@ -1987,6 +2029,7 @@
       "testing": false
      },
      {
+      "key_bits": 1024,
       "key_type": "rsa",
       "name": "s2._domainkey.paypal.com",
       "record": "k=rsa; t=s; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDMTLst9tYk0BVG2VmtfH+pSW9SYaffk4Z3wx361Z2P8Knyh+UNT6EWgdLfhz35K2hD04HMNy+wQqNiN7EFDmUUiqoJ69Z2d4JKNfNWXoKubJFrTRHdKVl7o17yN/Pw6N/O5wqxqe0pISJjglebwjwX4JpTQZ6wHzQhGu5++JDP2QIDAQAB",
@@ -2140,7 +2183,7 @@
    }
   },
   "wikipedia.org": {
-   "cached_at": "2026-11-20T16:23:03Z",
+   "cached_at": "2026-11-20T22:45:56Z",
    "dkim": {
     "checked": [
      "default",
