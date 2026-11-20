@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ product }} report{% if domain %} - {{ domain }}{% endif %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @page { size: A4; margin: 14mm 14mm 16mm; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    @media print {
+      html, body { background: #fff !important; }
+      * { color: #000 !important; background: transparent !important; box-shadow: none !important;
+          border-color: #9ca3af !important; text-shadow: none !important; }
+      .no-print { display: none !important; }
+      .page-break { break-before: page; page-break-before: always; }
+      .avoid-break, tr, pre { break-inside: avoid; page-break-inside: avoid; }
+      thead { display: table-header-group; }
+      pre { white-space: pre-wrap !important; word-break: break-all; }
+      body { font-size: 10pt; }
+      .print-max { max-width: none !important; padding: 0 !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-zinc-950 text-zinc-200 font-sans text-sm antialiased">
+<div class="print-max mx-auto max-w-4xl px-6 py-6">
+
+  <nav class="no-print mb-6 flex items-center justify-between border-b border-zinc-800 pb-3">
+    <div class="flex items-baseline gap-4 font-mono text-xs">
+      <span class="font-sans text-lg font-semibold text-zinc-50">{{ product }}</span>
+      <a href="/" class="text-zinc-500 hover:text-zinc-200">scan</a>
+      <a href="/senders" class="text-zinc-500 hover:text-zinc-200">senders</a>
+    </div>
+    {% if not error %}
+    <button type="button" onclick="window.print()"
+            class="rounded border border-zinc-600 bg-zinc-100 px-4 py-1.5 font-medium text-zinc-900 hover:bg-white">
+      Print / Save as PDF</button>
+    {% endif %}
+  </nav>
+
+{% if error %}
+  <div class="rounded border border-red-800 bg-red-950/40 px-4 py-3">
+    <div class="text-xs font-semibold uppercase tracking-wider text-red-400">Report could not be generated</div>
+    <div class="mono mt-1 text-red-200">{{ error }}</div>
+  </div>
+{% else %}
+  {% set vstyle = {
+       "SPOOFABLE": "border-red-500 text-red-300",
+       "PARTIALLY_PROTECTED": "border-amber-500 text-amber-300",
+       "MONITORED_ONLY": "border-sky-500 text-sky-300",
+       "ENFORCED": "border-emerald-500 text-emerald-300"} %}
+  {% set sevstyle = {"critical": "bg-red-600 text-white", "high": "bg-orange-600 text-white",
+       "medium": "bg-amber-500 text-zinc-950", "low": "bg-zinc-600 text-zinc-100", "info": "bg-zinc-800 text-zinc-400"} %}
+
+  <!-- 1. Cover + executive summary -->
+  <section>
+    <div class="mono text-xs uppercase tracking-widest text-zinc-500">Email spoofing risk assessment</div>
+    <h1 class="mt-1 text-3xl font-semibold tracking-tight text-zinc-50">{{ domain }}</h1>
+    <div class="mono mt-1 text-xs text-zinc-500">Generated {{ generated }} by {{ product }} from live DNS records
+      {%- if input and input|lower != domain %} · requested as {{ input }}{% endif %}</div>
+
+    <div class="avoid-break mt-5 rounded border-2 px-5 py-4 {{ vstyle.get(verdict.verdict, 'border-zinc-600') }}">
+      <div class="mono text-xs uppercase tracking-wider text-zinc-500">Verdict</div>
+      <div class="mono text-3xl font-bold tracking-tight">{{ verdict.verdict }}</div>
+      <p class="mt-1 text-zinc-300">{{ verdict.summary }}</p>
+    </div>
+
+    {% if mismatch %}
+    <div class="avoid-break mt-4 rounded border-2 border-amber-500 px-4 py-2 text-amber-200">
+      <strong>Demonstration data:</strong> the sender inventory in this report comes from uploaded reports for
+      {{ roadmap.inventory_domains|join(", ") }}, not {{ domain }}.
+    </div>
+    {% endif %}
+
+    <h2 class="mt-6 text-lg font-semibold text-zinc-50">Summary</h2>
+    <div class="mt-2 space-y-2 text-[15px] leading-relaxed text-zinc-200">
+      {% for p in summary %}<p>{{ p }}</p>{% endfor %}
+    </div>
+    {% for n in roadmap.notes %}<p class="mono mt-3 text-xs text-zinc-400">Note: {{ n }}</p>{% endfor %}
+  </section>
+
+  <!-- 2. Findings -->
+  <section class="page-break mt-10">
+    <h2 class="text-lg font-semibold text-zinc-50">Findings <span class="mono text-xs font-normal text-zinc-500">({{ verdict.reason_chain|length }}, most severe first)</span></h2>
+    <table class="mt-3 w-full border-collapse text-left text-xs">
+      <thead class="mono text-[10px] uppercase tracking-wider text-zinc-500">
+        <tr class="border-b border-zinc-700"><th class="py-2 pr-3">Severity</th><th class="py-2 pr-3">Finding</th><th class="py-2">Evidence and fix</th></tr>
+      </thead>
+      <tbody>
+      {% for f in verdict.reason_chain %}
+        <tr class="border-b border-zinc-800 align-top">
+          <td class="py-2 pr-3"><span class="mono rounded px-1.5 py-0.5 text-[10px] font-bold uppercase {{ sevstyle.get(f.severity, '') }}">{{ f.severity }}</span></td>
+          <td class="py-2 pr-3 text-zinc-100">{{ f.title }}{% if f.explanation %}<div class="mt-1 text-zinc-400">{{ f.explanation }}</div>{% endif %}</td>
+          <td class="py-2">
+            <pre class="mono whitespace-pre-wrap break-all rounded bg-black/50 px-2 py-1 text-[11px] text-zinc-300">{{ f.evidence }}</pre>
+            <div class="mt-1 text-zinc-300"><span class="mono font-semibold uppercase text-zinc-500">Fix </span>{{ f.fix }}</div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 3. Roadmap -->
+  <section class="page-break mt-10">
+    <h2 class="text-lg font-semibold text-zinc-50">Remediation roadmap
+      <span class="mono text-xs font-normal text-zinc-500">({{ roadmap.steps|length }} step{{ '' if roadmap.steps|length == 1 else 's' }}, {{ roadmap.timeline.label }})</span></h2>
+    {% if not roadmap.steps %}
+      <p class="mt-3 text-zinc-300">No changes required. {{ domain }} already rejects forged mail; review aggregate reports monthly.</p>
+    {% endif %}
+    <ol class="mt-3 space-y-3">
+    {% for s in roadmap.steps %}
+      <li class="avoid-break rounded border border-zinc-800 bg-zinc-900/50 px-4 py-3">
+        <div class="flex items-baseline gap-3">
+          <span class="mono text-xl font-bold text-zinc-500">{{ s.number }}</span>
+          <h3 class="font-semibold text-zinc-50">{{ s.title }}</h3>
+          <span class="mono ml-auto text-[10px] uppercase text-zinc-500">{{ s.kind }}</span>
+        </div>
+        <p class="mt-1 text-zinc-300">{{ s.why }}</p>
+        {% for r in s.records %}
+          <div class="mono mt-2 text-[11px] text-zinc-500">Publish {{ r.type }} record at <span class="text-zinc-200">{{ r.name }}</span></div>
+          <pre class="mono mt-0.5 whitespace-pre-wrap break-all rounded bg-black/50 px-3 py-1.5 text-xs text-zinc-100">{{ r.value }}</pre>
+        {% endfor %}
+        {% if s.note %}<p class="mt-2 text-xs text-zinc-400">{{ s.note }}</p>{% endif %}
+        <div class="mono mt-2 flex flex-wrap gap-x-6 text-[11px] text-zinc-400">
+          <span><span class="text-zinc-600">effort</span> {{ s.effort }}</span>
+          <span><span class="text-zinc-600">wait before next step</span> {{ s.wait.label }}</span>
+        </div>
+        {% if s.blockers %}
+        <div class="mt-2 rounded border border-red-900 bg-red-950/30 px-3 py-2">
+          <div class="mono text-[10px] font-bold uppercase tracking-wider text-red-400">Blockers ({{ s.blockers|length }})</div>
+          {% if s.blockers[0].kind == "sender" %}
+          <table class="mono mt-1 w-full text-left text-[11px]">
+            <thead class="text-zinc-500"><tr><th class="pr-3">Bucket</th><th class="pr-3">IP</th><th class="pr-3">Reverse DNS</th><th class="pr-3 text-right">Messages</th><th>Action</th></tr></thead>
+            <tbody>
+            {% for b in s.blockers %}
+              <tr class="align-top"><td class="pr-3 text-red-300">{{ b.bucket }}</td><td class="pr-3 text-zinc-100">{{ b.source_ip or "unknown" }}</td>
+                <td class="pr-3 text-zinc-300">{{ b.rdns or "no PTR" }}</td><td class="pr-3 text-right text-zinc-100">{{ "{:,}".format(b.volume) }}</td>
+                <td class="font-sans text-zinc-300">{{ b.action }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+            {% for b in s.blockers %}<p class="mt-1 text-xs text-red-200">{{ b.text }}</p>{% endfor %}
+          {% endif %}
+        </div>
+        {% endif %}
+      </li>
+    {% endfor %}
+    </ol>
+  </section>
+
+  {% if inventory %}
+  <!-- 4. Sender inventory -->
+  <section class="page-break mt-10">
+    <h2 class="text-lg font-semibold text-zinc-50">Sender inventory</h2>
+    <div class="mono mt-1 text-xs text-zinc-500">
+      {{ inventory.policy_domains|join(", ") }} · reports from {{ inventory.reporting_orgs|join(", ") }} ·
+      {{ inventory.date_range.begin }} to {{ inventory.date_range.end }}</div>
+    <div class="avoid-break mt-3 grid grid-cols-3 gap-2 md:grid-cols-6">
+      {% set tiles = [("Messages", "{:,}".format(inventory.total_volume)),
+                      ("DMARC pass", ("%.1f%%"|format(inventory.pass_rate * 100)) if inventory.pass_rate is not none else "n/a")] %}
+      {% for label, value in tiles %}
+        <div class="rounded border border-zinc-800 px-3 py-2"><div class="mono text-[10px] uppercase text-zinc-500">{{ label }}</div><div class="mono text-lg font-semibold text-zinc-50">{{ value }}</div></div>
+      {% endfor %}
+      {% for b in ["AUTHORIZED", "FORWARDER", "UNAUTHORIZED", "UNKNOWN"] %}
+        <div class="rounded border border-zinc-800 px-3 py-2"><div class="mono text-[10px] uppercase text-zinc-500">{{ b }}</div>
+          <div class="mono text-lg font-semibold text-zinc-50">{{ "{:,}".format(inventory.buckets[b].volume) }}</div>
+          <div class="mono text-[10px] text-zinc-500">{{ inventory.buckets[b].senders }} sender{{ '' if inventory.buckets[b].senders == 1 else 's' }}</div></div>
+      {% endfor %}
+    </div>
+    <h3 class="mt-5 text-sm font-semibold text-zinc-100">Top senders by volume</h3>
+    <table class="mono mt-2 w-full border-collapse text-left text-[11px]">
+      <thead class="text-[10px] uppercase tracking-wider text-zinc-500">
+        <tr class="border-b border-zinc-700"><th class="py-1.5 pr-3">Source IP</th><th class="py-1.5 pr-3">Reverse DNS</th><th class="py-1.5 pr-3">Bucket</th><th class="py-1.5 pr-3 text-right">Messages</th><th class="py-1.5 pr-3">SPF</th><th class="py-1.5">DKIM</th></tr>
+      </thead>
+      <tbody>
+      {% for s in inventory.top_senders %}
+        <tr class="border-b border-zinc-800"><td class="py-1 pr-3 text-zinc-100">{{ s.source_ip or "unknown" }}</td><td class="py-1 pr-3 text-zinc-400">{{ s.rdns or "no PTR" }}</td>
+          <td class="py-1 pr-3">{{ s.bucket }}</td><td class="py-1 pr-3 text-right text-zinc-100">{{ "{:,}".format(s.volume) }}</td>
+          <td class="py-1 pr-3">{{ s.spf_result or "none" }}{% if s.spf_domain %} <span class="text-zinc-500">{{ s.spf_domain }}</span>{% endif %}</td>
+          <td class="py-1">{{ s.dkim_result or "none" }}{% if s.dkim_domain %} <span class="text-zinc-500">{{ s.dkim_domain }}</span>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  <footer class="mono mt-10 border-t border-zinc-800 pt-2 text-[10px] text-zinc-600">
+    {{ product }} · {{ domain }} · {{ generated }} · Findings reflect DNS records published at the time of the scan.
+  </footer>
+{% endif %}
+</div>
+</body>
+</html>

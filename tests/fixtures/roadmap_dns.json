@@ -1,0 +1,52 @@
+{
+  "txt": {
+    "_spf.vendor.test": ["v=spf1 ip4:198.51.100.0/24 -all"],
+    "dkimkey": ["v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsample"],
+
+    "pnone.test":                    ["v=spf1 include:_spf.vendor.test -all"],
+    "_dmarc.pnone.test":             ["v=DMARC1; p=none; adkim=s"],
+    "default._domainkey.pnone.test": "dkimkey",
+
+    "enforced.test":                    ["v=spf1 include:_spf.vendor.test -all"],
+    "_dmarc.enforced.test":             ["v=DMARC1; p=reject; rua=mailto:dmarc@enforced.test"],
+    "default._domainkey.enforced.test": "dkimkey",
+
+    "rejectnorua.test":                    ["v=spf1 -all"],
+    "_dmarc.rejectnorua.test":             ["v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s"],
+    "default._domainkey.rejectnorua.test": "dkimkey",
+
+    "lookups.test":                    ["v=spf1 include:big.vendor.test a:h1.test a:h2.test a:h3.test -all"],
+    "big.vendor.test":                 ["v=spf1 a:v1.test a:v2.test a:v3.test a:v4.test a:v5.test a:v6.test a:v7.test ~all"],
+    "_dmarc.lookups.test":             ["v=DMARC1; p=none; rua=mailto:d@lookups.test"],
+    "default._domainkey.lookups.test": "dkimkey",
+
+    "deadinclude.test":                    ["v=spf1 include:gone.test include:_spf.vendor.test -all"],
+    "_dmarc.deadinclude.test":             ["v=DMARC1; p=none; rua=mailto:d@deadinclude.test"],
+    "default._domainkey.deadinclude.test": "dkimkey",
+
+    "plusall.test":                    ["v=spf1 include:_spf.vendor.test +all"],
+    "_dmarc.plusall.test":             ["v=DMARC1; p=none; rua=mailto:d@plusall.test"],
+    "default._domainkey.plusall.test": "dkimkey",
+
+    "redir.test":                    ["v=spf1 redirect=_spf.redir-target.test"],
+    "_spf.redir-target.test":        ["v=spf1 ip4:192.0.2.1"],
+    "_dmarc.redir.test":             ["v=DMARC1; p=none; rua=mailto:d@redir.test"],
+    "default._domainkey.redir.test": "dkimkey",
+
+    "q25.test":                    ["v=spf1 -all"],
+    "_dmarc.q25.test":             ["v=DMARC1; p=quarantine; pct=25; rua=mailto:d@q25.test"],
+    "default._domainkey.q25.test": "dkimkey",
+
+    "nodmarc.test":                    ["v=spf1 -all"],
+    "default._domainkey.nodmarc.test": "dkimkey",
+
+    "nodkim.test":        ["v=spf1 -all"],
+    "_dmarc.nodkim.test": ["v=DMARC1; p=none; rua=mailto:d@nodkim.test"],
+
+    "parked.test":        ["v=spf1 -all"],
+    "_dmarc.parked.test": ["v=DMARC1; p=none; rua=mailto:d@parked.test"]
+  },
+  "mx": {
+    "parked.test": {"status": "nodata", "hosts": [], "null_mx": false, "error": null}
+  }
+}
