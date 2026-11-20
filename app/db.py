@@ -425,15 +425,18 @@ def due_watches(now: float, limit: int = 50) -> list[str]:
     return [r["domain"] for r in rows]
 
 
-def claim_watch(domain: str, now: float, hold_seconds: float) -> bool:
-    """Atomically take the run lock. Only one process (or --reload twin) gets True for a given run."""
+def claim_watch(domain: str, now: float, hold_seconds: float, require_due: bool = True) -> bool:
+    """Atomically take the run lock. Only one process (or --reload twin) gets True for a given run.
+    require_due (scheduled runs): the watch must also still be due, so a process that read the due list
+    before another one finished the run cannot claim it again straight after the lock is released."""
+    due = " AND (next_run_at IS NULL OR next_run_at <= ?)" if require_due else ""
     for attempt in (1, 2):
         try:
             with closing(_connect()) as conn:
                 cur = conn.execute(
                     "UPDATE monitored_domains SET claimed_until = ? "
-                    "WHERE domain = ? AND (claimed_until IS NULL OR claimed_until < ?)",
-                    (now + hold_seconds, domain, now))
+                    "WHERE domain = ? AND (claimed_until IS NULL OR claimed_until < ?)" + due,
+                    (now + hold_seconds, domain, now, *((now,) if require_due else ())))
                 conn.commit()
                 return cur.rowcount == 1
         except sqlite3.OperationalError as exc:

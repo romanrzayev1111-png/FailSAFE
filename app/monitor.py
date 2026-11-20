@@ -10,9 +10,17 @@
 - posture_report() is the periodic report: verdict counts now, changes in the period,
   regressions, and the domains closest to enforcement.
 
+- Watches: every monitored domain is a watch with its own interval (NULL = the env default),
+  label and enabled flag. A tick loop runs the due ones. Each run first claims the watch with an
+  atomic UPDATE (db.claim_watch), so --reload twins or two workers never run the same watch twice.
+  Success: next run = now + interval +/- 5% jitter. Failure: retry after
+  min(interval, 60 s * 2^(failures-1)), i.e. 60, 120, 240 ... s; the 3rd consecutive failure writes one
+  SCAN_FAILING event and the next success writes SCAN_RECOVERED.
+
 Environment:
   FAILSAFE_MONITOR=0               disable the scheduler entirely
-  FAILSAFE_MONITOR_INTERVAL=3600   seconds between cycles (a short value such as 10 works for a demo)
+  FAILSAFE_MONITOR_INTERVAL=3600   default seconds between runs of a watch (a short value such as 10 works for a demo)
+  FAILSAFE_MONITOR_TICK=15         seconds between checks for due watches
   FAILSAFE_OFFLINE=1               cycles read the offline cache via app.collector; no DNS is queried
 """
 from __future__ import annotations
@@ -20,6 +28,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import random
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -228,10 +237,61 @@ def monitor_interval() -> float:
         return float(DEFAULT_INTERVAL)
 
 
+DEFAULT_TICK = 15
+STARTUP_SPREAD_SECONDS = 60
+JITTER = 0.05
+BACKOFF_BASE_SECONDS = 60
+FAILING_AFTER = 3
+ALLOWED_INTERVALS = (900, 3600, 21600, 86400, 604800)
+
+
+def monitor_tick() -> float:
+    raw = os.environ.get("FAILSAFE_MONITOR_TICK", "").strip()
+    try:
+        value = float(raw) if raw else float(DEFAULT_TICK)
+        if value <= 0:
+            raise ValueError
+        return value
+    except ValueError:
+        log.warning("FAILSAFE_MONITOR_TICK=%r is not a positive number; using %s", raw, DEFAULT_TICK)
+        return float(DEFAULT_TICK)
+
+
+def interval_label(seconds: float) -> str:
+    s = int(seconds)
+    for unit, size in (("d", 86400), ("h", 3600), ("min", 60)):
+        if s >= size and s % size == 0:
+            return f"{s // size} {unit}"
+    return f"{s} s"
+
+
+def interval_options() -> list[dict]:
+    """The intervals a watch may use. The env default is offered too when it is not one of them."""
+    opts = [{"seconds": s, "label": interval_label(s), "env_default": False} for s in ALLOWED_INTERVALS]
+    env = monitor_interval()
+    if int(env) not in ALLOWED_INTERVALS:
+        opts.insert(0, {"seconds": int(env), "label": f"env default ({interval_label(env)})", "env_default": True})
+    return opts
+
+
+def jittered(interval: float, rand: Callable[[], float] = random.random) -> float:
+    """interval +/- JITTER (5%), so watches added together drift apart instead of firing in lockstep."""
+    return interval * (1 + JITTER * (2 * rand() - 1))
+
+
+def backoff_delay(failures: int, interval: float) -> float:
+    """Retry delay after `failures` consecutive failures (>= 1): 60, 120, 240 ... s, never longer than the interval."""
+    return min(interval, BACKOFF_BASE_SECONDS * 2 ** max(0, failures - 1))
+
+
 class Monitor:
     def __init__(self, interval: float | None = None, collect_fn: Callable = collect,
-                 concurrency: int = MONITOR_CONCURRENCY, scan_timeout: float = SCAN_TIMEOUT_SECONDS):
+                 concurrency: int = MONITOR_CONCURRENCY, scan_timeout: float = SCAN_TIMEOUT_SECONDS,
+                 tick: float | None = None, rand: Callable[[], float] = random.random):
         self.interval = interval if interval is not None else monitor_interval()
+        # Never tick slower than the default interval (a 10 s demo interval needs ticks at least that often).
+        self.tick_seconds = tick if tick is not None else min(monitor_tick(), self.interval)
+        self.rand = rand
         self.collect_fn = collect_fn
         self.scan_timeout = scan_timeout
         self.task: asyncio.Task | None = None
@@ -246,6 +306,7 @@ class Monitor:
 
     def status(self) -> dict:
         return {"enabled": self.task is not None and not self.task.done(), "interval_seconds": self.interval,
+                "tick_seconds": self.tick_seconds,
                 "offline": offline_mode(), "cycles": self.cycles, "last_cycle_at": self.last_cycle_at,
                 "last_cycle_seconds": self.last_cycle_seconds, "last_events": self.last_events,
                 "last_error": self.last_error}
@@ -278,17 +339,101 @@ class Monitor:
                  self.last_events, len(errors), self.last_cycle_seconds)
         return results
 
+    # ------------------------------------------------------------ watches
+
+    def _finish(self, domain: str, result: dict, now: float) -> None:
+        """Record the outcome of one watch run, schedule the next, write SCAN_FAILING / SCAN_RECOVERED."""
+        watch = db.get_watch(domain)
+        if not watch:   # removed while it ran
+            return
+        interval = watch["interval_seconds"] or self.interval
+        before = watch["consecutive_failures"]
+        events = []
+        if result.get("error"):
+            failures = before + 1
+            next_run = now + backoff_delay(failures, interval)
+            if failures == FAILING_AFTER:
+                events.append(_event(domain, "SCAN_FAILING", "high",
+                                     f"scan failed {FAILING_AFTER} times in a row: {result['error']}",
+                                     None, str(result["error"])[:200]))
+        else:
+            failures = 0
+            next_run = now + jittered(interval, self.rand)
+            if before >= FAILING_AFTER:
+                events.append(_event(domain, "SCAN_RECOVERED", "info",
+                                     f"scan succeeded again after {before} consecutive failures", before, 0))
+        for e in events:
+            e["scan_id"] = result.get("scan_id")
+        if events:
+            db.save_events(events)
+            result["events"] = list(result.get("events") or []) + events
+        db.finish_watch(domain, now=now, ok=not result.get("error"), error=result.get("error"),
+                        next_run_at=next_run, consecutive_failures=failures)
+
+    async def run_watch(self, domain: str, now: float | None = None, force: bool = False) -> dict:
+        """Claim, scan, record. Returns {"skipped": True} when another run holds the claim (or, unless
+        force=True as for "Run now", when the watch is no longer due)."""
+        loop = asyncio.get_running_loop()
+        started = time.time() if now is None else now
+        claimed = await loop.run_in_executor(self.pool, db.claim_watch, domain, started, self.scan_timeout + 5,
+                                             not force)
+        if not claimed:
+            return {"domain": domain, "events": [], "skipped": True, "error": None}
+        try:
+            result = await asyncio.wait_for(
+                loop.run_in_executor(self.pool, rescan_domain, domain, self.collect_fn), self.scan_timeout)
+        except asyncio.TimeoutError:
+            log.warning("monitor: %s timed out after %ss", domain, self.scan_timeout)
+            result = {"domain": domain, "events": [], "error": "timed out"}
+        except Exception as exc:
+            log.exception("monitor: %s failed", domain)
+            result = {"domain": domain, "events": [], "error": exc.__class__.__name__}
+        done = time.time() if now is None else now
+        try:
+            await loop.run_in_executor(self.pool, self._finish, domain, result, done)
+        except Exception:
+            log.exception("monitor: could not record the run of %s", domain)
+        return result
+
+    async def tick(self, now: float | None = None) -> list[dict]:
+        """Run every enabled watch that is due, oldest first, at most `concurrency` at a time."""
+        now = time.time() if now is None else now
+        domains = await asyncio.get_running_loop().run_in_executor(self.pool, db.due_watches, now)
+        if not domains:
+            return []
+        started = time.monotonic()
+        sem = asyncio.Semaphore(self.concurrency)
+
+        async def one(d):
+            async with sem:
+                return await self.run_watch(d, now)
+
+        results = await asyncio.gather(*(one(d) for d in domains))
+        ran = [r for r in results if not r.get("skipped")]
+        if ran:
+            self.cycles += 1
+            self.last_cycle_at = _now_iso()
+            self.last_cycle_seconds = round(time.monotonic() - started, 2)
+            self.last_events = sum(len(r.get("events") or []) for r in ran)
+            errors = [f"{r['domain']}: {r['error']}" for r in ran if r.get("error")]
+            self.last_error = "; ".join(errors)[:500] or None
+            log.info("monitor tick: %d watches run, %d events, %d errors", len(ran), self.last_events, len(errors))
+        return results
+
     async def _loop(self) -> None:
-        await asyncio.sleep(min(self.interval, 15))
+        # Overdue watches (e.g. after downtime) are spread over the first minute instead of all firing at once
+        # (over one interval if that is shorter, as in the 10 s demo).
+        await asyncio.get_running_loop().run_in_executor(
+            self.pool, db.spread_overdue, time.time(), min(STARTUP_SPREAD_SECONDS, self.interval), self.rand)
         while True:
             try:
-                await self.run_cycle()
+                await self.tick()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # fail safe: log and keep going
-                self.last_error = f"cycle failed: {exc.__class__.__name__}: {exc}"
-                log.exception("monitor cycle failed; continuing")
-            await asyncio.sleep(self.interval)
+                self.last_error = f"tick failed: {exc.__class__.__name__}: {exc}"
+                log.exception("monitor tick failed; continuing")
+            await asyncio.sleep(self.tick_seconds)
 
     def start(self) -> None:
         if self.task is None or self.task.done():
