@@ -4,11 +4,16 @@ GET  /          scan page
 POST /api/scan  {"domain": "..."} -> verdict JSON + raw records
 GET  /senders   RUA upload / sender inventory page
 POST /api/rua   multipart upload (field "file", repeatable) -> sender inventory JSON
+GET  /report    ?domain=...[&inventory=any] printable executive report (+ this session's inventory)
 """
 from __future__ import annotations
 
 import logging
+import secrets
+import threading
 import time
+from collections import OrderedDict
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -17,6 +22,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
 from app.collector import collect, get_ptr, normalize_domain
+from app.roadmap import build_roadmap, executive_summary, inventory_matches
 from app.rua import MAX_UPLOAD_BYTES, analyze_files
 from app.verdict import evaluate
 
@@ -27,6 +33,33 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
 MAX_DOMAIN_INPUT = 300
 MAX_UPLOAD_FILES = 20
+
+# Last uploaded sender inventory per browser session (cookie), in memory only.
+SESSION_COOKIE = "fs_session"
+SESSION_MAX_AGE = 8 * 3600
+MAX_SESSIONS = 200
+_inventories: "OrderedDict[str, tuple[float, dict]]" = OrderedDict()
+_inv_lock = threading.Lock()
+
+
+def _store_inventory(sid: str, inventory: dict) -> None:
+    with _inv_lock:
+        _inventories[sid] = (time.time(), inventory)
+        _inventories.move_to_end(sid)
+        while len(_inventories) > MAX_SESSIONS:
+            _inventories.popitem(last=False)
+
+
+def _session_inventory(request: Request):
+    sid = request.cookies.get(SESSION_COOKIE)
+    if not sid:
+        return None
+    with _inv_lock:
+        hit = _inventories.get(sid)
+        if not hit or time.time() - hit[0] > SESSION_MAX_AGE:
+            _inventories.pop(sid, None)
+            return None
+        return hit[1]
 RAW_SECTIONS = ("spf", "dkim", "dmarc", "mx", "mta_sts")
 
 
@@ -95,4 +128,30 @@ async def api_rua(request: Request):
     result["analysis_ms"] = int((time.monotonic() - started) * 1000)
     if result["error"]:
         return JSONResponse(result, status_code=422)
-    return result
+    sid = request.cookies.get(SESSION_COOKIE) or secrets.token_urlsafe(24)
+    _store_inventory(sid, result)
+    resp = JSONResponse(result)
+    resp.set_cookie(SESSION_COOKIE, sid, max_age=SESSION_MAX_AGE, httponly=True, samesite="lax")
+    return resp
+
+
+@app.get("/report", response_class=HTMLResponse)
+async def report(request: Request, domain: str = "", inventory: str = ""):
+    ctx = {"product": "FailSafe", "input": domain.strip()[:MAX_DOMAIN_INPUT], "error": None,
+           "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}
+    name, err = normalize_domain(domain) if domain.strip() else (None, "no domain given")
+    if err or len(domain) > MAX_DOMAIN_INPUT:
+        ctx["error"] = f"'{ctx['input'][:80]}' is not a valid domain name" if domain.strip() else             "Add ?domain=example.com to the address, or use Generate report on the scan page."
+        return templates.TemplateResponse(request, "report.html", ctx, status_code=400)
+    scan = await run_in_threadpool(collect, name)
+    verdict = evaluate(scan)
+    if verdict["error"]:
+        ctx.update(domain=name, error=f"The scan of {name} failed: {verdict['error']}")
+        return templates.TemplateResponse(request, "report.html", ctx, status_code=502)
+    inv = _session_inventory(request)
+    plan = build_roadmap(verdict, inventory=inv, scan=scan, force_inventory=(inventory == "any"))
+    used = inv if plan["inventory_used"] else None
+    ctx.update(domain=name, verdict=verdict, roadmap=plan, inventory=used,
+               summary=executive_summary(verdict, plan, used),
+               mismatch=bool(used) and not inventory_matches(name, used))
+    return templates.TemplateResponse(request, "report.html", ctx)
