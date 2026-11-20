@@ -1,0 +1,10 @@
+{# "Cached data" marker: shown on every page whenever FAILSAFE_OFFLINE=1, so cached results are never passed off as live. #}
+{% set ob = offline_banner() %}
+{% if ob %}
+<div class="offline-marker mb-4 rounded border border-amber-500 bg-amber-950/50 px-3 py-1.5 font-mono text-[11px] text-amber-200">
+  <span class="font-bold uppercase tracking-wider text-amber-300">Cached data · offline demo mode</span>
+  <span class="text-amber-200/80"> · DNS results captured {{ ob.captured_at or "at an unknown time" }}, not live · {{ ob.domains|length }} domains available</span>
+  {% if ob.error %}<div class="mt-1 text-red-300">{{ ob.error }}</div>{% endif %}
+  {% if ob.missing_assets %}<div class="mt-1 text-red-300">Local copies of {{ ob.missing_assets|join(", ") }} are missing: run scripts/cache_demo.py while online.</div>{% endif %}
+</div>
+{% endif %}

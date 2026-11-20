@@ -8,6 +8,8 @@ import json
 import os
 import re
 import sys
+import threading
+from pathlib import Path
 
 import dns.exception
 import dns.resolver
@@ -31,9 +33,70 @@ _resolver.lifetime = 6.0
 
 _LABEL_RE = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
 
+# ---------------------------------------------------------------- offline demo mode
+# FAILSAFE_OFFLINE=1: every lookup is answered from a cache file written by
+# scripts/cache_demo.py, and no DNS query is ever sent. Results carry offline=True
+# and cached_at so the UI can label them as cached, never as live.
+OFFLINE_ENV = "FAILSAFE_OFFLINE"
+CACHE_ENV = "FAILSAFE_CACHE"
+DEFAULT_CACHE = Path(__file__).resolve().parent.parent / "fixtures" / "demo_cache.json"
+_cache_state = {"key": None, "data": None}
+_cache_lock = threading.Lock()
+
+
+def offline_mode() -> bool:
+    return os.environ.get(OFFLINE_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def cache_path() -> Path:
+    return Path(os.environ.get(CACHE_ENV) or DEFAULT_CACHE)
+
+
+def load_offline_cache() -> dict:
+    """Parsed cache file ({} plus "error" if missing or unreadable). Reloaded when the file changes."""
+    path = cache_path()
+    try:
+        key = (str(path), path.stat().st_mtime_ns)
+    except OSError:
+        return {"error": f"offline cache not found at {path}; run scripts/cache_demo.py while online"}
+    with _cache_lock:
+        if _cache_state["key"] != key:
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict) or not isinstance(data.get("scans"), dict):
+                    raise ValueError("missing 'scans'")
+            except (OSError, ValueError) as exc:
+                return {"error": f"offline cache at {path} is unreadable: {exc}"}
+            _cache_state.update(key=key, data=data)
+        return _cache_state["data"]
+
+
+def offline_info() -> dict | None:
+    """None when live; otherwise what the UI needs for its 'cached data' marker."""
+    if not offline_mode():
+        return None
+    c = load_offline_cache()
+    return {"captured_at": c.get("captured_at"), "domains": sorted(c.get("scans", {})), "error": c.get("error")}
+
+
+def _collect_offline(domain: str) -> dict:
+    c = load_offline_cache()
+    if c.get("error"):
+        return {"domain": domain, "error": c["error"], "offline": True}
+    hit = c["scans"].get(domain)
+    if not hit:
+        known = ", ".join(sorted(c["scans"])) or "none"
+        return {"domain": domain, "offline": True,
+                "error": f"{domain} is not in the offline demo cache (cached: {known})"}
+    out = json.loads(json.dumps(hit))  # deep copy so callers can't mutate the cache
+    out.update(domain=domain, offline=True, cached_at=hit.get("cached_at") or c.get("captured_at"), error=None)
+    return out
+
 
 def get_txt(name: str) -> tuple[list[str], str]:
     """TXT lookup. Returns (records, status); never raises."""
+    if offline_mode():
+        return [], "error: offline mode (no DNS)"
     try:
         answer = _resolver.resolve(name, "TXT")
         return [b"".join(r.strings).decode("utf-8", "replace") for r in answer], "ok"
@@ -51,6 +114,8 @@ def get_txt(name: str) -> tuple[list[str], str]:
 
 def get_ptr(ip: str) -> str | None:
     """Reverse DNS name for an IP, or None. Never raises."""
+    if offline_mode():
+        return load_offline_cache().get("ptr", {}).get(ip)
     try:
         import dns.reversename
         answer = _resolver.resolve(dns.reversename.from_address(ip), "PTR", lifetime=3.0)
@@ -61,6 +126,8 @@ def get_ptr(ip: str) -> str | None:
 
 def get_addresses(name: str) -> list[str]:
     """A + AAAA addresses for a name (used to evaluate SPF a/mx mechanisms). Never raises."""
+    if offline_mode():
+        return list(load_offline_cache().get("addresses", {}).get(name.lower(), []))
     out = []
     for rtype in ("A", "AAAA"):
         try:
@@ -72,6 +139,8 @@ def get_addresses(name: str) -> list[str]:
 
 def get_mx_addresses(name: str) -> list[str]:
     """Addresses of every MX host of a name (SPF mx mechanism). Never raises."""
+    if offline_mode():
+        return list(load_offline_cache().get("mx_addresses", {}).get(name.lower(), []))
     try:
         hosts = [r.exchange.to_text().rstrip(".") for r in _resolver.resolve(name, "MX", lifetime=3.0)]
     except Exception:
@@ -85,6 +154,9 @@ def get_mx_addresses(name: str) -> list[str]:
 
 def get_mx(domain: str) -> dict:
     out = {"hosts": [], "null_mx": False, "status": None, "error": None}
+    if offline_mode():
+        out.update(status="error", error="offline mode (no DNS)")
+        return out
     try:
         answer = _resolver.resolve(domain, "MX")
         out["hosts"] = sorted(
@@ -145,6 +217,8 @@ def collect(raw_domain) -> dict:
     domain, err = normalize_domain(raw_domain)
     if err:
         return {"domain": raw_domain, "error": err}
+    if offline_mode():
+        return _collect_offline(domain)
     try:
         return {
             "domain": domain,

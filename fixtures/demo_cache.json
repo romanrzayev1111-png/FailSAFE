@@ -1,0 +1,2250 @@
+{
+ "addresses": {
+  "ada.edu.az": [
+   "104.21.13.44",
+   "172.67.132.151",
+   "2606:4700:3034::6815:d2c",
+   "2606:4700:3033::ac43:8497"
+  ],
+  "azercell.com": [
+   "5.191.90.102"
+  ],
+  "bakcell.com": [
+   "172.66.1.247",
+   "162.159.141.251",
+   "2a06:98c1:58::1f2",
+   "2606:4700:7::1f2"
+  ],
+  "innoway.az": [
+   "216.198.79.1"
+  ],
+  "mailgw-a.azercell.com": [
+   "217.168.177.101"
+  ],
+  "mailgw.azercell.com": [
+   "5.191.90.6"
+  ],
+  "mailgw01.azerconnect.az": [
+   "77.244.112.175"
+  ],
+  "mailgw02.azerconnect.az": [
+   "176.28.80.125"
+  ],
+  "smtp1.azercell.com": [
+   "5.191.90.87"
+  ],
+  "smtp2.azercell.com": [
+   "5.191.90.88"
+  ]
+ },
+ "captured_at": "2026-11-20T16:22:56Z",
+ "mx_addresses": {
+  "ada.edu.az": [
+   "52.101.68.25",
+   "52.101.91.21",
+   "52.101.68.15",
+   "52.101.209.28",
+   "2a01:111:f403:ca04::d",
+   "2a01:111:f403:ca21::8",
+   "2a01:111:f403:ca48::10",
+   "2a01:111:f403:ca48::a"
+  ],
+  "azercell.com": [
+   "5.191.90.87",
+   "5.191.90.88"
+  ],
+  "bakcell.com": [
+   "77.244.112.175",
+   "176.28.80.125"
+  ],
+  "innoway.az": [
+   "77.245.159.8"
+  ],
+  "kapitalbank.az": [
+   "85.132.41.201",
+   "85.132.41.92"
+  ]
+ },
+ "note": "Cached live DNS results for FailSafe offline demo mode (FAILSAFE_OFFLINE=1). Regenerate with scripts/cache_demo.py.",
+ "ptr": {
+  "167.89.123.18": "o16789123x18.outbound-mail.sendgrid.net",
+  "209.85.220.41": "mail-sor-f41.google.com",
+  "209.85.220.69": "mail-sor-f69.google.com",
+  "40.107.22.52": "mail-am6eur05on2052.outbound.protection.outlook.com"
+ },
+ "scans": {
+  "ada.edu.az": {
+   "cached_at": "2026-11-20T16:22:59Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "ada.edu.az",
+    "error": null,
+    "found": [
+     {
+      "key_type": "rsa",
+      "name": "default._domainkey.ada.edu.az",
+      "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz55GUwTPW93dnJr5atZhZYHQD8yfJK7gjFvGZbF3tqkj/V77JksoTIpvalgyOc2Fmh8BxkUaHjp3KvrsoCRZpiFKAojzTbQi1IcjfA+r+3v2W5zNnfe7A5+st0DOOJ4aSZXCv27TOmmZHHjqlmanoJH/NzOSRWtdvUkrHy8eVUN5JOdI1SPBclW/CpB33+IVf37CTclFX2SwFtWkNPeaWNL4NZTzGM8J+GHF8Lhq8eVsrQR8NbxHFSn5v3qjMqyWhss7pm29sAeLTpyYmHzt6VFHafAUMYVRh0nyJP+/tDTUAVZ3aCq8jblg/Q6Q93RvnpejZ5W/HK8f63cmGWq4/QIDAQAB;",
+      "revoked": false,
+      "selector": "default",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "dkim._domainkey.ada.edu.az",
+      "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAn0zBOq9kJCX9+J30CV32Y4QOsAd6eZ7C4PyDj6KOK7trNZ8LP/LBOOvcrRT24YAZkC6v7bHV+bkoYOuW/r86pUQ2nugIEuotZJJKCbBxptaovH5uYxR846bcSejeQZ48SoixOmsh3tyLrwq1sqsYfkwowaWs3gpCSqlsviG1TvkVxQr2EylaHx91qCtaQ1aB0TaCajs86/Kz461DOwLR/KLNjC7tj/ZeeY6TmQPZ+cEu4IPIADUFnL4XQOcmcHM84N3E8pXRYJA+1Pe1W2Yd5hNB4z6PgYUI/Uu6iDCDaSIY7ZgMLt9t8u8SmoURgQ7jIFJ1R61gsw0BOTu08aVlZwIDAQAB",
+      "revoked": false,
+      "selector": "dkim",
+      "testing": false
+     }
+    ],
+    "issues": [],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "r",
+    "aspf": "r",
+    "domain": "ada.edu.az",
+    "effective_policy": "none",
+    "error": null,
+    "fo": "0",
+    "found": true,
+    "issues": [
+     "policy is p=none: monitoring only, spoofed mail is delivered"
+    ],
+    "org_domain": "edu.az",
+    "p": "none",
+    "pct": 100,
+    "policy_domain": "ada.edu.az",
+    "record": "v=DMARC1; p=none; rua=mailto:administrator@ada.edu.az; ruf=mailto:administrator@ada.edu.az",
+    "rua": [
+     "mailto:administrator@ada.edu.az"
+    ],
+    "ruf": [
+     "mailto:administrator@ada.edu.az"
+    ],
+    "source": "domain",
+    "sp": "none"
+   },
+   "domain": "ada.edu.az",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "ada-edu-az.mail.protection.outlook.com",
+      "preference": 0
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "-all",
+    "all_result": "fail",
+    "all_source": "ada.edu.az",
+    "domain": "ada.edu.az",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [],
+    "lookup_count": 8,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 +a +mx +include:spf.protection.outlook.com +include:mh.blackboard.com +include:spf.elluciancloud.com +include:spf.symplicity.com ip4:31.171.108.8 ip4:31.171.108.130 -all",
+    "tree": {
+     "children": [
+      {
+       "children": [],
+       "domain": "spf.protection.outlook.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:40.92.0.0/15 ip4:40.107.0.0/16 ip4:52.100.0.0/15 ip4:52.102.0.0/16 ip4:52.103.0.0/17 ip4:104.47.0.0/17 ip6:2a01:111:f400::/48 ip6:2a01:111:f403::/49 ip6:2a01:111:f403:8000::/51 ip6:2a01:111:f403:c000::/51 ip6:2a01:111:f403:f000::/52 -all"
+      },
+      {
+       "children": [
+        {
+         "children": [],
+         "domain": "amazonses.com",
+         "issues": [],
+         "lookups": 0,
+         "record": "v=spf1 ip4:199.255.192.0/22 ip4:199.127.232.0/22 ip4:54.240.0.0/18 ip4:69.169.224.0/20 ip4:23.249.208.0/20 ip4:23.251.224.0/19 ip4:76.223.176.0/20 ip4:54.240.64.0/18 ip4:76.223.128.0/19 ip4:216.221.160.0/19 ip4:206.55.144.0/20 ip4:24.110.64.0/18 ip4:98.77.0.0/16 -all"
+        }
+       ],
+       "domain": "mh.blackboard.com",
+       "issues": [],
+       "lookups": 1,
+       "record": "v=spf1 include:amazonses.com -all"
+      },
+      {
+       "children": [],
+       "domain": "spf.elluciancloud.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:52.45.50.190 ip4:52.42.20.3 ip4:52.31.29.196 ip4:52.60.142.64 ip4:13.237.94.13 ip4:52.76.190.252 ip4:3.218.253.173 ip4:35.160.78.215 ip4:3.99.6.92 ip4:54.195.228.99 ip4:13.215.187.237 ip4:54.66.240.63 ip4:40.172.175.158 ip4:40.172.14.241 ~all"
+      },
+      {
+       "children": [
+        {
+         "children": [],
+         "domain": "spf3.symplicity.com",
+         "issues": [],
+         "lookups": 0,
+         "record": "v=spf1 ip4:51.112.32.123 ip4:3.28.77.232 ip4:52.86.177.169 ip4:168.245.29.173 -all"
+        }
+       ],
+       "domain": "spf.symplicity.com",
+       "issues": [],
+       "lookups": 1,
+       "record": "v=spf1 ip4:52.210.155.131 ip4:34.194.230.233 ip4:34.230.107.215 ip4:34.250.203.24 ip4:34.250.117.27 ip4:52.62.198.211 ip4:52.60.116.9 ip4:52.60.157.49 ip4:150.230.240.226 ip4:52.70.104.58 ip4:35.174.117.211 include:spf3.symplicity.com -all"
+      }
+     ],
+     "domain": "ada.edu.az",
+     "issues": [],
+     "lookups": 6,
+     "record": "v=spf1 +a +mx +include:spf.protection.outlook.com +include:mh.blackboard.com +include:spf.elluciancloud.com +include:spf.symplicity.com ip4:31.171.108.8 ip4:31.171.108.130 -all"
+    },
+    "uses_ptr": false
+   }
+  },
+  "azercell.com": {
+   "cached_at": "2026-11-20T16:22:59Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "azercell.com",
+    "error": null,
+    "found": [
+     {
+      "key_type": "rsa",
+      "name": "default._domainkey.azercell.com",
+      "record": "v=DKIM1; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCP2ObQPc9yh5hjYiscdPt5GpLJajU0IAejMc1sHCBvTj5lxnj/C+ZGr6m4qK1v+Z3YEnOh2zHlUOAuBLn/KNJnRHR1j0+DF9CbaqzRN9OL5yV+bmnd8LKzbZldgzutE/fefr6XexEEjzGHYFc43cTzRMHrLyDDGeNY6P9EgZ6zuQIDAQAB;",
+      "revoked": false,
+      "selector": "default",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "s1._domainkey.azercell.com",
+      "record": "k=rsa; t=s; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4GsTVqP+GxpXLOXwB2qrB990Qcw5m1yk72MwZ1XqX/P0axfKu58mfLBy+r3uEvfIJtT6AbuzU+EvFxtK7NCF2B4fPhq0fNpjdxQK87Y9Kpm9MGA4Y89FIaJw/yPTxBtx5Y00Zqv/dLMCnXgcZNJAFLmz9us+GOhIplhYUzflBYPk9uxomxuP22MMbL4yUesx1h7Ycltv5uTl+onVvnARIgRq3oyUs1VTycuHYzdno+ffVJvEGBHtb4zjjW5DDh2/OtemZL0ddwqsbCltV0bb5dPEhkXVQrLKA0HYn7W6v+2bDlHeRy/N9u1bEBUkAeqCaVpS9UGN/NgbteOsH1nMKwIDAQAB",
+      "revoked": false,
+      "selector": "s1",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "s2._domainkey.azercell.com",
+      "record": "k=rsa; t=s; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1fysbEdrvZ8yTe7Xq3WWkLeaBeXRBVdyIH5nuADtfPtPbIDfesugVwrywkKh35LQbIxM24NO3yRLrpQ2WO2eH6W5taCA1FZHHKQijUprjmTcPZTxw48/62+LDheX+RyxAotyn/Yan8hNkMPJ2e5zgtz/X+6c4vPvHknSy9B8c8RUfsicoLOw5yrZVEFDL8QBNPmhGC6QsELnwLO2kHM0pnUjoPwISjAfj93Ev9i+xfWvf8ix1AZv0dYtYxUD0qn76nxw8ket12xLz1du60Bh5q/mm+V+pl4e2KzD0FkzHkBi1S8BpSh67ih4cdQUTljdbuGYqNaBWFxqAGH3jkpvewIDAQAB",
+      "revoked": false,
+      "selector": "s2",
+      "testing": false
+     }
+    ],
+    "issues": [],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "r",
+    "aspf": "r",
+    "domain": "azercell.com",
+    "effective_policy": "none",
+    "error": null,
+    "fo": "0",
+    "found": true,
+    "issues": [
+     "policy is p=none: monitoring only, spoofed mail is delivered"
+    ],
+    "org_domain": "azercell.com",
+    "p": "none",
+    "pct": 100,
+    "policy_domain": "azercell.com",
+    "record": "v=DMARC1; p=none; rua=mailto:postmaster@azercell.com",
+    "rua": [
+     "mailto:postmaster@azercell.com"
+    ],
+    "ruf": [],
+    "source": "domain",
+    "sp": "none"
+   },
+   "domain": "azercell.com",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "smtp1.azercell.com",
+      "preference": 5
+     },
+     {
+      "exchange": "smtp2.azercell.com",
+      "preference": 15
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "-all",
+    "all_result": "fail",
+    "all_source": "azercell.com",
+    "domain": "azercell.com",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [],
+    "lookup_count": 9,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 ip4:217.168.177.101 ip4:5.191.90.6 ip4:5.191.90.87 ip4:5.191.90.88 a mx a:mailgw.azercell.com a:mailgw-a.azercell.com a:smtp1.azercell.com a:smtp2.azercell.com mx:azercell.com include:spf.protection.outlook.com include:_spf.anpdm.com -all",
+    "tree": {
+     "children": [
+      {
+       "children": [],
+       "domain": "spf.protection.outlook.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:40.92.0.0/15 ip4:40.107.0.0/16 ip4:52.100.0.0/15 ip4:52.102.0.0/16 ip4:52.103.0.0/17 ip4:104.47.0.0/17 ip6:2a01:111:f400::/48 ip6:2a01:111:f403::/49 ip6:2a01:111:f403:8000::/51 ip6:2a01:111:f403:c000::/51 ip6:2a01:111:f403:f000::/52 -all"
+      },
+      {
+       "children": [],
+       "domain": "_spf.anpdm.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:91.227.208.0/24 ip4:185.64.72.0/24 ip4:185.64.73.0/24 ip4:185.64.74.0/24 ip4:52.17.51.198 -all"
+      }
+     ],
+     "domain": "azercell.com",
+     "issues": [],
+     "lookups": 9,
+     "record": "v=spf1 ip4:217.168.177.101 ip4:5.191.90.6 ip4:5.191.90.87 ip4:5.191.90.88 a mx a:mailgw.azercell.com a:mailgw-a.azercell.com a:smtp1.azercell.com a:smtp2.azercell.com mx:azercell.com include:spf.protection.outlook.com include:_spf.anpdm.com -all"
+    },
+    "uses_ptr": false
+   }
+  },
+  "bakcell.com": {
+   "cached_at": "2026-11-20T16:22:56Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "bakcell.com",
+    "error": null,
+    "found": [
+     {
+      "key_type": "rsa",
+      "name": "mail._domainkey.bakcell.com",
+      "record": "k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvLS6NW/vp8g033/sP7HCYvbvqKzK7NnmFjiH/9YGw4cOzS/M8jSmJqKtN+1WSOB0U00MDHMxJZXUAT7mXs25+6CcqYADkjk5rb38I4oyMkURNTNgTNOUqgKQ8L+/G+RCiMEY/2OxeSIm+ZvdCmJ31wI7Bgd7bEGfd+O87IuKIH1hkQcNzNvJRTKTHRFmDrs1jIwhMNvD9n96N6CnYIc0XYlkJjAf5jC2M1KIb3CDdAlgLJkC/mJKm46MJkZhdjF+g6Qu0RPS31RzTcwvMmdPIo3j4UA2cBhdOpdYu6OUFF3LEeiDhTomVqw6RTgypVVllY8whjuNtxW8dTB4Ujfo7QIDAQAB",
+      "revoked": false,
+      "selector": "mail",
+      "testing": false
+     }
+    ],
+    "issues": [],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "r",
+    "aspf": "r",
+    "domain": "bakcell.com",
+    "effective_policy": "quarantine",
+    "error": null,
+    "fo": "0",
+    "found": true,
+    "issues": [],
+    "org_domain": "bakcell.com",
+    "p": "quarantine",
+    "pct": 100,
+    "policy_domain": "bakcell.com",
+    "record": "v=DMARC1; p=quarantine; sp=quarantine; rua=mailto:d9afe3a3b58b443585d0fae16afcba96@dmarc-reports.cloudflare.net,mailto:891c4798e8b7858@rep.dmarcanalyzer.com; ruf=mailto:abuse-mbx@bakcell.com; rf=afrf; pct=100; ri=86400",
+    "rua": [
+     "mailto:d9afe3a3b58b443585d0fae16afcba96@dmarc-reports.cloudflare.net",
+     "mailto:891c4798e8b7858@rep.dmarcanalyzer.com"
+    ],
+    "ruf": [
+     "mailto:abuse-mbx@bakcell.com"
+    ],
+    "source": "domain",
+    "sp": "quarantine"
+   },
+   "domain": "bakcell.com",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "mailgw01.azerconnect.az",
+      "preference": 10
+     },
+     {
+      "exchange": "mailgw02.azerconnect.az",
+      "preference": 20
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "~all",
+    "all_result": "softfail",
+    "all_source": "bakcell.com",
+    "domain": "bakcell.com",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [
+     "~all is softfail: unauthorized mail is usually accepted but marked"
+    ],
+    "lookup_count": 4,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 mx a ip4:77.244.112.175/32 ip4:176.28.80.125/32 a:mailgw01.azerconnect.az a:mailgw02.azerconnect.az ~all",
+    "tree": {
+     "children": [],
+     "domain": "bakcell.com",
+     "issues": [],
+     "lookups": 4,
+     "record": "v=spf1 mx a ip4:77.244.112.175/32 ip4:176.28.80.125/32 a:mailgw01.azerconnect.az a:mailgw02.azerconnect.az ~all"
+    },
+    "uses_ptr": false
+   }
+  },
+  "bbc.co.uk": {
+   "cached_at": "2026-11-20T16:23:06Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "bbc.co.uk",
+    "error": null,
+    "found": [],
+    "issues": [
+     "no DKIM key found at common selectors (domain may use a custom selector)"
+    ],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "s",
+    "aspf": "s",
+    "domain": "bbc.co.uk",
+    "effective_policy": "reject",
+    "error": null,
+    "fo": "0",
+    "found": true,
+    "issues": [],
+    "org_domain": "bbc.co.uk",
+    "p": "reject",
+    "pct": 100,
+    "policy_domain": "bbc.co.uk",
+    "record": "v=DMARC1;p=reject;aspf=s;adkim=s;pct=100;fo=0;ri=86400; rua=mailto:dmarc_agg@vali.email;",
+    "rua": [
+     "mailto:dmarc_agg@vali.email"
+    ],
+    "ruf": [],
+    "source": "domain",
+    "sp": "reject"
+   },
+   "domain": "bbc.co.uk",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "cluster1.eu.messagelabs.com",
+      "preference": 10
+     },
+     {
+      "exchange": "cluster1a.eu.messagelabs.com",
+      "preference": 20
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "~all",
+    "all_result": "softfail",
+    "all_source": "bbc.co.uk",
+    "domain": "bbc.co.uk",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [
+     "~all is softfail: unauthorized mail is usually accepted but marked"
+    ],
+    "lookup_count": 4,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 ip4:212.58.224.0/19 ip4:132.185.0.0/16 +include:spf.sis.bbc.co.uk +include:spf.messagelabs.com ~all",
+    "tree": {
+     "children": [
+      {
+       "children": [],
+       "domain": "spf.sis.bbc.co.uk",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1  -all"
+      },
+      {
+       "children": [
+        {
+         "children": [],
+         "domain": "nets1.spf.messagelabs.com",
+         "issues": [],
+         "lookups": 0,
+         "record": "v=spf1 ip4:85.158.136.0/21 ip4:193.109.254.0/23 ip4:194.106.220.0/23 ip4:195.245.230.0/23 ip4:95.131.104.0/21 ip4:46.226.48.0/21"
+        },
+        {
+         "children": [],
+         "domain": "nets2.spf.messagelabs.com",
+         "issues": [],
+         "lookups": 0,
+         "record": "v=spf1 ip4:216.82.240.0/20 ip4:67.219.240.0/20 ip4:117.120.16.0/21 ip4:103.9.96.0/22 ip4:35.228.216.85 ip4:146.148.116.76 ip4:34.141.160.224 ip4:34.70.158.162 ip4:34.74.74.140 ip4:34.83.159.189"
+        }
+       ],
+       "domain": "spf.messagelabs.com",
+       "issues": [],
+       "lookups": 2,
+       "record": "v=spf1 include:nets1.spf.messagelabs.com include:nets2.spf.messagelabs.com ~all"
+      }
+     ],
+     "domain": "bbc.co.uk",
+     "issues": [],
+     "lookups": 2,
+     "record": "v=spf1 ip4:212.58.224.0/19 ip4:132.185.0.0/16 +include:spf.sis.bbc.co.uk +include:spf.messagelabs.com ~all"
+    },
+    "uses_ptr": false
+   }
+  },
+  "example.com": {
+   "cached_at": "2026-11-20T16:23:06Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "example.com",
+    "error": null,
+    "found": [
+     {
+      "key_type": "rsa",
+      "name": "default._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "default",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "google._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "google",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "selector1._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "selector1",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "selector2._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "selector2",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "k1._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "k1",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "k2._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "k2",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "s1._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "s1",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "s2._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "s2",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "mail._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "mail",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "dkim._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "dkim",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "zoho._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "zoho",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "sendgrid._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "sendgrid",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "mandrill._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "mandrill",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "smtp._domainkey.example.com",
+      "record": "v=DKIM1; p=",
+      "revoked": true,
+      "selector": "smtp",
+      "testing": false
+     }
+    ],
+    "issues": [
+     "wildcard *._domainkey record answers every selector with a revoked key: domain signals it sends no DKIM mail"
+    ],
+    "wildcard": true
+   },
+   "dmarc": {
+    "adkim": "s",
+    "aspf": "s",
+    "domain": "example.com",
+    "effective_policy": "reject",
+    "error": null,
+    "fo": "0",
+    "found": true,
+    "issues": [
+     "no rua= address: no aggregate reports, sender inventory is blind"
+    ],
+    "org_domain": "example.com",
+    "p": "reject",
+    "pct": 100,
+    "policy_domain": "example.com",
+    "record": "v=DMARC1;p=reject;sp=reject;adkim=s;aspf=s",
+    "rua": [],
+    "ruf": [],
+    "source": "domain",
+    "sp": "reject"
+   },
+   "domain": "example.com",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "",
+      "preference": 0
+     }
+    ],
+    "null_mx": true,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "-all",
+    "all_result": "fail",
+    "all_source": "example.com",
+    "domain": "example.com",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [],
+    "lookup_count": 0,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 -all",
+    "tree": {
+     "children": [],
+     "domain": "example.com",
+     "issues": [],
+     "lookups": 0,
+     "record": "v=spf1 -all"
+    },
+    "uses_ptr": false
+   }
+  },
+  "github.com": {
+   "cached_at": "2026-11-20T16:22:59Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "github.com",
+    "error": null,
+    "found": [
+     {
+      "key_type": "rsa",
+      "name": "google._domainkey.github.com",
+      "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAj6T5sl/RwdSqGoYWaWaFbS2UAeyPrEmd0gogocmRfS441qwR8/0KB81Hw89P0l4YiFRrXYk7NVIGfyCRHAYYZUzCkGeOysI2EjgzLFhd/NEsbRzOEc/kWkK/RO6JFq/5lOn6M9AZw/ap9tds4JG9ApgNNdSpPxp9DmvpsOSgNMVflRxQFrk3kdS4RNAPKu/OPoA7dlR/A/pECryjRoYgENtDXzdnK70HgCekems6UDzxDj61cjyoKoXtEMF/QsaHEQ1Gjfv014rDJBsubk/kT5VqHkWHa/ia68Z5r228Ety/wFfQNjXTx/J7KGZ9GkZlKED659eiJcLnWcKDSiQlhwIDAQAB",
+      "revoked": false,
+      "selector": "google",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "selector1._domainkey.github.com",
+      "record": "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxZC/z2cK+2s1f/ktzSDSeFzkfIHrjwtGFsfKMAYvKaXjPVNzKykpbXBkX5nB7dVUTFttda7aROr2iSrIseQ27Ui+4rUZVzgFanE8RaXhYM9n5wPKNv8GtLJk7JgcsYZ7ErgID4uW2sEYyV/dnRYw6rDzOaeRKkKELTUfJI5ebLQIDAQAB;",
+      "revoked": false,
+      "selector": "selector1",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "k1._domainkey.github.com",
+      "record": "k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDbNrX2cY/GUKIFx2G/1I00ftdAj713WP9AQ1xir85i89sA2guU0ta4UX1Xzm06XIU6iBP41VwmPwBGRNofhBVR+e6WHUoNyIR4Bn84LVcfZE20rmDeXQblIupNWBqLXM1Q+VieI/eZu/7k9/vOkLSaQQdml4Cv8lb3PcnluMVIhQIDAQAB;",
+      "revoked": false,
+      "selector": "k1",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "k2._domainkey.github.com",
+      "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv2aC2KjGKLOwTweBY5A9RpjsxaBXR9r7OAU6U8/zn92ivImI75naUujWbItRI/QmL1jy5PWGqLwoUA0b90ObWaLDc+i9MtTNmGeWO009hr20fIxhGg6XBT2kjZ1DTThopSe1nAndsupmcBwlQ5Q6LJ+ZAxLcujnPIxM0ZBLmgpkv8u6RfY4eFP8OLvdAW3oSuB0DyLDigQX4Sj8wBO4YIdQH6AAmBeOsidsKAFNFUCpc3vCxtBDR12U+cBg724l3sBkMQ8evnz6idnqxq9QAVYh8k4kJ+RP+6cqTdy7LjIm8xY/bQNpQIpGUAuDo2DjLcCDun9DAI4Q/3z+Q0o9QuQIDAQAB;",
+      "revoked": false,
+      "selector": "k2",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "s1._domainkey.github.com",
+      "record": "k=rsa; t=s; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyn3fMCVpb7ryIRKOGXhXVGYmsWUitNlSckqGHOwNFZgFadplOrD+Qzf1XQkP7MH/VB/97DsAAJGtEXW1Uq71Hjnfr/DuBN/YfjF/gU70qEFb7q1sdIiNtjFL2TkOpoW+X/bhhPNheW/fYwyFb6ZHFM6LTgXyuimWRHTOUP3VjZzhNVda79nt+2WZYbS4l8HdMgWpTNHjpVw5PtXESA9KBg/evSRk5fIaXIX5eRXW3baoV9yVzD8O29/IL/DiSk+yNvaO0EHL5c4yGuZJhGzvpiznb2IDVdemJK4Dqzdy5FTN/SGYZhAEr7MguG3Z314hMS2scgMsOMgB64uj/6+6UwIDAQAB",
+      "revoked": false,
+      "selector": "s1",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "s2._domainkey.github.com",
+      "record": "k=rsa; t=s; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnNt2/H6bKs99C6DAaokPp62KN9mKaD20D1PBakkObejkJvzM6Un/fKHPeI2/qXdvFFBPQE3mxMNoe+hwBVDgMgCuZEn8J6gZYI4amITure9/ny6+GaNVRoH2m6xAtWwKINkKxMayGiehkWlRVb7D23F0U8y+VDHKQFz1bnXA5jDpcDiMXy8i2lV5vEys+qt+1WGhDKCAwamT8c3xkZz8aXMJaXYCiN2HMgHDU81+mVCk4+u6mY+a98APVfFhsQ0KCq/mVZXaXTV06QrG9M5PtBHUFW7VtwXKp+AFrAut0KW1NnwaA5IGA5sc+n9dma7bSqdfGS+ixdSmJ69NwmYSHwIDAQAB",
+      "revoked": false,
+      "selector": "s2",
+      "testing": false
+     }
+    ],
+    "issues": [],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "r",
+    "aspf": "r",
+    "domain": "github.com",
+    "effective_policy": "quarantine",
+    "error": null,
+    "fo": "1",
+    "found": true,
+    "issues": [],
+    "org_domain": "github.com",
+    "p": "quarantine",
+    "pct": 100,
+    "policy_domain": "github.com",
+    "record": "v=DMARC1; p=quarantine; sp=reject; pct=100; rua=mailto:dmarc@github.com; ruf=mailto:dmarc@github.com; fo=1",
+    "rua": [
+     "mailto:dmarc@github.com"
+    ],
+    "ruf": [
+     "mailto:dmarc@github.com"
+    ],
+    "source": "domain",
+    "sp": "reject"
+   },
+   "domain": "github.com",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "github-com.mail.protection.outlook.com",
+      "preference": 0
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "~all",
+    "all_result": "softfail",
+    "all_source": "github.com",
+    "domain": "github.com",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [
+     "~all is softfail: unauthorized mail is usually accepted but marked"
+    ],
+    "lookup_count": 10,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 ip4:192.30.252.0/22 include:spf.protection.outlook.com include:_netblocks.google.com include:_netblocks2.google.com include:mail.zendesk.com include:_spf.salesforce.com include:servers.mcsv.net include:mktomail.com include:sendgrid.net ip4:62.253.227.114 ip4:166.78.69.169 ip4:166.78.69.170 ip4:166.78.71.131 ~all",
+    "tree": {
+     "children": [
+      {
+       "children": [],
+       "domain": "spf.protection.outlook.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:40.92.0.0/15 ip4:40.107.0.0/16 ip4:52.100.0.0/15 ip4:52.102.0.0/16 ip4:52.103.0.0/17 ip4:104.47.0.0/17 ip6:2a01:111:f400::/48 ip6:2a01:111:f403::/49 ip6:2a01:111:f403:8000::/51 ip6:2a01:111:f403:c000::/51 ip6:2a01:111:f403:f000::/52 -all"
+      },
+      {
+       "children": [],
+       "domain": "_netblocks.google.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:74.125.0.0/16 ip4:209.85.128.0/17 ~all"
+      },
+      {
+       "children": [],
+       "domain": "_netblocks2.google.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip6:2001:4860:4000::/36 ip6:2404:6800:4000::/36 ip6:2607:f8b0:4000::/36 ip6:2800:3f0:4000::/36 ip6:2a00:1450:4000::/36 ip6:2c0f:fb50:4000::/36 ~all"
+      },
+      {
+       "children": [],
+       "domain": "mail.zendesk.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:103.151.192.0/23 ip4:185.12.80.0/22 ip4:188.172.128.0/20 ip4:192.161.144.0/20 ip4:216.198.0.0/18 ~all"
+      },
+      {
+       "children": [],
+       "domain": "_spf.salesforce.com",
+       "issues": [],
+       "lookups": 1,
+       "record": "v=spf1 exists:%{i}._spf.mta.salesforce.com -all"
+      },
+      {
+       "children": [],
+       "domain": "servers.mcsv.net",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:205.201.128.0/20 ip4:198.2.128.0/18 ip4:148.105.0.0/16 -all"
+      },
+      {
+       "children": [],
+       "domain": "mktomail.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:199.15.212.0/22 ip4:72.3.185.0/24 ip4:72.32.154.0/24 ip4:72.32.217.0/24 ip4:72.32.243.0/24 ip4:94.236.119.0/26 ip4:37.188.97.188/32 ip4:185.28.196.0/22 ip4:192.28.128.0/18 ip4:103.237.104.0/22 ip4:130.248.172.0/24 ip4:130.248.173.0/24 ~all"
+      },
+      {
+       "children": [
+        {
+         "children": [],
+         "domain": "ab.sendgrid.net",
+         "issues": [],
+         "lookups": 0,
+         "record": "v=spf1 ip4:223.165.113.0/24 ip4:223.165.115.0/24 ip4:223.165.118.0/23 ip4:223.165.120.0/23 ip4:137.22.245.0/24 ip4:137.22.246.0/24 ~all"
+        }
+       ],
+       "domain": "sendgrid.net",
+       "issues": [],
+       "lookups": 1,
+       "record": "v=spf1 ip4:167.89.0.0/17 ip4:208.117.48.0/20 ip4:50.31.32.0/19 ip4:198.37.144.0/20 ip4:198.21.0.0/21 ip4:192.254.112.0/20 ip4:168.245.0.0/17 ip4:149.72.0.0/16 ip4:159.183.0.0/16 ip4:134.128.64.0/18 ip4:159.26.176.0/20 include:ab.sendgrid.net ~all"
+      }
+     ],
+     "domain": "github.com",
+     "issues": [],
+     "lookups": 8,
+     "record": "v=spf1 ip4:192.30.252.0/22 include:spf.protection.outlook.com include:_netblocks.google.com include:_netblocks2.google.com include:mail.zendesk.com include:_spf.salesforce.com include:servers.mcsv.net include:mktomail.com include:sendgrid.net ip4:62.253.227.114 ip4:166.78.69.169 ip4:166.78.69.170 ip4:166.78.71.131 ~all"
+    },
+    "uses_ptr": false
+   }
+  },
+  "google.com": {
+   "cached_at": "2026-11-20T16:23:06Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "google.com",
+    "error": null,
+    "found": [],
+    "issues": [
+     "no DKIM key found at common selectors (domain may use a custom selector)"
+    ],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "r",
+    "aspf": "r",
+    "domain": "google.com",
+    "effective_policy": "reject",
+    "error": null,
+    "fo": "0",
+    "found": true,
+    "issues": [],
+    "org_domain": "google.com",
+    "p": "reject",
+    "pct": 100,
+    "policy_domain": "google.com",
+    "record": "v=DMARC1; p=reject; rua=mailto:mailauth-reports@google.com",
+    "rua": [
+     "mailto:mailauth-reports@google.com"
+    ],
+    "ruf": [],
+    "source": "domain",
+    "sp": "reject"
+   },
+   "domain": "google.com",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": true,
+    "id": "20210803T010101",
+    "record": "v=STSv1; id=20210803T010101;"
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "smtp.google.com",
+      "preference": 10
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "~all",
+    "all_result": "softfail",
+    "all_source": "google.com",
+    "domain": "google.com",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [
+     "~all is softfail: unauthorized mail is usually accepted but marked"
+    ],
+    "lookup_count": 1,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 include:_spf.google.com ~all",
+    "tree": {
+     "children": [
+      {
+       "children": [],
+       "domain": "_spf.google.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:74.125.0.0/16 ip4:192.178.47.0/24 ip4:192.179.92.0/22 ip4:209.85.128.0/17 ip6:2001:4860:4864::/56 ip6:2404:6800:4864::/56 ip6:2607:f8b0:4864::/56 ip6:2800:3f0:4864::/56 ip6:2a00:1450:4864::/56 ip6:2c0f:fb50:4864::/56 ~all"
+      }
+     ],
+     "domain": "google.com",
+     "issues": [],
+     "lookups": 1,
+     "record": "v=spf1 include:_spf.google.com ~all"
+    },
+    "uses_ptr": false
+   }
+  },
+  "gov.az": {
+   "cached_at": "2026-11-20T16:23:09Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "gov.az",
+    "error": null,
+    "found": [
+     {
+      "key_type": "rsa",
+      "name": "dkim._domainkey.gov.az",
+      "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjrnMj8gsOjHUtWWbnnZjaWC9JMM51HTRpYWuuq7tt+wntW/sgqYGhEJ0tr+4KFLAykdokYWmaMPyaKro5Hv7a8akfHSZMcde6P5d4i2p6JGHpAnGe6ihkHZiTRm/nTLaVNnx8tIaJzwFUDCJfUz6oLvDm9Dn+cOXcOjlaaUzruth24cJEPB+bcBg9XEq55wpfIXuUBiWPVo4m1W7Hdk+UYmeISGHQctCUh6aKr9fngD1CVsWq1O0x5g82yqFPAQ6cdD6lqdAXxtqiysYb0Ey+ptufZz7WRCaaJCELVrZ9os5fmzmzIQHwKnqSAtHd8pEdCN7eogU4aCZoqXRx2vyBQIDAQAB",
+      "revoked": false,
+      "selector": "dkim",
+      "testing": false
+     }
+    ],
+    "issues": [],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "s",
+    "aspf": "s",
+    "domain": "gov.az",
+    "effective_policy": "reject",
+    "error": null,
+    "fo": "1",
+    "found": true,
+    "issues": [],
+    "org_domain": "gov.az",
+    "p": "reject",
+    "pct": 100,
+    "policy_domain": "gov.az",
+    "record": "v=DMARC1; p=reject; pct=100; fo=1; adkim=s; aspf=s; rua=mailto:dmarcrep@gov.az; ruf=mailto:dmarcrep@gov.az",
+    "rua": [
+     "mailto:dmarcrep@gov.az"
+    ],
+    "ruf": [
+     "mailto:dmarcrep@gov.az"
+    ],
+    "source": "domain",
+    "sp": "reject"
+   },
+   "domain": "gov.az",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "mmx.mail.gov.az",
+      "preference": 0
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "-all",
+    "all_result": "fail",
+    "all_source": "_spfx.mail.gov.az",
+    "domain": "gov.az",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [],
+    "lookup_count": 1,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 redirect=_spfx.mail.gov.az",
+    "tree": {
+     "children": [
+      {
+       "children": [],
+       "domain": "_spfx.mail.gov.az",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:31.170.236.131 ip4:31.170.236.134 ip4:31.170.236.135 ip4:178.76.1.5 ip4:178.76.2.15 -all"
+      }
+     ],
+     "domain": "gov.az",
+     "issues": [],
+     "lookups": 1,
+     "record": "v=spf1 redirect=_spfx.mail.gov.az"
+    },
+    "uses_ptr": false
+   }
+  },
+  "innoway.az": {
+   "cached_at": "2026-11-20T16:22:56Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "innoway.az",
+    "error": null,
+    "found": [
+     {
+      "key_type": "rsa",
+      "name": "default._domainkey.innoway.az",
+      "record": "v=DKIM1; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkrPZursVB943HO9mpzS59IlebBMBK0IefIBnuBdDUWWQSzAbfsFbWp1Go1zgawZ2AWm8BqeIGe1aXLH/8l7z9ZYstk1tz0zn8CZFUmyTTR4K70PKhGTOQxjOTh5yzVyLk9cTbAKjGGrHk2Hle9YY19j0D43RUVuhiVe4pOQgAkBeZZpnf7XbtymIo/lmIn92diLg9PNDyEIz+oKL+XpCv9sw5nxg2RE4m+5EhVzSu3l4pML+6z5F+WMX+Xgu25MmOHnkojts+mSjygajEpjmvg5pabAKTzZ37ZBibLXEFUIz9TwdcDlnd5IcCzDIc2otI1lBw4swtOr/36saPweY3wIDAQAB",
+      "revoked": false,
+      "selector": "default",
+      "testing": false
+     }
+    ],
+    "issues": [],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "r",
+    "aspf": "r",
+    "domain": "innoway.az",
+    "effective_policy": "none",
+    "error": null,
+    "fo": "0",
+    "found": true,
+    "issues": [
+     "policy is p=none: monitoring only, spoofed mail is delivered",
+     "no rua= address: no aggregate reports, sender inventory is blind"
+    ],
+    "org_domain": "innoway.az",
+    "p": "none",
+    "pct": 100,
+    "policy_domain": "innoway.az",
+    "record": "v=DMARC1; p=none;",
+    "rua": [],
+    "ruf": [],
+    "source": "domain",
+    "sp": "none"
+   },
+   "domain": "innoway.az",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "mail.innoway.az",
+      "preference": 10
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "-all",
+    "all_result": "fail",
+    "all_source": "innoway.az",
+    "domain": "innoway.az",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [],
+    "lookup_count": 3,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 +a +mx include:_spf.hosting.com.tr -all",
+    "tree": {
+     "children": [
+      {
+       "children": [],
+       "domain": "_spf.hosting.com.tr",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:77.245.152.0/24 ip4:77.245.153.0/24 ip4:77.245.154.0/24 ip4:77.245.158.150 ip4:77.245.159.0/24 -all"
+      }
+     ],
+     "domain": "innoway.az",
+     "issues": [],
+     "lookups": 3,
+     "record": "v=spf1 +a +mx include:_spf.hosting.com.tr -all"
+    },
+    "uses_ptr": false
+   }
+  },
+  "kapitalbank.az": {
+   "cached_at": "2026-11-20T16:23:06Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "kapitalbank.az",
+    "error": null,
+    "found": [
+     {
+      "key_type": "rsa",
+      "name": "k2._domainkey.kapitalbank.az",
+      "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv2aC2KjGKLOwTweBY5A9RpjsxaBXR9r7OAU6U8/zn92ivImI75naUujWbItRI/QmL1jy5PWGqLwoUA0b90ObWaLDc+i9MtTNmGeWO009hr20fIxhGg6XBT2kjZ1DTThopSe1nAndsupmcBwlQ5Q6LJ+ZAxLcujnPIxM0ZBLmgpkv8u6RfY4eFP8OLvdAW3oSuB0DyLDigQX4Sj8wBO4YIdQH6AAmBeOsidsKAFNFUCpc3vCxtBDR12U+cBg724l3sBkMQ8evnz6idnqxq9QAVYh8k4kJ+RP+6cqTdy7LjIm8xY/bQNpQIpGUAuDo2DjLcCDun9DAI4Q/3z+Q0o9QuQIDAQAB;",
+      "revoked": false,
+      "selector": "k2",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "mail._domainkey.kapitalbank.az",
+      "record": "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCzdFuJF6s21g1W1bi+9oTOWN4jDstobjssVIk60Ku1qdcI0dczso0QMKvPVYPawgwhtkeNk2RXjOwMPunEPPB+TIuF9Yv/H5FrZbpAuTxjvJAhx17BzJz3pSdaSiKtrJ5plm/hQac7SAOhxpl3Zt5+timtv8P08j/1wjM52sTFswIDAQAB",
+      "revoked": false,
+      "selector": "mail",
+      "testing": false
+     }
+    ],
+    "issues": [],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "s",
+    "aspf": "s",
+    "domain": "kapitalbank.az",
+    "effective_policy": "reject",
+    "error": null,
+    "fo": "1",
+    "found": true,
+    "issues": [],
+    "org_domain": "kapitalbank.az",
+    "p": "reject",
+    "pct": 100,
+    "policy_domain": "kapitalbank.az",
+    "record": "v=DMARC1; p=reject; pct=100; adkim=s; aspf=s; fo=1; rua=mailto:dmarc-reports@kapitalbank.az; ruf=mailto:dmarc-forensic@kapitalbank.az",
+    "rua": [
+     "mailto:dmarc-reports@kapitalbank.az"
+    ],
+    "ruf": [
+     "mailto:dmarc-forensic@kapitalbank.az"
+    ],
+    "source": "domain",
+    "sp": "reject"
+   },
+   "domain": "kapitalbank.az",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "smtp.kapitalbank.az",
+      "preference": 10
+     },
+     {
+      "exchange": "smtp2.kapitalbank.az",
+      "preference": 100
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "-all",
+    "all_result": "fail",
+    "all_source": "kapitalbank.az",
+    "domain": "kapitalbank.az",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [],
+    "lookup_count": 1,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 mx ip4:85.132.41.201 ip4:85.132.41.92 -all",
+    "tree": {
+     "children": [],
+     "domain": "kapitalbank.az",
+     "issues": [],
+     "lookups": 1,
+     "record": "v=spf1 mx ip4:85.132.41.201 ip4:85.132.41.92 -all"
+    },
+    "uses_ptr": false
+   }
+  },
+  "microsoft.com": {
+   "cached_at": "2026-11-20T16:23:06Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "microsoft.com",
+    "error": null,
+    "found": [
+     {
+      "key_type": "rsa",
+      "name": "selector2._domainkey.microsoft.com",
+      "record": "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCPkb8bu8RGWeJGk3hJrouZXIdZ+HTp/azRp8IUOHp5wKvPUAi/54PwuLscUjRk4Rh3hjIkMpKRfJJXPxWbrT7eMLric7f/S0h+qF4aqIiQqHFCDAYfMnN6V3Wbke2U5EGm0H/cAUYkaf2AtuHJ/rdY/EXaldAm00PgT9QQMez66QIDAQAB;",
+      "revoked": false,
+      "selector": "selector2",
+      "testing": false
+     }
+    ],
+    "issues": [],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "r",
+    "aspf": "r",
+    "domain": "microsoft.com",
+    "effective_policy": "reject",
+    "error": null,
+    "fo": "1",
+    "found": true,
+    "issues": [],
+    "org_domain": "microsoft.com",
+    "p": "reject",
+    "pct": 100,
+    "policy_domain": "microsoft.com",
+    "record": "v=DMARC1; p=reject; pct=100; rua=mailto:itex-rua@microsoft.com; ruf=mailto:itex-ruf@microsoft.com; fo=1",
+    "rua": [
+     "mailto:itex-rua@microsoft.com"
+    ],
+    "ruf": [
+     "mailto:itex-ruf@microsoft.com"
+    ],
+    "source": "domain",
+    "sp": "reject"
+   },
+   "domain": "microsoft.com",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": true,
+    "id": "20190225000000Z",
+    "record": "v=STSv1; id=20190225000000Z;"
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "microsoft-com.mail.protection.outlook.com",
+      "preference": 10
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "-all",
+    "all_result": "fail",
+    "all_source": "microsoft.com",
+    "domain": "microsoft.com",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [],
+    "lookup_count": 6,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 include:_spf-a.microsoft.com include:_spf-b.microsoft.com include:_spf-ssg-a.msft.net include:_spf1-meo.microsoft.com -all",
+    "tree": {
+     "children": [
+      {
+       "children": [
+        {
+         "children": [],
+         "domain": "spf.protection.outlook.com",
+         "issues": [],
+         "lookups": 0,
+         "record": "v=spf1 ip4:40.92.0.0/15 ip4:40.107.0.0/16 ip4:52.100.0.0/15 ip4:52.102.0.0/16 ip4:52.103.0.0/17 ip4:104.47.0.0/17 ip6:2a01:111:f400::/48 ip6:2a01:111:f403::/49 ip6:2a01:111:f403:8000::/51 ip6:2a01:111:f403:c000::/51 ip6:2a01:111:f403:f000::/52 -all"
+        }
+       ],
+       "domain": "_spf-a.microsoft.com",
+       "issues": [],
+       "lookups": 1,
+       "record": "v=spf1 ip4:216.99.5.67 ip4:216.99.5.68 ip4:202.177.148.100 ip4:203.122.32.250 ip4:202.177.148.110 ip4:213.199.128.139 ip4:213.199.128.145 ip4:207.46.50.72 ip4:207.46.50.82 ip4:65.55.42.224/28 include:spf.protection.outlook.com ~all"
+      },
+      {
+       "children": [
+        {
+         "children": [],
+         "domain": "_spf-mdm.microsoft.com",
+         "issues": [],
+         "lookups": 0,
+         "record": "v=spf1 ip4:134.170.113.0/26 ip4:131.253.30.0/24 ip4:157.56.120.128/26 ip4:134.170.174.0/24 ip4:134.170.141.64/26 ip4:134.170.143.0/24 ip4:157.58.249.3 ip4:65.55.29.77 ip4:131.253.121.0/26 -all"
+        }
+       ],
+       "domain": "_spf-b.microsoft.com",
+       "issues": [],
+       "lookups": 1,
+       "record": "v=spf1 include:_spf-mdm.microsoft.com ip4:207.46.22.35 ip4:207.46.22.98/29 ip4:217.77.141.52 ip4:217.77.141.59 ip4:203.32.4.25 ip4:23.103.224.0/19 ip4:206.191.224.0/19 ip4:65.52.80.137/32 ~all"
+      },
+      {
+       "children": [],
+       "domain": "_spf-ssg-a.msft.net",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:104.44.112.128/25 ip4:134.170.27.8 ip4:157.58.30.128/25 ip4:20.63.210.192/28 ip4:20.94.180.64/28 ip4:40.112.65.63 ip4:52.185.106.240/28 ip4:52.234.172.96/28 ip4:52.236.28.240/28 ip4:66.119.150.192/26 ~all"
+      },
+      {
+       "children": [],
+       "domain": "_spf1-meo.microsoft.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:52.235.253.128 ip4:20.141.10.196 ip4:20.118.139.208/30 ip4:20.98.194.68/30 ip4:20.83.222.104/30 ip4:20.88.157.184/30 ip4:20.59.80.4/30 ip4:20.51.6.32/30 ip4:20.97.34.220/30 ip4:20.107.239.64/30 ip4:20.105.209.76/30 ip4:20.98.148.156/30 ip4:20.69.8.108/30 ~all"
+      }
+     ],
+     "domain": "microsoft.com",
+     "issues": [],
+     "lookups": 4,
+     "record": "v=spf1 include:_spf-a.microsoft.com include:_spf-b.microsoft.com include:_spf-ssg-a.msft.net include:_spf1-meo.microsoft.com -all"
+    },
+    "uses_ptr": false
+   }
+  },
+  "mit.edu": {
+   "cached_at": "2026-11-20T16:23:06Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "mit.edu",
+    "error": null,
+    "found": [
+     {
+      "key_type": "rsa",
+      "name": "google._domainkey.mit.edu",
+      "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAiSbLt0suIW25ugxKvznkfDnggtLob3rBIDWzkEWx0YltgW3QCABLT5Cuc5dyuY1BJ4ECQUSWh37jKOJ2D4ib0l/Si7EkgnjLL/Wb0B9fRZZJz1afaLeFO4KD8Gu0BF954MeNiUQ8WmyiVDA9f0iF+j3WVcBWG3AwKrjxENOE94ehT8Pj/o6lUKQpGdX76GhHr7DOYgn2vRznGGW84WiWPOttoqvbLvLLhnwIKNZ6k14sEPKkxD2tATCOrxr8U7mnhmn52rYhA+idOceZBoBgomKf6vRvd0P4GDIMeNiMQnVBdU7FqxEl7LjyRGxKmZSvZlb8YtSv3CQfQHPXkSbGfQIDAQAB",
+      "revoked": false,
+      "selector": "google",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "selector2._domainkey.mit.edu",
+      "record": "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC7nKiXj7FhbFXLuAfXtQZCTdxZQcoRJMBvQNk9+2I0i221l1gchHkhCrvjhKkOReFzR2ZgFG4ubtClnde2P6ZvMYzIlvH+ImkaH/xTxRJM4CjXNXAxc6+bxw8GKKbbHPW+LcL3uExcdOPaTjr1FkBJqbj4xGcjCbXeUyER1LCJBQIDAQAB;",
+      "revoked": false,
+      "selector": "selector2",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "k1._domainkey.mit.edu",
+      "record": "k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDbNrX2cY/GUKIFx2G/1I00ftdAj713WP9AQ1xir85i89sA2guU0ta4UX1Xzm06XIU6iBP41VwmPwBGRNofhBVR+e6WHUoNyIR4Bn84LVcfZE20rmDeXQblIupNWBqLXM1Q+VieI/eZu/7k9/vOkLSaQQdml4Cv8lb3PcnluMVIhQIDAQAB;",
+      "revoked": false,
+      "selector": "k1",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "k2._domainkey.mit.edu",
+      "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv2aC2KjGKLOwTweBY5A9RpjsxaBXR9r7OAU6U8/zn92ivImI75naUujWbItRI/QmL1jy5PWGqLwoUA0b90ObWaLDc+i9MtTNmGeWO009hr20fIxhGg6XBT2kjZ1DTThopSe1nAndsupmcBwlQ5Q6LJ+ZAxLcujnPIxM0ZBLmgpkv8u6RfY4eFP8OLvdAW3oSuB0DyLDigQX4Sj8wBO4YIdQH6AAmBeOsidsKAFNFUCpc3vCxtBDR12U+cBg724l3sBkMQ8evnz6idnqxq9QAVYh8k4kJ+RP+6cqTdy7LjIm8xY/bQNpQIpGUAuDo2DjLcCDun9DAI4Q/3z+Q0o9QuQIDAQAB;",
+      "revoked": false,
+      "selector": "k2",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "s1._domainkey.mit.edu",
+      "record": "k=rsa; t=s; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwJKl5d8PwOrrs+0FNBHyHHXkaQ4Z6S5kVVoKvnIlQqp71RWuC3h8Hf2xDUUDx668sM1d/Sv+zJ+AjT8dNx0oJObQPpHQzOR+xCqKbvrMbo5NmGppv45RLUWnH7TK1oREEsGMLb1YEpQYIzzZvvxOi2bX3jd5DkryBsi5TkY+oAeJvnE9H2NwBCH4FN1LC4/k0kpNCQUUREH+PISWxsmCCFKh8tqjKeNw05/iMYtC16mBFvnwxOgADSmXnKkn362pDgwIJZpYoZkAjY7dAnmOL/6M7EOAVmdUA8QKLCV6IFP+bvcWQOpLMp7bq2wc9dnzwt23P3mjJtnHTGnAwzMacQIDAQAB",
+      "revoked": false,
+      "selector": "s1",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "s2._domainkey.mit.edu",
+      "record": "k=rsa; t=s; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDFg+11kzM8tduR8bFhz0TGAQN9582vo2W7hUUU+wSkJxYVWAb4Wu7uN0JTUudLwb5QVaRMgoUG1gQT7z3MlENf3mVj3A0CyUdWjjhLBq/Nf/3InXXxlzGYQd1aRBVvwoW9aBzBoC1S901XDxZudqqqj9AkSYd+hIlCE7RJ/X11LwIDAQAB",
+      "revoked": false,
+      "selector": "s2",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "mandrill._domainkey.mit.edu",
+      "record": "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCrLHiExVd55zd/IQ/J/mRwSRMAocV/hMB3jXwaHH36d9NaVynQFYV8NaWi69c1veUtRzGt7yAioXqLj7Z4TeEUoOLgrKsn8YnckGs9i3B3tVFB+Ch/4mPhXWiNfNdynHWBcPcbJ8kjEQ2U8y78dHZj1YeRXXVvWob2OaKynO8/lQIDAQAB;",
+      "revoked": false,
+      "selector": "mandrill",
+      "testing": false
+     }
+    ],
+    "issues": [],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "r",
+    "aspf": "r",
+    "domain": "mit.edu",
+    "effective_policy": "none",
+    "error": null,
+    "fo": "0",
+    "found": true,
+    "issues": [
+     "policy is p=none: monitoring only, spoofed mail is delivered"
+    ],
+    "org_domain": "mit.edu",
+    "p": "none",
+    "pct": 100,
+    "policy_domain": "mit.edu",
+    "record": "v=DMARC1; p=none; rua=mailto:dmarcreports@mit.edu",
+    "rua": [
+     "mailto:dmarcreports@mit.edu"
+    ],
+    "ruf": [],
+    "source": "domain",
+    "sp": "none"
+   },
+   "domain": "mit.edu",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "mit-edu.mail.protection.outlook.com",
+      "preference": 100
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "-all",
+    "all_result": "fail",
+    "all_source": "mit.edu",
+    "domain": "mit.edu",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [],
+    "lookup_count": 10,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 include:_s00430413.autospf.email -all",
+    "tree": {
+     "children": [
+      {
+       "children": [
+        {
+         "children": [
+          {
+           "children": [
+            {
+             "children": [
+              {
+               "children": [
+                {
+                 "children": [
+                  {
+                   "children": [
+                    {
+                     "children": [],
+                     "domain": "_s004304136.autospf.email",
+                     "issues": [],
+                     "lookups": 2,
+                     "record": "v=spf1 ip6:2a01:111:f403::/49 ip6:2001:4860:4864::/56 ip6:2404:6800:4864::/56 ip6:2607:f8b0:4864::/56 ip6:2a00:1450:4864::/56 ip6:2c0f:fb50:4864::/56 ip6:2a01:111:f403:f807:: ip6:2a01:111:f403:f802::1 ip6:2a01:111:f403:c903::3 ip6:2a01:111:f403:f804::7 ip6:2a01:111:f403:8000::/51 ip6:2a01:111:f403:c000::/51 ip6:2a01:111:f403:f000::/52 exists:%{i}._spf.mta.salesforce.com exists:%{i}._spf.sparkpostmail.com -all"
+                    }
+                   ],
+                   "domain": "_s004304135.autospf.email",
+                   "issues": [],
+                   "lookups": 1,
+                   "record": "v=spf1 ip4:223.165.113.0/24 ip4:223.165.115.0/24 ip4:223.165.118.0/23 ip4:223.165.120.0/23 ip4:185.189.236.0/22 ip4:185.211.120.0/22 ip4:185.250.236.0/22 ip4:209.41.176.224/28 ip4:20.119.174.191/32 ip4:20.230.106.230/32 ip4:20.119.207.133/32 ip4:54.186.193.102/32 ip4:204.232.162.112/28 ip4:204.232.180.112/29 ip4:204.232.180.128/29 ip6:2800:3f0:4864::/56 ip4:139.146.146.128/25 ip6:2a01:111:f400::/48 include:_s004304136.autospf.email -all"
+                  }
+                 ],
+                 "domain": "_s004304134.autospf.email",
+                 "issues": [],
+                 "lookups": 1,
+                 "record": "v=spf1 ip4:137.22.246.0/24 ip4:87.253.232.0/21 ip4:69.20.119.216/29 ip4:76.12.109.192/27 ip4:67.59.141.128/28 ip4:70.42.227.151/32 ip4:70.42.227.152/32 ip4:20.114.186.35/32 ip4:162.247.216.0/22 ip4:52.222.73.120/32 ip4:139.146.160.0/25 ip4:136.147.176.0/24 ip4:136.147.182.0/24 ip4:136.147.135.0/24 ip4:199.122.123.0/24 ip4:103.151.192.0/23 ip4:188.172.128.0/20 ip4:192.161.144.0/20 ip4:192.254.112.0/20 include:_s004304135.autospf.email -all"
+                }
+               ],
+               "domain": "_s004304133.autospf.email",
+               "issues": [],
+               "lookups": 1,
+               "record": "v=spf1 ip4:40.172.175.158 ip4:52.101.202.144 ip4:45.14.148.0/22 ip4:20.1.128.197/32 ip4:20.10.24.226/32 ip4:192.178.47.0/24 ip4:192.179.92.0/22 ip4:209.85.128.0/17 ip4:139.60.152.0/22 ip4:198.187.196.100 ip4:198.187.196.130 ip4:198.245.81.0/24 ip4:159.135.226.248 ip4:159.135.233.165 ip4:12.228.6.215/32 ip4:208.117.48.0/20 ip4:198.37.144.0/20 ip4:134.128.64.0/18 ip4:159.26.176.0/20 ip4:137.22.245.0/24 include:_s004304134.autospf.email -all"
+              }
+             ],
+             "domain": "_s004304132.autospf.email",
+             "issues": [],
+             "lookups": 1,
+             "record": "v=spf1 ip4:52.103.0.0/17 ip4:104.47.0.0/17 ip4:52.101.42.162 ip4:52.101.41.192 ip4:34.251.228.195 ip4:142.0.176.0/20 ip4:69.48.230.0/25 ip4:20.96.12.43/32 ip4:20.1.130.13/32 ip4:98.97.248.0/21 ip4:64.69.212.0/24 ip4:15.200.201.185 ip4:159.183.195.16 ip4:143.55.237.127 ip4:143.55.237.162 ip4:143.55.237.120 ip4:185.12.80.0/22 ip4:216.198.0.0/18 ip4:168.245.0.0/17 ip4:159.183.0.0/16 ip4:13.215.187.237 include:_s004304133.autospf.email -all"
+            }
+           ],
+           "domain": "_s004304131.autospf.email",
+           "issues": [],
+           "lookups": 1,
+           "record": "v=spf1 ip4:52.19.113.120 ip4:74.125.0.0/16 ip4:52.222.89.228 ip4:15.200.44.248 ip4:139.60.0.0/22 ip4:74.112.65.118 ip4:208.85.54.226 ip4:129.41.172.69 ip4:13.111.0.0/16 ip4:143.55.237.88 ip4:167.89.0.0/17 ip4:50.31.32.0/19 ip4:198.21.0.0/21 ip4:149.72.0.0/16 ip4:52.76.190.252 ip4:3.218.253.173 ip4:35.160.78.215 ip4:54.195.228.99 ip4:40.172.14.241 ip4:40.107.0.0/16 ip4:52.100.0.0/15 ip4:52.102.0.0/16 include:_s004304132.autospf.email -all"
+          }
+         ],
+         "domain": "_s004304130.autospf.email",
+         "issues": [],
+         "lookups": 1,
+         "record": "v=spf1 ip4:18.9.25.0/24 ip4:18.9.28.0/24 ip4:74.112.64.38 ip4:129.41.172.4 ip4:69.72.32.253 ip4:69.72.47.188 ip4:69.72.34.120 ip4:69.72.45.120 ip4:12.228.6.215 ip4:52.45.50.190 ip4:52.31.29.196 ip4:52.60.142.64 ip4:13.237.94.13 ip4:54.66.240.63 ip4:40.92.0.0/15 ip4:52.5.134.202 ip4:52.101.60.65 ip4:154.62.6.0/24 ip4:207.54.83.136 ip4:207.54.83.137 ip4:207.54.83.138 ip4:69.20.119.219 ip4:63.32.240.193 include:_s004304131.autospf.email -all"
+        }
+       ],
+       "domain": "_s00430413.autospf.email",
+       "issues": [],
+       "lookups": 1,
+       "record": "v=spf1 ip4:3.99.6.92 ip4:52.61.91.9 ip4:69.72.41.2 ip4:52.42.20.3 ip4:62.23.85.10 ip4:18.9.1.0/24 ip4:69.72.41.28 ip4:207.54.75.14 ip4:207.54.75.15 ip4:207.54.75.16 ip4:142.0.177.24 ip4:142.0.187.58 ip4:52.222.73.83 ip4:52.222.62.51 ip4:52.222.75.85 ip4:160.1.62.192 ip4:15.200.21.50 ip4:18.7.16.0/24 ip4:18.7.21.0/24 ip4:18.7.34.0/24 ip4:18.7.62.0/24 ip4:18.7.68.0/24 ip4:18.7.71.0/24 ip4:18.9.21.0/24 include:_s004304130.autospf.email -all"
+      }
+     ],
+     "domain": "mit.edu",
+     "issues": [],
+     "lookups": 1,
+     "record": "v=spf1 include:_s00430413.autospf.email -all"
+    },
+    "uses_ptr": false
+   }
+  },
+  "pashabank.az": {
+   "cached_at": "2026-11-20T16:23:06Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "pashabank.az",
+    "error": null,
+    "found": [
+     {
+      "key_type": "rsa",
+      "name": "selector2._domainkey.pashabank.az",
+      "record": "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDMxp3hrohQElxWYEoF38bra7+mP7PYSr634dKbVbNQJudD6BCupnFa0WEDLYoXzjufUbpRnxj5UTl/4dN5azmGZMvhuKO+kWVEaFSXThx7lLuFu4X1+9Z64NWdt8HUqVOAZWlthCLThCG94t8YqR/DZhcgL3/zGDhSFO5XZLe7/QIDAQAB;",
+      "revoked": false,
+      "selector": "selector2",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "k1._domainkey.pashabank.az",
+      "record": "k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDbNrX2cY/GUKIFx2G/1I00ftdAj713WP9AQ1xir85i89sA2guU0ta4UX1Xzm06XIU6iBP41VwmPwBGRNofhBVR+e6WHUoNyIR4Bn84LVcfZE20rmDeXQblIupNWBqLXM1Q+VieI/eZu/7k9/vOkLSaQQdml4Cv8lb3PcnluMVIhQIDAQAB;",
+      "revoked": false,
+      "selector": "k1",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "mail._domainkey.pashabank.az",
+      "record": "v=DKIM1; k=rsa; s=email; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzn9/+nLTxF8tyRgOoI4kd8t0uzhwjn1q/J75OPCfCFUGhYC25sEbv/GWVgc0zjb3nEs6T/s9k0rTG+YJUk+gmAcS6jCzDe4w9KB9a7GK3NUvfgyDmi00HqEi8CqTe/td4o3aEzVYELxZ8SadRuXNYthnUONhfiqA5nW5GJ1NcZQoD+Zq5KWpMGYjlj73iE6bTNFJcPdjf1xDlrFkQAopFUJrrbezGA7DZK7VcJzNXrKYXLPV7zTOpyq+vGGbLK5zJ5SlpBHlg1lH5xyZbEwbYdR+FrC1CtoP6qhGfoq5QLG4DzbS6aFERdCX9DbInNPUj1+0X4G/FZiuT04RTcB9owIDAQAB",
+      "revoked": false,
+      "selector": "mail",
+      "testing": false
+     }
+    ],
+    "issues": [],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "r",
+    "aspf": "r",
+    "domain": "pashabank.az",
+    "effective_policy": "reject",
+    "error": null,
+    "fo": "1",
+    "found": true,
+    "issues": [],
+    "org_domain": "pashabank.az",
+    "p": "reject",
+    "pct": 100,
+    "policy_domain": "pashabank.az",
+    "record": "v=DMARC1; p=reject; pct=100; ruf=mailto:admin@pashabank.az; rua=mailto:re+rqesiisl1sx@dmarc.postmarkapp.com, mailto:admin@pashabank.az; sp=none; fo=1; aspf=r;",
+    "rua": [
+     "mailto:re+rqesiisl1sx@dmarc.postmarkapp.com",
+     "mailto:admin@pashabank.az"
+    ],
+    "ruf": [
+     "mailto:admin@pashabank.az"
+    ],
+    "source": "domain",
+    "sp": "none"
+   },
+   "domain": "pashabank.az",
+   "error": null,
+   "mta_sts": {
+    "error": "MTA-STS lookup failed: timeout",
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "mxb-0047e201.gslb.pphosted.com",
+      "preference": 10
+     },
+     {
+      "exchange": "mxa-0047e201.gslb.pphosted.com",
+      "preference": 10
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "-all",
+    "all_result": "fail",
+    "all_source": "pashabank.az",
+    "domain": "pashabank.az",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [],
+    "lookup_count": 2,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 ip4:85.132.71.116 ip4:91.132.192.105 ip4:185.132.181.69 ip4:91.207.212.113 include:spf.protection.outlook.com include:spf-0047e201.pphosted.com -all",
+    "tree": {
+     "children": [
+      {
+       "children": [],
+       "domain": "spf.protection.outlook.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:40.92.0.0/15 ip4:40.107.0.0/16 ip4:52.100.0.0/15 ip4:52.102.0.0/16 ip4:52.103.0.0/17 ip4:104.47.0.0/17 ip6:2a01:111:f400::/48 ip6:2a01:111:f403::/49 ip6:2a01:111:f403:8000::/51 ip6:2a01:111:f403:c000::/51 ip6:2a01:111:f403:f000::/52 -all"
+      },
+      {
+       "children": [],
+       "domain": "spf-0047e201.pphosted.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:185.132.181.69 ip4:91.207.212.113"
+      }
+     ],
+     "domain": "pashabank.az",
+     "issues": [],
+     "lookups": 2,
+     "record": "v=spf1 ip4:85.132.71.116 ip4:91.132.192.105 ip4:185.132.181.69 ip4:91.207.212.113 include:spf.protection.outlook.com include:spf-0047e201.pphosted.com -all"
+    },
+    "uses_ptr": false
+   }
+  },
+  "paypal.com": {
+   "cached_at": "2026-11-20T16:22:59Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "paypal.com",
+    "error": null,
+    "found": [
+     {
+      "key_type": "rsa",
+      "name": "s1._domainkey.paypal.com",
+      "record": "k=rsa; t=s; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxbgrZ8NI+r1z/S4RHUWdMmwmN+JGEY9Blcd1cqhocyKq+4qzU5TDXX4gKIZ2Apq3tTdA/a5hNEE4bPyhJAHFA0/x7Xhg//F4+iLwAB766QJ10Yjv7nQIqvzMmMpLctr5FjgnclGvPUgow3ofUpnmxyr1s9fR2JdvrRzXtwvuvbDV8j98iuIGYgcTcmQwJHH3HcGuxYOc57YZBNPUQbd5fcR5hcpbi+rWeT/SlNCCLNLP4gmXVg7lPc37Yo3CG5gpAsTAf/4RIxb22aL2xW596h/Hi1EebekpqF1dWogRs7x2JK1JYQaVIJEYNSuv5nqLR6FA1SUmB1375JL4pTXS6QIDAQAB",
+      "revoked": false,
+      "selector": "s1",
+      "testing": false
+     },
+     {
+      "key_type": "rsa",
+      "name": "s2._domainkey.paypal.com",
+      "record": "k=rsa; t=s; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDMTLst9tYk0BVG2VmtfH+pSW9SYaffk4Z3wx361Z2P8Knyh+UNT6EWgdLfhz35K2hD04HMNy+wQqNiN7EFDmUUiqoJ69Z2d4JKNfNWXoKubJFrTRHdKVl7o17yN/Pw6N/O5wqxqe0pISJjglebwjwX4JpTQZ6wHzQhGu5++JDP2QIDAQAB",
+      "revoked": false,
+      "selector": "s2",
+      "testing": false
+     }
+    ],
+    "issues": [],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "r",
+    "aspf": "r",
+    "domain": "paypal.com",
+    "effective_policy": "reject",
+    "error": null,
+    "fo": "0",
+    "found": true,
+    "issues": [],
+    "org_domain": "paypal.com",
+    "p": "reject",
+    "pct": 100,
+    "policy_domain": "paypal.com",
+    "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com,mailto:dmarc_agg@vali.email; ruf=mailto:d@ruf.agari.com,mailto:MTc4Mzcw@ruf.vali.email",
+    "rua": [
+     "mailto:d@rua.agari.com",
+     "mailto:dmarc_agg@vali.email"
+    ],
+    "ruf": [
+     "mailto:d@ruf.agari.com",
+     "mailto:MTc4Mzcw@ruf.vali.email"
+    ],
+    "source": "domain",
+    "sp": "reject"
+   },
+   "domain": "paypal.com",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "mx1.paypalcorp.com",
+      "preference": 10
+     },
+     {
+      "exchange": "mx2.paypalcorp.com",
+      "preference": 10
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "~all",
+    "all_result": "softfail",
+    "all_source": "paypal.com",
+    "domain": "paypal.com",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [
+     "~all is softfail: unauthorized mail is usually accepted but marked"
+    ],
+    "lookup_count": 9,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 include:pp._spf.paypal.com include:3ph1._spf.paypal.com include:3ph2._spf.paypal.com include:3ph3._spf.paypal.com include:3ph4._spf.paypal.com include:sendgrid.net include:aspmx.pardot.com ~all",
+    "tree": {
+     "children": [
+      {
+       "children": [],
+       "domain": "pp._spf.paypal.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:173.0.84.224/27 ip4:66.211.170.85/30 ip4:66.211.170.88/29 ip4:173.224.165.0/26 ip4:173.224.166.48/28 ip4:173.0.94.244/30 ip4:173.224.161.128/25 ip4:173.0.84.0/29 -all"
+      },
+      {
+       "children": [],
+       "domain": "3ph1._spf.paypal.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:208.201.241.163 ip4:67.72.99.26 ip4:206.165.246.80/29 ip4:64.127.115.252 ip4:194.64.234.129 ip4:65.110.161.77 ip4:204.13.11.48/29 ip4:63.80.14.0/23 ip4:208.64.132.0/22 ip4:81.223.46.0/27 ip4:216.136.168.80/28 ip4:129.41.77.70 ~all"
+      },
+      {
+       "children": [],
+       "domain": "3ph2._spf.paypal.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:208.85.50.137 ip4:157.151.208.65 ip4:208.40.232.70 ip4:12.130.86.238 ip4:198.178.234.57 ip4:67.221.168.65 ip4:216.136.162.120/29 ip4:216.136.162.65 ip4:74.112.67.243 ip4:204.92.114.187 ip4:65.212.180.36 ip4:8.20.114.31 ~all"
+      },
+      {
+       "children": [],
+       "domain": "3ph3._spf.paypal.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:8.20.114.31 ip4:108.175.18.45 ip4:108.175.30.45 ip4:54.244.242.0/24 ip4:209.67.98.46 ip4:206.25.247.143 ip4:209.46.117.179 ip4:54.241.16.209 ip4:209.67.98.59 ip4:54.214.39.184 ip4:209.46.117.168 ip4:206.25.247.155 ip4:198.61.254.231 ~all"
+      },
+      {
+       "children": [],
+       "domain": "3ph4._spf.paypal.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:182.50.78.64/28 ip4:204.14.232.64/28 ip4:96.43.148.64/28 ip4:96.43.144.64/28 ip4:96.43.151.64/28 ip4:204.14.232.64/28 ip4:204.14.234.64/28 ip4:208.185.229.45 ip4:66.170.126.97 ip4:216.128.126.97 ip4:216.66.217.240/29 ip4:208.72.249.240/29 ~all"
+      },
+      {
+       "children": [
+        {
+         "children": [],
+         "domain": "ab.sendgrid.net",
+         "issues": [],
+         "lookups": 0,
+         "record": "v=spf1 ip4:223.165.113.0/24 ip4:223.165.115.0/24 ip4:223.165.118.0/23 ip4:223.165.120.0/23 ip4:137.22.245.0/24 ip4:137.22.246.0/24 ~all"
+        }
+       ],
+       "domain": "sendgrid.net",
+       "issues": [],
+       "lookups": 1,
+       "record": "v=spf1 ip4:167.89.0.0/17 ip4:208.117.48.0/20 ip4:50.31.32.0/19 ip4:198.37.144.0/20 ip4:198.21.0.0/21 ip4:192.254.112.0/20 ip4:168.245.0.0/17 ip4:149.72.0.0/16 ip4:159.183.0.0/16 ip4:134.128.64.0/18 ip4:159.26.176.0/20 include:ab.sendgrid.net ~all"
+      },
+      {
+       "children": [
+        {
+         "children": [],
+         "domain": "et._spf.pardot.com",
+         "issues": [],
+         "lookups": 0,
+         "record": "v=spf1 ip4:198.245.81.0/24 ip4:136.147.176.0/24 ip4:13.111.0.0/16 ip4:136.147.182.0/24 ip4:136.147.135.0/24 ip4:199.122.123.0/24 -all"
+        }
+       ],
+       "domain": "aspmx.pardot.com",
+       "issues": [],
+       "lookups": 1,
+       "record": "v=spf1 include:et._spf.pardot.com -all"
+      }
+     ],
+     "domain": "paypal.com",
+     "issues": [],
+     "lookups": 7,
+     "record": "v=spf1 include:pp._spf.paypal.com include:3ph1._spf.paypal.com include:3ph2._spf.paypal.com include:3ph3._spf.paypal.com include:3ph4._spf.paypal.com include:sendgrid.net include:aspmx.pardot.com ~all"
+    },
+    "uses_ptr": false
+   }
+  },
+  "wikipedia.org": {
+   "cached_at": "2026-11-20T16:23:03Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "wikipedia.org",
+    "error": null,
+    "found": [],
+    "issues": [
+     "no DKIM key found at common selectors (domain may use a custom selector)"
+    ],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "r",
+    "aspf": "r",
+    "domain": "wikipedia.org",
+    "effective_policy": "reject",
+    "error": null,
+    "fo": "0",
+    "found": true,
+    "issues": [],
+    "org_domain": "wikipedia.org",
+    "p": "reject",
+    "pct": 100,
+    "policy_domain": "wikipedia.org",
+    "record": "v=DMARC1; p=reject; rua=mailto:dmarc-rua@wikimedia.org;",
+    "rua": [
+     "mailto:dmarc-rua@wikimedia.org"
+    ],
+    "ruf": [],
+    "source": "domain",
+    "sp": "reject"
+   },
+   "domain": "wikipedia.org",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "mx-in1001.wikimedia.org",
+      "preference": 10
+     },
+     {
+      "exchange": "mx-in2001.wikimedia.org",
+      "preference": 10
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "~all",
+    "all_result": "softfail",
+    "all_source": "wikipedia.org",
+    "domain": "wikipedia.org",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "issues": [
+     "~all is softfail: unauthorized mail is usually accepted but marked"
+    ],
+    "lookup_count": 1,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 include:_cidrs.wikimedia.org ~all",
+    "tree": {
+     "children": [
+      {
+       "children": [],
+       "domain": "_cidrs.wikimedia.org",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:208.80.152.0/22 ip6:2620:0:860::/56 ip6:2620:0:861::/56 ~all"
+      }
+     ],
+     "domain": "wikipedia.org",
+     "issues": [],
+     "lookups": 1,
+     "record": "v=spf1 include:_cidrs.wikimedia.org ~all"
+    },
+    "uses_ptr": false
+   }
+  }
+ }
+}
