@@ -5,6 +5,7 @@ POST /api/scan  {"domain": "..."} -> verdict JSON + raw records
 GET  /senders   RUA upload / sender inventory page
 POST /api/rua   multipart upload (field "file", repeatable) -> sender inventory JSON
 GET  /report    ?domain=...[&inventory=any] printable executive report (+ this session's inventory)
+POST /api/simulate {"domain": "..."} -> spoofing simulation (in memory only; sends no email)
 """
 from __future__ import annotations
 
@@ -19,11 +20,13 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
-from app.collector import collect, get_ptr, normalize_domain
+from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain
 from app.roadmap import build_roadmap, executive_summary, inventory_matches
 from app.rua import MAX_UPLOAD_BYTES, analyze_files
+from app.simulator import simulate
 from app.verdict import evaluate
 
 log = logging.getLogger("failsafe")
@@ -31,8 +34,44 @@ log = logging.getLogger("failsafe")
 app = FastAPI(title="FailSafe", docs_url=None, redoc_url=None)
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
+
+def _wbr(value) -> Markup:
+    """Escape DNS text and allow line breaks after ; , : so records wrap between tokens, not mid-word.
+    <wbr> is not copied with the text, so a copied record stays exact."""
+    out = str(escape("" if value is None else value))
+    for ch in (";", ",", ":"):
+        out = out.replace(ch, ch + "<wbr>")
+    return Markup(out)
+
+
+templates.env.filters["wbr"] = _wbr
+
 MAX_DOMAIN_INPUT = 300
 MAX_UPLOAD_FILES = 20
+
+# Recent scans, so the simulator can reuse the scan the page just ran.
+SCAN_CACHE_SECONDS = 600
+_scan_cache: "OrderedDict[str, tuple[float, dict]]" = OrderedDict()
+_scan_lock = threading.Lock()
+
+
+def _cache_scan(domain: str, scan: dict) -> None:
+    with _scan_lock:
+        _scan_cache[domain] = (time.time(), scan)
+        _scan_cache.move_to_end(domain)
+        while len(_scan_cache) > 100:
+            _scan_cache.popitem(last=False)
+
+
+async def _get_scan(domain: str) -> dict:
+    with _scan_lock:
+        hit = _scan_cache.get(domain)
+    if hit and time.time() - hit[0] < SCAN_CACHE_SECONDS:
+        return hit[1]
+    scan = await run_in_threadpool(collect, domain)
+    if not scan.get("error"):
+        _cache_scan(domain, scan)
+    return scan
 
 # Last uploaded sender inventory per browser session (cookie), in memory only.
 SESSION_COOKIE = "fs_session"
@@ -91,6 +130,8 @@ async def api_scan(request: Request):
 
     started = time.monotonic()
     scan = await run_in_threadpool(collect, domain)
+    if not scan.get("error"):
+        _cache_scan(domain, scan)
     result = evaluate(scan)
     result["scan_ms"] = int((time.monotonic() - started) * 1000)
     result["scanned_domain"] = domain
@@ -155,3 +196,23 @@ async def report(request: Request, domain: str = "", inventory: str = ""):
                summary=executive_summary(verdict, plan, used),
                mismatch=bool(used) and not inventory_matches(name, used))
     return templates.TemplateResponse(request, "report.html", ctx)
+
+
+@app.post("/api/simulate")
+async def api_simulate(request: Request):
+    """Builds and evaluates a forged message in memory. Sends no email and opens no SMTP connection."""
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": 'request body must be JSON like {"domain": "example.com"}'}, status_code=400)
+    raw = body.get("domain") if isinstance(body, dict) else None
+    if not isinstance(raw, str) or not raw.strip() or len(raw) > MAX_DOMAIN_INPUT:
+        return JSONResponse({"error": "enter a domain to simulate"}, status_code=400)
+    domain, err = normalize_domain(raw)
+    if err:
+        return JSONResponse({"error": f"'{raw.strip()[:80]}' is not a valid domain name"}, status_code=400)
+    scan = await _get_scan(domain)
+    result = await run_in_threadpool(simulate, scan, get_addresses, get_mx_addresses)
+    if result["error"]:
+        return JSONResponse(result, status_code=502)
+    return result

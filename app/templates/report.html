@@ -8,17 +8,28 @@
   <style>
     @page { size: A4; margin: 14mm 14mm 16mm; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    /* DNS records: wrap at spaces and at the <wbr> after ; , : -- never mid-token unless a token is wider than the column */
+    pre.record { white-space: pre-wrap; word-break: normal; overflow-wrap: break-word; }
     @media print {
       html, body { background: #fff !important; }
       * { color: #000 !important; background: transparent !important; box-shadow: none !important;
           border-color: #9ca3af !important; text-shadow: none !important; }
       .no-print { display: none !important; }
-      .page-break { break-before: page; page-break-before: always; }
-      .avoid-break, tr, pre { break-inside: avoid; page-break-inside: avoid; }
-      thead { display: table-header-group; }
-      pre { white-space: pre-wrap !important; word-break: break-all; }
-      body { font-size: 10pt; }
       .print-max { max-width: none !important; padding: 0 !important; }
+      body { font-size: 9.5pt; line-height: 1.35; }
+      /* No forced page breaks: sections flow together and only move to a new page when they would split. */
+      .keep-together, .avoid-break, tr, pre, li { break-inside: avoid; page-break-inside: avoid; }
+      h2, h3 { break-after: avoid; page-break-after: avoid; }
+      thead { display: table-header-group; }
+      .report-section { margin-top: 6mm !important; }
+      .mono, pre, pre * { font-size: 7.5pt !important; line-height: 1.3 !important; }
+      h1 { font-size: 18pt !important; }
+      h2 { font-size: 12pt !important; }
+      .verdict-word { font-size: 15pt !important; }
+      .summary-text { font-size: 9.5pt !important; }
+      .tight { padding: 2mm 3mm !important; }
+      .tight-gap > * + * { margin-top: 2mm !important; }
+      .mt-5, .mt-6 { margin-top: 3mm !important; }
     }
   </style>
 </head>
@@ -32,9 +43,13 @@
       <a href="/senders" class="text-zinc-500 hover:text-zinc-200">senders</a>
     </div>
     {% if not error %}
-    <button type="button" onclick="window.print()"
-            class="rounded border border-zinc-600 bg-zinc-100 px-4 py-1.5 font-medium text-zinc-900 hover:bg-white">
-      Print / Save as PDF</button>
+    <div class="text-right">
+      <button type="button" onclick="window.print()"
+              class="rounded border border-zinc-600 bg-zinc-100 px-4 py-1.5 font-medium text-zinc-900 hover:bg-white">
+        Print / Save as PDF</button>
+      <div class="mt-1 text-[11px] text-zinc-500">In the print dialog, open More settings and untick
+        <span class="text-zinc-300">Headers and footers</span>, or every page prints this page's address.</div>
+    </div>
     {% endif %}
   </nav>
 
@@ -59,9 +74,9 @@
     <div class="mono mt-1 text-xs text-zinc-500">Generated {{ generated }} by {{ product }} from live DNS records
       {%- if input and input|lower != domain %} · requested as {{ input }}{% endif %}</div>
 
-    <div class="avoid-break mt-5 rounded border-2 px-5 py-4 {{ vstyle.get(verdict.verdict, 'border-zinc-600') }}">
+    <div class="avoid-break tight mt-5 rounded border-2 px-5 py-4 {{ vstyle.get(verdict.verdict, 'border-zinc-600') }}">
       <div class="mono text-xs uppercase tracking-wider text-zinc-500">Verdict</div>
-      <div class="mono text-3xl font-bold tracking-tight">{{ verdict.verdict }}</div>
+      <div class="verdict-word mono text-3xl font-bold tracking-tight">{{ verdict.verdict }}</div>
       <p class="mt-1 text-zinc-300">{{ verdict.summary }}</p>
     </div>
 
@@ -73,16 +88,17 @@
     {% endif %}
 
     <h2 class="mt-6 text-lg font-semibold text-zinc-50">Summary</h2>
-    <div class="mt-2 space-y-2 text-[15px] leading-relaxed text-zinc-200">
+    <div class="summary-text mt-2 space-y-2 text-[15px] leading-relaxed text-zinc-200">
       {% for p in summary %}<p>{{ p }}</p>{% endfor %}
     </div>
     {% for n in roadmap.notes %}<p class="mono mt-3 text-xs text-zinc-400">Note: {{ n }}</p>{% endfor %}
   </section>
 
   <!-- 2. Findings -->
-  <section class="page-break mt-10">
+  <section class="report-section keep-together mt-10">
     <h2 class="text-lg font-semibold text-zinc-50">Findings <span class="mono text-xs font-normal text-zinc-500">({{ verdict.reason_chain|length }}, most severe first)</span></h2>
-    <table class="mt-3 w-full border-collapse text-left text-xs">
+    <table class="mt-3 w-full table-fixed border-collapse text-left text-xs">
+      <colgroup><col style="width:11%"><col style="width:37%"><col style="width:52%"></colgroup>
       <thead class="mono text-[10px] uppercase tracking-wider text-zinc-500">
         <tr class="border-b border-zinc-700"><th class="py-2 pr-3">Severity</th><th class="py-2 pr-3">Finding</th><th class="py-2">Evidence and fix</th></tr>
       </thead>
@@ -92,7 +108,7 @@
           <td class="py-2 pr-3"><span class="mono rounded px-1.5 py-0.5 text-[10px] font-bold uppercase {{ sevstyle.get(f.severity, '') }}">{{ f.severity }}</span></td>
           <td class="py-2 pr-3 text-zinc-100">{{ f.title }}{% if f.explanation %}<div class="mt-1 text-zinc-400">{{ f.explanation }}</div>{% endif %}</td>
           <td class="py-2">
-            <pre class="mono whitespace-pre-wrap break-all rounded bg-black/50 px-2 py-1 text-[11px] text-zinc-300">{{ f.evidence }}</pre>
+            <pre class="record mono rounded bg-black/50 px-2 py-1 text-[11px] text-zinc-300">{{ f.evidence|wbr }}</pre>
             <div class="mt-1 text-zinc-300"><span class="mono font-semibold uppercase text-zinc-500">Fix </span>{{ f.fix }}</div>
           </td>
         </tr>
@@ -102,15 +118,15 @@
   </section>
 
   <!-- 3. Roadmap -->
-  <section class="page-break mt-10">
+  <section class="report-section mt-10">
     <h2 class="text-lg font-semibold text-zinc-50">Remediation roadmap
       <span class="mono text-xs font-normal text-zinc-500">({{ roadmap.steps|length }} step{{ '' if roadmap.steps|length == 1 else 's' }}, {{ roadmap.timeline.label }})</span></h2>
     {% if not roadmap.steps %}
       <p class="mt-3 text-zinc-300">No changes required. {{ domain }} already rejects forged mail; review aggregate reports monthly.</p>
     {% endif %}
-    <ol class="mt-3 space-y-3">
+    <ol class="tight-gap mt-3 space-y-3">
     {% for s in roadmap.steps %}
-      <li class="avoid-break rounded border border-zinc-800 bg-zinc-900/50 px-4 py-3">
+      <li class="avoid-break tight rounded border border-zinc-800 bg-zinc-900/50 px-4 py-3">
         <div class="flex items-baseline gap-3">
           <span class="mono text-xl font-bold text-zinc-500">{{ s.number }}</span>
           <h3 class="font-semibold text-zinc-50">{{ s.title }}</h3>
@@ -119,7 +135,7 @@
         <p class="mt-1 text-zinc-300">{{ s.why }}</p>
         {% for r in s.records %}
           <div class="mono mt-2 text-[11px] text-zinc-500">Publish {{ r.type }} record at <span class="text-zinc-200">{{ r.name }}</span></div>
-          <pre class="mono mt-0.5 whitespace-pre-wrap break-all rounded bg-black/50 px-3 py-1.5 text-xs text-zinc-100">{{ r.value }}</pre>
+          <pre class="record mono mt-0.5 rounded bg-black/50 px-3 py-1.5 text-xs text-zinc-100">{{ r.value|wbr }}</pre>
         {% endfor %}
         {% if s.note %}<p class="mt-2 text-xs text-zinc-400">{{ s.note }}</p>{% endif %}
         <div class="mono mt-2 flex flex-wrap gap-x-6 text-[11px] text-zinc-400">
@@ -152,7 +168,7 @@
 
   {% if inventory %}
   <!-- 4. Sender inventory -->
-  <section class="page-break mt-10">
+  <section class="report-section keep-together mt-10">
     <h2 class="text-lg font-semibold text-zinc-50">Sender inventory</h2>
     <div class="mono mt-1 text-xs text-zinc-500">
       {{ inventory.policy_domains|join(", ") }} · reports from {{ inventory.reporting_orgs|join(", ") }} ·

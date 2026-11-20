@@ -209,6 +209,9 @@ def test_executive_summary_is_plain_language():
     text = " ".join(executive_summary(v, r))
     assert "depends on each recipient's provider" in text      # SPF -all + DKIM present: not overstated
     assert "5 steps" in text and "not yet known" in text
+    n = len(v["reason_chain"])
+    assert f"The audit recorded {n} findings:" in text and "serious issue" not in text
+    assert "1 critical" in text and "1 medium" in text
     inv = inventory()
     r = build_roadmap(v, inventory=inv, scan=s)
     text = " ".join(executive_summary(v, r, inv))

@@ -59,6 +59,30 @@ def get_ptr(ip: str) -> str | None:
         return None
 
 
+def get_addresses(name: str) -> list[str]:
+    """A + AAAA addresses for a name (used to evaluate SPF a/mx mechanisms). Never raises."""
+    out = []
+    for rtype in ("A", "AAAA"):
+        try:
+            out += [r.to_text() for r in _resolver.resolve(name, rtype, lifetime=3.0)]
+        except Exception:
+            pass
+    return out
+
+
+def get_mx_addresses(name: str) -> list[str]:
+    """Addresses of every MX host of a name (SPF mx mechanism). Never raises."""
+    try:
+        hosts = [r.exchange.to_text().rstrip(".") for r in _resolver.resolve(name, "MX", lifetime=3.0)]
+    except Exception:
+        return []
+    out = []
+    for h in hosts[:10]:
+        if h:
+            out += get_addresses(h)
+    return out
+
+
 def get_mx(domain: str) -> dict:
     out = {"hosts": [], "null_mx": False, "status": None, "error": None}
     try:
