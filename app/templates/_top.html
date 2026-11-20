@@ -1,0 +1,12 @@
+{# Shared frame for the Jinja pages: brand, navigation, and the cached-data marker. Set `active` before including. #}
+<header class="fs-top no-print">
+  <a class="fs-brand" href="/">FAILSAFE <span>email auth audit</span></a>
+  <nav class="fs-nav">
+    <a href="/" class="{{ 'on' if active == 'audit' }}">Audit</a>
+    <a href="/scan" class="{{ 'on' if active == 'scan' }}">Scan</a>
+    <a href="/dashboard" class="{{ 'on' if active == 'portfolio' }}">Portfolio</a>
+    <a href="/senders" class="{{ 'on' if active == 'senders' }}">Senders</a>
+  </nav>
+  <div class="fs-top-meta">{{ "offline demo" if offline_banner() else "live dns" }}</div>
+</header>
+{% include "_offline.html" %}

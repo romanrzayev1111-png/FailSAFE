@@ -1,6 +1,12 @@
-"""NiceGUI dashboard for the FastAPI audit service."""
+"""NiceGUI audit app for the FastAPI service (mounted at /).
+
+Visual identity comes from /static/failsafe.css (shared with the Jinja pages) plus
+app/dashboard.css (Quasar overrides). All data is rendered through NiceGUI labels,
+which escape text, so DNS- and report-derived strings are never interpreted as HTML.
+"""
 from __future__ import annotations
 
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -8,8 +14,9 @@ from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
 from nicegui import events, run, ui
+from nicegui.elements.mixins.text_element import TextElement
 
-from app.collector import offline_mode
+from app.collector import offline_info, offline_mode
 from app.db import History
 from app.pdf_report import build_pdf
 from app.roadmap import build_roadmap, dated_roadmap
@@ -21,16 +28,10 @@ from app.smtp_demo import (
 BAKU = ZoneInfo("Asia/Baku")
 STYLE = Path(__file__).with_suffix(".css")
 DEMO_XML = Path(__file__).resolve().parents[1] / "fixtures" / "yahoo.com!northwind.example!1794960000!1795046399.xml"
-VERDICT_STYLES = {
-    "SPOOFABLE": "fs-risk", "MONITORED_ONLY": "fs-warn",
-    "PARTIALLY_PROTECTED": "fs-accent", "ENFORCED": "fs-safe",
-}
-BUCKET_STYLES = {
-    "AUTHORIZED": ("fs-safe", "#10b981"), "FORWARDER": ("fs-accent", "#38bdf8"),
-    "UNAUTHORIZED": ("fs-risk", "#f43f5e"), "UNKNOWN": ("fs-warn", "#fbbf24"),
-}
-PROTOCOLS = (("spf", "SPF", "rule"), ("dkim", "DKIM", "key"),
-             ("dmarc", "DMARC", "policy"), ("mta_sts", "MTA-STS", "lock"))
+VERDICTS = ("SPOOFABLE", "MONITORED_ONLY", "PARTIALLY_PROTECTED", "ENFORCED")
+# Chart marks use the validated mark steps from failsafe.css (dataviz validator, dark surface).
+BUCKET_MARKS = {"AUTHORIZED": "#05723d", "FORWARDER": "#3a80e4", "UNAUTHORIZED": "#f0546b", "UNKNOWN": "#a67e00"}
+SEVERITIES = ("critical", "high", "medium", "low", "info")
 ROW_FIELDS = (("source", "Source IP"), ("ptr", "Reverse DNS"), ("count", "Messages"),
               ("category", "Classification"), ("reason", "Reason"))
 
@@ -39,36 +40,101 @@ def _local_date(entry: dict) -> datetime:
     return datetime.fromisoformat(entry["created_at"]).astimezone(BAKU)
 
 
-def _button(label, action, *, icon=None, primary=False):
-    classes = "fs-button fs-primary" if primary else "fs-button fs-secondary"
-    return ui.button(label, on_click=action, icon=icon).props("unelevated no-caps").classes(classes)
+# ---------------------------------------------------------------- small building blocks
+
+def _el(tag: str, classes: str = ""):
+    return ui.element(tag).classes(classes)
 
 
-def _title(text, icon):
-    with ui.row().classes("items-center gap-2"):
-        ui.icon(icon, size="20px").classes("fs-accent")
-        ui.label(text).classes("fs-card-title")
+def _t(tag: str, value, classes: str = ""):
+    """Escaped text in a real <tag> element (TextElement sets textContent, never HTML)."""
+    return TextElement(tag=tag, text="" if value is None else str(value)).classes(classes)
 
 
-def _code(value: str):
-    ui.label(value).classes("fs-code")
+def _h(label: str, right: str | None = None):
+    with _el("div", "fs-h"):
+        ui.label(label)
+        if right:
+            ui.label(right).classes("r")
+
+
+def _button(label, action, *, primary=False, small=False):
+    classes = "fs-btn" + (" primary" if primary else "") + (" sm" if small else "")
+    # color=None: no Quasar palette class, so failsafe.css alone colours the button
+    return ui.button(label, on_click=action, color=None).props("unelevated no-caps").classes(classes)
+
+
+_QUALIFIER = re.compile(r"^[+\-~?][A-Za-z0-9.]{1,10}$")
+
+
+def _tokens(tag: str, value, classes: str = ""):
+    """DNS text as escaped spans; short qualifier tokens (-all, ~all, +mx) never break after the hyphen."""
+    with _el(tag, classes) as box:
+        for token in re.split(r"(\s+)", "" if value is None else str(value)):
+            if token:
+                _t("span", token, "fs-tok" if _QUALIFIER.match(token) else "")
+    return box
+
+
+def _rec(value: str, dim: bool = False):
+    _tokens("pre", value, "fs-rec" + (" dim" if dim else "")).style("width:100%")
 
 
 def _copy(value: str):
     def copy():
         ui.clipboard.write(value)
-        ui.notify("Kopyalandı")
+        ui.notify("Copied")
 
-    ui.button(icon="content_copy", on_click=copy).props("flat dense round aria-label=Copy").tooltip("Kopyala")
+    _button("Copy", copy, small=True).tooltip("Copy the record value")
 
 
 def _dns_record(record: dict, *, copy=False):
-    with ui.column().classes("fs-record"):
-        with ui.row().classes("fs-row"):
-            ui.label(f"{record['type']}  {record['name']}").classes("fs-muted")
+    with _el("div", "fs-col").style("gap:3px;margin-top:6px"):
+        with _el("div", "fs-row-x"):
+            ui.label(f"{record['type']}  {record['name']}").classes("mono t3").style("font-size:11px")
             if copy:
                 _copy(record["value"])
-        _code(record["value"])
+        _rec(record["value"])
+
+
+def _kv(rows):
+    with _el("dl", "fs-kv").style("margin:6px 0 0"):
+        for key, value in rows:
+            _t("dt", key)
+            _tokens("dd", value)
+
+
+def _readout(label: str, value: str, sub: str | None = None, classes: str = ""):
+    with _el("div", f"fs-readout {classes}"):
+        ui.label(label).classes("k")
+        ui.label(value).classes("v")
+        if sub:
+            ui.label(sub).classes("s")
+
+
+def _frame() -> None:
+    """Top bar + cached-data marker, identical to the Jinja pages (_top.html / _offline.html)."""
+    ui.add_head_html('<link rel="stylesheet" href="/static/failsafe.css">')
+    ui.add_css(STYLE)
+    ui.query("body").classes("fs")
+    with _el("header", "fs-top"):
+        with ui.link(target="/").classes("fs-brand"):
+            _t("span", "FAILSAFE").style("color:var(--tx)")
+            _t("span", "email auth audit")
+        with _el("nav", "fs-nav"):
+            ui.link("Audit", "/").classes("on")
+            ui.link("Scan", "/scan")
+            ui.link("Portfolio", "/dashboard")
+            ui.link("Senders", "/senders")
+        ui.label("offline demo" if offline_mode() else "live dns").classes("fs-top-meta")
+    info = offline_info()
+    if info:
+        with _el("div", "fs-cached offline-marker"):
+            _t("b", "Cached data · offline demo mode")
+            _t("span", f"DNS captured {info['captured_at'] or 'at an unknown time'} · not live · "
+                       f"{len(info['domains'])} domains available")
+            if info.get("error"):
+                _t("span", info["error"], "err")
 
 
 class Dashboard:
@@ -92,46 +158,32 @@ class Dashboard:
         self.entries = await run.io_bound(self.history.recent, self.session_id)
 
     def render(self) -> None:
-        ui.add_css(STYLE)
-        with ui.element("header").classes("fs-topbar"):
-            with ui.row().classes("fs-bar"):
-                with ui.row().classes("items-center gap-3"):
-                    ui.icon("shield", size="22px").classes("fs-brand-icon")
-                    ui.label("FailSafe").classes("fs-brand")
-                with ui.row().classes("items-center gap-4"):
-                    ui.link("Klassik skan", "/scan").classes("fs-link")
-                    ui.link("Domen portfeli", "/dashboard").classes("fs-link")
-
-        with ui.column().classes("fs-main"):
-            with ui.column().classes("fs-hero"):
-                ui.html("<h1 class='fs-heading'>Email Security Audit</h1>")
-                ui.label("Domenin e-poçt autentifikasiyasını və DMARC siyasətini yoxlayın.").classes("fs-muted")
-                if offline_mode():
-                    ui.label("Offline rejim · DNS skanları keşdən oxunur.").classes("fs-warn")
-            with ui.tabs().props("align=justify no-caps mobile-arrows outside-arrows inline-label").classes("fs-tabs") as tabs:
-                ui.tab("dns", label="DNS Posture & Verdict", icon="dns")
-                ui.tab("rua", label="DMARC RUA Analyzer", icon="donut_large")
-                ui.tab("redteam", label="Controlled Red Team Spoof Proof", icon="verified_user")
-                ui.tab("roadmap", label="Remediation Roadmap & Export", icon="timeline")
-            with ui.tab_panels(tabs, value="dns", keep_alive=True).classes("fs-panels") as self.panels:
-                with ui.tab_panel("dns").classes("fs-section"):
+        _frame()
+        with _el("div", "fs-app fs-col"):
+            with ui.tabs().props("align=left no-caps dense inline-label").classes("fs-tabs") as tabs:
+                ui.tab("dns", label="DNS Posture & Verdict")
+                ui.tab("rua", label="DMARC RUA Analyzer")
+                ui.tab("redteam", label="Controlled Red Team Spoof Proof")
+                ui.tab("roadmap", label="Remediation Roadmap & Export")
+            with ui.tab_panels(tabs, value="dns", keep_alive=True).props("animated=false").classes("fs-panels") as self.panels:
+                with ui.tab_panel("dns"):
                     self.dns_panel()
-                with ui.tab_panel("rua").classes("fs-section"):
+                with ui.tab_panel("rua"):
                     self.rua_panel()
-                with ui.tab_panel("redteam").classes("fs-section"):
+                with ui.tab_panel("redteam"):
                     self.red_team_panel()
-                with ui.tab_panel("roadmap").classes("fs-section"):
+                with ui.tab_panel("roadmap"):
                     self.roadmap_view()
                     self.history_view()
 
+    # ---------------------------------------------------------------- DNS
     def dns_panel(self) -> None:
-        with ui.card().classes("fs-card"):
-            _title("Domen skanı", "manage_search")
-            with ui.row().classes("fs-search"):
-                selected = self.scan_entry["subject"] if self.scan_entry else ""
-                self.domain = ui.input("Domen", placeholder="example.com", value=selected).props("outlined dense maxlength=300")
-                self.domain.on("keydown.enter", self.scan)
-                self.scan_button = _button("Scan domain", self.scan, icon="search", primary=True)
+        with _el("div", "fs-row-x").style("max-width:960px;flex-wrap:nowrap"):
+            selected = self.scan_entry["subject"] if self.scan_entry else ""
+            self.domain = ui.input("Domain", placeholder="example.com", value=selected) \
+                .props("outlined dense maxlength=300").style("flex:1")
+            self.domain.on("keydown.enter", self.scan)
+            self.scan_button = _button("Scan domain", self.scan, primary=True).style("min-height:40px")
         self.scan_view()
 
     async def scan(self) -> None:
@@ -160,86 +212,119 @@ class Dashboard:
     @ui.refreshable_method
     def scan_view(self) -> None:
         result = self.scan_entry["payload"] if self.scan_entry else None
-        color = VERDICT_STYLES.get(result["verdict"], "fs-risk") if result else "fs-muted"
-        with ui.column().classes("fs-section"):
-            with ui.element("div").classes("fs-layout"):
-                with ui.card().classes("fs-card fs-empty"):
-                    _title("Verdict", "security")
-                    verdict = (result["verdict"] or "Skan xətası") if result else "Skan gözlənilir"
-                    ui.label(verdict).classes(f"fs-verdict {color}")
-                    ui.label((result["error"] or result["summary"]) if result else
-                             "Başlamaq üçün yuxarıda domen adı daxil edin.").classes("fs-muted")
-                    if result and result.get("offline") and result.get("cached_at"):
-                        ui.label(f"Keş tarixi · {result['cached_at']}").classes("fs-warn")
-                with ui.card().classes("fs-card"):
-                    _title("Verdict səviyyələri", "monitor_heart")
-                    for verdict, style in VERDICT_STYLES.items():
-                        with ui.row().classes("items-center gap-2"):
-                            ui.icon("circle", size="8px").classes(style)
-                            ui.label(verdict).classes(style)
-            self.protocol_cards(result["records"] if result else {})
-            if result and not result["error"]:
-                self.findings(result)
-                plan, _inventory = self.plan()
-                self.dns_fixes(plan, result["records"])
+        with _el("div", "fs-col").style("margin-top:14px;width:100%"):
+            if not result:
+                with _el("div", "fs-verdict st-none"):
+                    ui.label("AWAITING SCAN").classes("word").style("font-size:28px")
+                    with _el("div", "body"):
+                        ui.label("Enter a domain above to start.").classes("sum")
+                        self.verdict_legend()
+                return
+            verdict = result["verdict"] or "SCAN ERROR"
+            with _el("div", f"fs-verdict st-{result['verdict'] or 'SPOOFABLE'}"):
+                ui.label(verdict).classes("word")
+                with _el("div", "body"):
+                    ui.label(result.get("scanned_domain") or self.scan_entry["subject"]).classes("dom")
+                    ui.label(result["error"] or result["summary"]).classes("sum")
+                    if not result["error"]:
+                        self.severity_line(result["reason_chain"])
+                    with _el("div", "meta"):
+                        if result.get("offline") and result.get("cached_at"):
+                            ui.label(f"Cached data captured {result['cached_at']} · not a live scan") \
+                                .classes("fs-tag").style("--st:var(--accent)")
+                        self.verdict_legend()
+            if result["error"]:
+                return
+            with _el("div", "fs-grid").style("margin-top:6px"):
+                with _el("section", "span-8"):
+                    self.findings(result)
+                with _el("aside", "span-4"):
+                    self.protocols(result["records"])
+            plan, _inventory = self.plan()
+            self.dns_fixes(plan, result["records"])
 
-    def protocol_cards(self, records: dict) -> None:
-        with ui.element("div").classes("fs-four"):
-            for key, name, icon in PROTOCOLS:
-                record = records.get(key) or {}
-                with ui.card().classes("fs-card"):
-                    _title(name, icon)
-                    if record.get("error"):
-                        ui.label(record["error"]).classes("fs-risk")
-                    elif not record:
-                        ui.label("Skan gözlənilir").classes("fs-muted")
-                    elif key == "spf":
-                        count, limit = record["lookup_count"], record["lookup_limit"]
-                        ui.label(f"{count} / {limit} DNS lookup").classes("fs-risk" if count > limit else "fs-accent")
-                        ui.linear_progress(min(count / limit, 1), color="pink-6" if count > limit else "light-blue").classes("fs-scan-rail")
-                        ui.label(record.get("all_qualifier") or "all mexanizmi yoxdur").classes("fs-muted")
-                    elif key == "dkim":
-                        for selector in record["found"]:
-                            length = f"{selector['key_bits']} bit" if selector.get("key_bits") else "açar uzunluğu məlum deyil"
-                            status = "ləğv edilib" if selector["revoked"] else f"{selector['key_type'].upper()} · {length}"
-                            if selector["testing"]:
-                                status += " · t=y"
-                            ui.label(f"{selector['selector']} · {status}").classes("fs-muted")
-                        if record["wildcard"]:
-                            ui.label("Wildcard cavabı aşkarlandı").classes("fs-warn")
-                        if not record["found"]:
-                            ui.label("Yoxlanan selector-larda açar tapılmadı").classes("fs-muted")
-                    elif key == "dmarc" and record["found"]:
-                        ui.label(f"{record['effective_policy']} · {record['pct']}%").classes("fs-accent")
-                        ui.label(f"_dmarc.{record['policy_domain']} · sp={record['sp']} · adkim={record['adkim']} · aspf={record['aspf']}").classes("fs-muted")
-                        ui.label(", ".join(record["rua"]) or "RUA ünvanı yoxdur").classes("fs-muted")
-                    elif key == "mta_sts" and record["found"]:
-                        ui.label(f"TXT dərc olunub · id={record['id'] or '—'}").classes("fs-safe")
-                        ui.label("HTTPS siyasəti bu skana daxil deyil.").classes("fs-muted")
-                    else:
-                        ui.label("TXT tapılmadı").classes("fs-muted")
-                    if key != "dkim" and record.get("record"):
-                        _code(record["record"])
+    @staticmethod
+    def verdict_legend() -> None:
+        with _el("div", "fs-legend"):
+            for verdict in VERDICTS:
+                ui.label(verdict).classes(f"fs-tag st-{verdict}")
+
+    @staticmethod
+    def severity_line(chain) -> None:
+        counts = {}
+        for finding in chain:
+            counts[finding["severity"]] = counts.get(finding["severity"], 0) + 1
+        with _el("div", "fs-sevline"):
+            for severity in SEVERITIES:
+                if counts.get(severity):
+                    ui.label(f"{counts[severity]} {severity}").classes(f"fs-sev sev-{severity}")
+
+    def protocols(self, records: dict) -> None:
+        _h("DNS posture")
+        spf, dkim = records.get("spf") or {}, records.get("dkim") or {}
+        dmarc, sts = records.get("dmarc") or {}, records.get("mta_sts") or {}
+        rows = []
+        if spf.get("error"):
+            rows.append(("spf", spf["error"]))
+        elif spf.get("found"):
+            rows.append(("spf", spf["record"]))
+            rows.append(("spf lookups", f"{spf['lookup_count']} / {spf['lookup_limit']} · "
+                                        f"{spf.get('all_qualifier') or 'no all mechanism'}"))
+        else:
+            rows.append(("spf", "No TXT record"))
+        if dmarc.get("error"):
+            rows.append(("dmarc", dmarc["error"]))
+        elif dmarc.get("found"):
+            rows.append(("dmarc", dmarc["record"]))
+            rows.append(("policy", f"p={dmarc['effective_policy']} · pct={dmarc['pct']} · sp={dmarc['sp']} · "
+                                   f"adkim={dmarc['adkim']} · aspf={dmarc['aspf']}"))
+            rows.append(("rua", ", ".join(dmarc["rua"]) or "No rua address"))
+        else:
+            rows.append(("dmarc", "No TXT record"))
+        keys = []
+        for selector in dkim.get("found", []):
+            if selector["revoked"]:
+                status = "revoked"
+            else:
+                length = f"{selector['key_bits']} bit" if selector.get("key_bits") else "key length unknown"
+                status = f"{selector['key_type'].upper()} · {length}" + (" · t=y" if selector["testing"] else "")
+            keys.append(f"{selector['selector']} · {status}")
+        if dkim.get("wildcard"):
+            keys.append("Wildcard response detected")
+        rows.append(("dkim", "\n".join(keys) or "No key at the probed selectors"))
+        rows.append(("mta-sts", f"TXT published · id={sts['id'] or '—'} · HTTPS policy file not fetched by this scan"
+                     if sts.get("found") else "No TXT record"))
+        _kv(rows)
+        if spf.get("found") and not spf.get("error"):
+            count, limit = spf["lookup_count"], spf["lookup_limit"]
+            state = "st-SPOOFABLE" if count > limit else ("st-PARTIALLY_PROTECTED" if count >= limit - 1 else "st-ENFORCED")
+            with _el("div", f"fs-rule {state}").tooltip(f"{count} of {limit} SPF DNS lookups"):
+                _el("div").style(f"width:{min(count / limit, 1) * 100:.0f}%")
 
     def findings(self, result: dict) -> None:
-        with ui.card().classes("fs-card"):
-            _title("Why? · Səbəb zənciri", "account_tree")
-            for finding in result["reason_chain"]:
-                style = {"critical": "fs-risk", "high": "fs-risk", "medium": "fs-warn"}.get(finding["severity"], "fs-accent")
-                with ui.column().classes("fs-steps"):
-                    with ui.row().classes("items-center gap-2"):
-                        ui.label(finding["severity"].upper()).classes(f"fs-pill {style}")
-                        ui.label(finding["title"]).classes("fs-card-title")
-                    ui.label(finding["evidence"]).classes("fs-muted")
-                    if finding.get("explanation"):
-                        ui.label(finding["explanation"]).classes("fs-muted")
-                    ui.label(finding["fix"])
+        chain = sorted(result["reason_chain"], key=lambda f: SEVERITIES.index(f["severity"]))
+        _h("Reason chain", f"{len(chain)} findings, most severe first")
+        with _el("div", "fs-finds"):
+            for finding in chain:
+                with _el("article", f"fs-find sev-row-{finding['severity']}"):
+                    with _el("div"):
+                        ui.label(finding["severity"]).classes(f"fs-sev sev-{finding['severity']}")
+                    with _el("div"):
+                        ui.label(finding["title"]).classes("title")
+                        ui.label(finding["code"]).classes("code")
+                        if finding.get("explanation"):
+                            ui.label(finding["explanation"]).classes("prose")
+                    with _el("div"):
+                        _rec(finding["evidence"])
+                        with _el("div", "fix"):
+                            _t("b", "FIX")
+                            _t("span", finding["fix"])
 
     def dns_fixes(self, plan: dict, records: dict) -> None:
         seen = set()
         offered = False
-        with ui.card().classes("fs-card"):
-            _title("DNS Fix", "code")
+        _h("DNS fix", "records you can publish now; enforcement steps are in the roadmap")
+        with _el("div", "fs-col").style("gap:10px;margin-top:6px"):
             for step in plan["steps"]:
                 for record in step["records"]:
                     name = record["name"]
@@ -253,32 +338,33 @@ class Dashboard:
                         if spf["exceeds_lookup_limit"] or (record["value"] == spf["record"] and not spf["multiple_records"]):
                             continue
                     offered = True
-                    ui.label(step["title"]).classes("fs-card-title")
-                    if step["note"]:
-                        ui.label(step["note"]).classes("fs-muted")
-                    _dns_record(record, copy=True)
+                    with _el("div", "fs-col"):
+                        ui.label(step["title"]).classes("t1").style("font-weight:600")
+                        if step["note"]:
+                            ui.label(step["note"]).classes("prose")
+                        _dns_record(record, copy=True)
             if not offered:
-                ui.label("DNS dəyişiklikləri və keçid şərtləri üçün Remediation Roadmap tabına baxın.").classes("fs-muted")
+                ui.label("See the Remediation Roadmap tab for DNS changes and their preconditions.").classes("prose")
 
+    # ---------------------------------------------------------------- RUA
     def rua_panel(self) -> None:
-        with ui.card().classes("fs-card"):
-            with ui.row().classes("fs-row"):
-                _title("DMARC hesabatlarını yüklə", "upload_file")
-                self.demo_button = _button("Load Demo RUA Report", self.load_demo, icon="science")
-            self.uploader = ui.upload(
-                multiple=True, on_multi_upload=self.upload_rua, auto_upload=True,
-                max_file_size=MAX_UPLOAD_BYTES, max_total_size=60 * 1024 * 1024, max_files=20,
-                label=".xml, .gz və ya .zip fayllarını buraya sürüşdürün",
-                on_rejected=lambda: ui.notify("Fayl növünü və 10 MB limitini yoxlayın.", type="warning"),
-            ).props("accept=.xml,.gz,.zip").classes("fs-upload")
+        with _el("div", "fs-row-x"):
+            ui.label("Upload DMARC aggregate reports").classes("mono t1").style("font-weight:600;text-transform:uppercase;letter-spacing:.06em;font-size:12px")
+            self.demo_button = _button("Load Demo RUA Report", self.load_demo)
+        self.uploader = ui.upload(
+            multiple=True, on_multi_upload=self.upload_rua, auto_upload=True,
+            max_file_size=MAX_UPLOAD_BYTES, max_total_size=60 * 1024 * 1024, max_files=20,
+            label="Drop .xml, .gz or .zip files here, or use the + button",
+            on_rejected=lambda: ui.notify("Check the file type and the 10 MB limit.", type="warning"),
+        ).props("accept=.xml,.gz,.zip flat square").classes("fs-upload").style("margin-top:8px")
         self.rua_view()
 
     async def upload_rua(self, event: events.MultiUploadEventArguments) -> None:
         if len(event.files) > 20 or any(file.size() > MAX_UPLOAD_BYTES for file in event.files):
-            ui.notify("Fayl limitini yoxlayın. Hər fayl maksimum 10 MB ola bilər.", type="negative")
+            ui.notify("Check the file limits: at most 10 MB per file.", type="negative")
             return
         if sum(file.size() for file in event.files) > 60 * 1024 * 1024:
-            ui.notify("Bir yükləmədə cəmi 60 MB qəbul edilir.", type="negative")
+            ui.notify("At most 60 MB per upload.", type="negative")
             return
         files = [(file.name[-200:], await file.read()) for file in event.files]
         await self.process_rua(files)
@@ -288,13 +374,13 @@ class Dashboard:
         try:
             data = await run.io_bound(DEMO_XML.read_bytes)
         except OSError:
-            ui.notify("Demo XML faylı tapılmadı.", type="negative")
+            ui.notify("Demo XML file not found.", type="negative")
             return
         await self.process_rua([(DEMO_XML.name, data)], demo=True)
 
     async def process_rua(self, files, *, demo=False) -> None:
         if self.analyzing:
-            ui.notify("Hesabat artıq emal olunur.")
+            ui.notify("A report is already being processed.")
             return
         self.analyzing = True
         self.demo_button.disable()
@@ -316,61 +402,85 @@ class Dashboard:
     @ui.refreshable_method
     def rua_view(self) -> None:
         result = self.rua_entry["payload"] if self.rua_entry else None
-        with ui.column().classes("fs-section"):
-            with ui.element("div").classes("fs-four"):
-                for bucket, (style, _color) in BUCKET_STYLES.items():
+        with _el("div", "fs-col").style("margin-top:6px;width:100%"):
+            _h("Volume by classification",
+               f"{', '.join(result['policy_domains']) or 'RUA'} · {result['total_volume']:,} messages" if result else None)
+            with _el("div", "fs-readouts").style("margin-top:8px"):
+                for bucket in BUCKETS:
                     value = result["buckets"][bucket] if result else None
-                    with ui.card().classes("fs-card"):
-                        ui.label(bucket.title()).classes("fs-card-title")
-                        ui.label(f"{value['volume']:,}" if value else "—").classes(f"fs-stat {style}")
-                        ui.label(f"{value['senders']:,} göndərən" if value else "Məktub sayı").classes("fs-muted")
+                    _readout(bucket, f"{value['volume']:,}" if value else "—",
+                             f"{value['senders']:,} senders" if value else "Messages", f"b-{bucket}")
             if not result:
                 return
             total = result["total_volume"]
-            with ui.card().classes("fs-card"):
-                _title("DMARC trafik bölgüsü", "donut_large")
-                ui.label(f"{', '.join(result['policy_domains']) or 'RUA'} · {total:,} məktub").classes("fs-muted")
-                if total:
-                    chart = {
-                        "legend": {"bottom": 0, "textStyle": {"color": "#d8e8fa"}},
-                        "tooltip": {"trigger": "item"},
-                        "series": [{"type": "pie", "radius": ["45%", "72%"], "center": ["50%", "45%"],
-                                    "label": {"show": False}, "data": [
-                                        {"name": bucket.title(), "value": result["buckets"][bucket]["volume"],
-                                         "itemStyle": {"color": BUCKET_STYLES[bucket][1]}} for bucket in BUCKETS
-                                    ]}],
-                    }
-                    ui.echart(chart).classes("w-full").style("height: 275px")
-                for error in result["errors"]:
-                    ui.label(error).classes("fs-warn")
-            with ui.card().classes("fs-card"):
-                _title("Göndərənlərin təsnifatı", "table_rows")
-                columns = [{"name": key, "field": key, "label": label, "sortable": True, "align": "left"}
-                           for key, label in ROW_FIELDS]
-                rows = [{"source": sender["source_ip"] or "—", "ptr": sender["rdns"] or "—",
-                         "count": sender["volume"], "category": sender["bucket"].title(), "reason": sender["reason"]}
-                        for sender in result["senders"]]
-                ui.table(columns=columns, rows=rows, row_key="source", pagination=12).classes("fs-table")
+            with _el("div", "fs-grid").style("margin-top:4px"):
+                with _el("section", "span-4"):
+                    _h("DMARC traffic by classification")
+                    if total:
+                        self.bucket_chart(result)
+                    for error in result["errors"]:
+                        ui.label(error).classes("fs-error")
+                with _el("section", "span-8"):
+                    _h("Sender classification", f"{len(result['senders'])} senders · click a column to sort")
+                    columns = [{"name": key, "field": key, "label": label, "sortable": True, "align": "left",
+                                "classes": "col-prose" if key == "reason" else ("" if key == "ptr" else "col-nowrap")}
+                               for key, label in ROW_FIELDS]
+                    rows = [{"source": sender["source_ip"] or "—", "ptr": sender["rdns"] or "—",
+                             "count": sender["volume"], "category": sender["bucket"], "reason": sender["reason"]}
+                            for sender in result["senders"]]
+                    table = ui.table(columns=columns, rows=rows, row_key="source", pagination=12) \
+                        .props("flat square dense").classes("fs-qtable").style("margin-top:8px;width:100%")
+                    # Vue mustache interpolation escapes the value; the class comes from a fixed bucket name.
+                    table.add_slot("body-cell-category", """
+                        <q-td :props="props" class="col-nowrap">
+                          <span :class="'fs-tag b-' + props.value">{{ props.value }}</span>
+                        </q-td>""")
 
+    @staticmethod
+    def bucket_chart(result: dict) -> None:
+        """Horizontal bars, one per bucket, direct-labelled (a donut hides the small buckets that matter)."""
+        mono = "Cascadia Mono, Consolas, monospace"
+        data = [{"value": result["buckets"][b]["volume"], "itemStyle": {"color": BUCKET_MARKS[b], "borderRadius": [0, 2, 2, 0]}}
+                for b in BUCKETS]
+        ui.echart({
+            "animation": False,
+            "grid": {"left": 118, "right": 60, "top": 8, "bottom": 22},
+            "tooltip": {"trigger": "item", "backgroundColor": "#000", "borderWidth": 0,
+                        "textStyle": {"color": "#e8eaed", "fontFamily": mono}},
+            "xAxis": {"type": "value", "splitLine": {"lineStyle": {"color": "#22262b"}},
+                      "axisLabel": {"color": "#6d737c", "fontFamily": mono, "fontSize": 11}},
+            "yAxis": {"type": "category", "inverse": True, "data": list(BUCKETS),
+                      "axisLine": {"lineStyle": {"color": "#30353c"}}, "axisTick": {"show": False},
+                      "axisLabel": {"color": "#a5abb3", "fontFamily": mono, "fontSize": 11}},
+            "series": [{"type": "bar", "data": data, "barWidth": "56%",
+                        "label": {"show": True, "position": "right", "color": "#e8eaed", "fontFamily": mono, "fontSize": 12}}],
+        }).style("height:220px;width:100%;margin-top:8px")
+
+    # ---------------------------------------------------------------- red team
     def red_team_panel(self) -> None:
-        with ui.element("div").classes("fs-layout"):
-            with ui.card().classes("fs-card"):
-                _title("Domen sahibliyi", "verified_user")
-                ui.label("15 dəqiqəlik token yaradın və domeninizdə TXT qeydi kimi dərc edin.").classes("fs-muted")
-                self.ownership_domain = ui.input("Domen", placeholder="example.com", on_change=self.clear_challenge).props("outlined dense").classes("w-full")
-                _button("Generate TXT token", self.generate_challenge, icon="key")
+        with _el("div", "fs-grid"):
+            with _el("section", "span-6"):
+                _h("Domain ownership", "15-minute TXT challenge")
+                ui.label("Generate a 15-minute token and publish it as a TXT record on your domain.").classes("prose").style("margin:6px 0")
+                with _el("div", "fs-row-x").style("flex-wrap:nowrap"):
+                    self.ownership_domain = ui.input("Domain", placeholder="example.com", on_change=self.clear_challenge) \
+                        .props("outlined dense").style("flex:1")
+                    _button("Generate TXT token", self.generate_challenge)
                 self.challenge_view()
-                self.verification = ui.label().classes("fs-muted")
-            with ui.card().classes("fs-card"):
-                _title("Lokal SMTP simulyasiyası", "mail_outline")
-                ui.label("Tətbiqin loopback qəbuledicisi sabit .example ünvanlı demo məktubunu qəbul edir.").classes("fs-muted")
-                self.bypass = ui.switch("Local demo bypass", on_change=self.update_demo).props("color=light-blue")
-                self.policy = ui.select({"none": "p=none", "quarantine": "p=quarantine", "reject": "p=reject"},
-                                        value="reject", label="DMARC siyasəti").props("outlined dense").classes("w-full")
-                _code(f"Header From: {DEMO_FROM}\nMAIL FROM: {DEMO_ENVELOPE}\nRCPT TO: {DEMO_RECIPIENT}")
-                self.run_demo = _button("Run local SMTP demo", self.simulate, icon="play_arrow", primary=True)
-                self.run_demo.disable()
-                self.demo_status = ui.label().classes("fs-muted")
+                self.verification = ui.label().classes("mono t2").style("margin-top:6px;font-size:12px")
+            with _el("section", "span-6"):
+                _h("Local SMTP simulation", "loopback only · nothing leaves this machine")
+                ui.label("The app's loopback receiver accepts one fixed demo message with reserved .example addresses.") \
+                    .classes("prose").style("margin:6px 0")
+                with _el("div", "fs-row-x"):
+                    self.bypass = ui.switch("Local demo bypass", on_change=self.update_demo).props("dense")
+                    self.policy = ui.select({"none": "p=none", "quarantine": "p=quarantine", "reject": "p=reject"},
+                                            value="reject", label="DMARC policy").props("outlined dense").style("min-width:180px")
+                _rec(f"Header From: {DEMO_FROM}\nMAIL FROM:   {DEMO_ENVELOPE}\nRCPT TO:     {DEMO_RECIPIENT}")
+                with _el("div", "fs-row-x").style("margin-top:8px"):
+                    self.run_demo = _button("Run local SMTP demo", self.simulate, primary=True)
+                    self.run_demo.disable()
+                self.demo_status = ui.label().classes("mono t1").style("margin-top:6px;font-size:13px")
 
     def clear_challenge(self) -> None:
         if self.challenge is not None:
@@ -391,17 +501,18 @@ class Dashboard:
     def challenge_view(self) -> None:
         if self.challenge:
             _dns_record({"type": "TXT", "name": self.challenge.name, "value": self.challenge.value}, copy=True)
-            _button("Verify TXT record", self.verify, icon="fact_check")
+            with _el("div").style("margin-top:6px"):
+                _button("Verify TXT record", self.verify)
 
     async def verify(self) -> None:
         challenge = self.challenge
         if challenge is None:
             return
-        self.verification.set_text("TXT qeydi yoxlanılır…")
+        self.verification.set_text("Checking TXT record…")
         result = await run.io_bound(verify_challenge, challenge)
         if challenge == self.challenge:
             self.verified_challenge = challenge if result["verified"] else None
-            self.verification.set_text(result["error"] or f"TXT təsdiqləndi · {challenge.name}")
+            self.verification.set_text(result["error"] or f"TXT verified · {challenge.name}")
             if result["verified"]:
                 ui.timer(max(challenge.expires_at - time.monotonic(), 0.01), self.update_demo, once=True)
             self.update_demo()
@@ -420,46 +531,52 @@ class Dashboard:
         try:
             result = await run_local_demo(self.policy.value)
             if result["error"] or not result.get("captured"):
-                self.demo_status.set_text(result["error"] or "SMTP qəbuledicisi demo məktubunu qeydə almadı.")
+                self.demo_status.set_text(result["error"] or "The SMTP receiver did not capture the demo message.")
             else:
-                self.demo_status.set_text(f"SMTP 250 · Demo məktubu qəbul edildi. DMARC modeli · fail → {result['disposition']}.")
+                self.demo_status.set_text(
+                    f"SMTP 250 · demo message captured. Modeled DMARC result: fail → {result['disposition']}.")
         finally:
             self.demo_running = False
             self.run_demo.props(remove="loading")
             self.update_demo()
 
+    # ---------------------------------------------------------------- roadmap + history
     @ui.refreshable_method
     def roadmap_view(self) -> None:
         entry = self.scan_entry
-        with ui.card().classes("fs-card"):
-            with ui.row().classes("fs-row"):
-                _title("Tarixli keçid planı", "timeline")
-                export = _button("Download PDF Audit Report", self.download_pdf, icon="download", primary=True)
-            if not entry or entry["payload"]["error"]:
-                export.disable()
-                ui.label("Plan və PDF üçün uğurlu domen skanı seçin.").classes("fs-muted")
-                return
-            plan, _inventory = self.plan()
-            ui.label(f"{entry['subject']} · Ən erkən tarixlər").classes("fs-muted")
-            for note in plan["notes"]:
-                ui.label(note).classes("fs-muted")
-            for phase in dated_roadmap(plan, _local_date(entry).date()):
-                days = f"{phase['first_day']}-{phase['last_day']}" if phase["last_day"] else "22+"
-                dates = f"{phase['start']} – {phase['end']}" if phase["end"] else f"{phase['start']} və sonrası"
-                with ui.expansion(f"Gün {days} · {dates}", icon="event", value=bool(phase["steps"])).classes("fs-table"):
-                    if not phase["steps"]:
-                        ui.label("Hesabatları və əvvəlki dəyişiklikləri izləyin.").classes("fs-muted p-3")
-                    for step in phase["steps"]:
-                        with ui.column().classes("fs-steps m-3"):
-                            ui.label(f"{step['earliest']} · {step['title']}").classes("fs-card-title")
-                            ui.label(step["why"]).classes("fs-muted")
-                            if step["note"]:
-                                ui.label(step["note"])
-                            ui.label(f"İzləmə müddəti · {step['wait']['label']}").classes("fs-muted")
-                            for blocker in step["blockers"]:
-                                ui.label(blocker["text"]).classes("fs-warn")
-                            for record in step["records"]:
-                                _dns_record(record)
+        with _el("div", "fs-row-x").style("justify-content:space-between"):
+            ui.label(f"{entry['subject']} · earliest dates" if entry and not entry["payload"]["error"]
+                     else "Dated remediation plan").classes("mono t1").style("font-size:15px;font-weight:700")
+            export = _button("Download PDF Audit Report", self.download_pdf, primary=True)
+        if not entry or entry["payload"]["error"]:
+            export.disable()
+            ui.label("Run a successful domain scan to build the plan and the PDF.").classes("prose").style("margin-top:8px")
+            return
+        plan, _inventory = self.plan()
+        for note in plan["notes"]:
+            ui.label(note).classes("mono t3").style("font-size:12px;margin-top:6px")
+        for phase in dated_roadmap(plan, _local_date(entry).date()):
+            days = f"{phase['first_day']}-{phase['last_day']}" if phase["last_day"] else "22+"
+            dates = f"{phase['start']} – {phase['end']}" if phase["end"] else f"{phase['start']} onwards"
+            _h(f"Days {days}", dates)
+            if not phase["steps"]:
+                ui.label("Monitor reports and earlier changes.").classes("prose").style("padding:8px 0")
+            for step in phase["steps"]:
+                with _el("div", "fs-find").style("grid-template-columns:120px minmax(0,1fr) minmax(0,1.15fr)"):
+                    with _el("div"):
+                        ui.label(str(step["earliest"])).classes("mono t1").style("font-weight:700")
+                        ui.label(step["kind"]).classes("mono t3").style("font-size:11px;text-transform:uppercase")
+                    with _el("div"):
+                        ui.label(step["title"]).classes("title")
+                        ui.label(step["why"]).classes("prose")
+                        if step["note"]:
+                            ui.label(step["note"]).classes("prose t1")
+                        ui.label(f"Observe for · {step['wait']['label']}").classes("mono t3").style("font-size:12px;margin-top:4px")
+                        for blocker in step["blockers"]:
+                            ui.label(blocker["text"]).classes("fs-banner st-SPOOFABLE").style("margin-top:6px;font-size:13px")
+                    with _el("div"):
+                        for record in step["records"]:
+                            _dns_record(record)
 
     async def download_pdf(self) -> None:
         entry = self.scan_entry
@@ -476,18 +593,27 @@ class Dashboard:
 
     @ui.refreshable_method
     def history_view(self) -> None:
-        with ui.card().classes("fs-card"):
-            _title("Skan və RUA tarixçəsi", "history")
-            if not self.entries:
-                ui.label("Bu sessiyada tarixçə boşdur.").classes("fs-muted")
-            for entry in self.entries:
-                kind = "DNS" if entry["kind"] == "scan" else "RUA"
-                when = _local_date(entry).strftime("%Y-%m-%d %H:%M")
-                with ui.row().classes("fs-row fs-history"):
-                    with ui.column().classes("gap-0"):
-                        ui.label(f"{kind} · {entry['subject']}").classes("fs-card-title")
-                        ui.label(f"{when} · {entry['status']}").classes("fs-muted")
-                    _button("Aç", lambda entry_id=entry["id"]: self.open_entry(entry_id), icon="open_in_new")
+        _h("Scan and RUA history", "this browser session")
+        if not self.entries:
+            ui.label("No history in this session yet.").classes("prose").style("margin-top:6px")
+            return
+        with _el("table", "fs-table").style("margin-top:6px"):
+            with _el("tbody"):
+                for entry in self.entries:
+                    kind = "DNS" if entry["kind"] == "scan" else "RUA"
+                    when = _local_date(entry).strftime("%Y-%m-%d %H:%M")
+                    status_class = f"fs-tag solid st-{entry['status']}" if entry["status"] in VERDICTS else "t2"
+                    with _el("tr"):
+                        with _el("td"):
+                            ui.label(kind).classes("t3")
+                        with _el("td"):
+                            ui.label(entry["subject"]).classes("t1")
+                        with _el("td"):
+                            ui.label(entry["status"]).classes(status_class)
+                        with _el("td"):
+                            ui.label(when).classes("t2")
+                        with _el("td").style("text-align:right"):
+                            _button("Open", lambda entry_id=entry["id"]: self.open_entry(entry_id), small=True)
 
     async def open_entry(self, entry_id: int) -> None:
         entry = await run.io_bound(self.history.load, self.session_id, entry_id)
@@ -512,4 +638,5 @@ def mount_dashboard(app: FastAPI, history: History, scan_domain, analyze_rua) ->
         await page.load()
         page.render()
 
-    ui.run_with(app, title="FailSafe · Email Security Audit", favicon="🛡️", dark=True, show_welcome_message=False)
+    ui.run_with(app, title="FailSafe · Email Security Audit", favicon="🛡️", dark=True,
+                language="en-US", show_welcome_message=False)

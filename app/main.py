@@ -99,6 +99,8 @@ def _wbr(value) -> Markup:
     out = str(escape("" if value is None else value))
     for ch in (";", ",", ":"):
         out = out.replace(ch, ch + "<wbr>")
+    # Keep short qualifier tokens such as -all / ~all whole: browsers otherwise break after the hyphen.
+    out = re.sub(r"(?<![^\s>])([+\-~?][A-Za-z0-9.]{1,10})(?=\s|$|<)", r'<span class="fs-tok">\1</span>', out)
     return Markup(out)
 
 

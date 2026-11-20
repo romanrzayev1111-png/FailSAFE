@@ -75,7 +75,7 @@ def test_app_keeps_existing_endpoints_and_restores_history(tmp_path, monkeypatch
 
             restored = await client.get("/")
             assert "pnone.test" in restored.text and "northwind.example" in restored.text
-            assert "Gün 22+" in restored.text
+            assert "Days 22+" in restored.text
             session = client.cookies[main.SESSION_COOKIE]
             assert [entry["kind"] for entry in history.recent(session)] == ["scan", "rua", "scan"]
             client.cookies.clear()
