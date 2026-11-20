@@ -11,6 +11,7 @@ Steps the domain has already completed are skipped.
 from __future__ import annotations
 
 import re
+from datetime import date, timedelta
 
 from app.dmarc import organizational_domain, parse_dmarc
 
@@ -336,6 +337,21 @@ def build_roadmap(verdict, inventory=None, scan=None, force_inventory=False) -> 
 def _weeks(days):
     w = round(days / 7)
     return f"{max(w, 1)} week{'s' if w != 1 else ''}"
+
+
+def dated_roadmap(roadmap: dict, start: date) -> list[dict]:
+    """Group actions by earliest start, while preserving their waits and blockers."""
+    phases = [
+        {"first_day": first, "last_day": last, "start": start + timedelta(days=first - 1),
+         "end": start + timedelta(days=last - 1) if last else None, "steps": []}
+        for first, last in ((1, 7), (8, 14), (15, 21), (22, None))
+    ]
+    day = 1
+    for step in roadmap["steps"]:
+        phase = phases[min((day - 1) // 7, len(phases) - 1)]
+        phase["steps"].append({**step, "earliest": start + timedelta(days=day - 1)})
+        day += step["wait"]["min_days"]
+    return phases
 
 
 VERDICT_PLAIN = {

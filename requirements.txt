@@ -5,3 +5,8 @@ jinja2
 python-multipart
 defusedxml
 pytest
+nicegui>=3.0,<4
+fpdf2>=2.8,<3
+cryptography>=44
+aiosmtpd>=1.4,<2
+tzdata
