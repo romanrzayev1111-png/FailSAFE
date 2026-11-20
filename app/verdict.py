@@ -58,7 +58,7 @@ def evaluate(scan) -> dict:
 
         findings: list[dict] = []
         d = _dmarc_findings(domain, dmarc, findings)
-        s = _spf_findings(domain, spf, findings)
+        s = _spf_findings(domain, spf, findings, d)
         _dkim_findings(scan.get("dkim") or {}, findings)
         out["parked"] = _parked_findings(domain, scan.get("mx") or {}, dmarc, d, findings)
 
@@ -73,7 +73,8 @@ def evaluate(scan) -> dict:
         elif d["policy"] == "quarantine" or d["pct"] < 100 or s["fault"] or d["sp_none"]:
             verdict = PARTIALLY_PROTECTED
             drivers = {"DMARC_QUARANTINE", "DMARC_PCT_PARTIAL", "DMARC_SP_NONE", "SPF_MISSING",
-                       "SPF_LOOKUP_ERROR", "SPF_MULTIPLE", "SPF_LOOKUP_LIMIT", "SPF_INCLUDE_UNRESOLVED"}
+                       "SPF_LOOKUP_ERROR", "SPF_MULTIPLE", "SPF_LOOKUP_LIMIT", "SPF_INCLUDE_UNRESOLVED",
+                       "SPF_NEUTRAL_ALL", "SPF_NO_ALL"}
         elif d["policy"] == "reject" and s["valid"]:
             verdict = ENFORCED
             drivers = {"DMARC_ENFORCED", "SPF_HARDFAIL", "SPF_SOFTFAIL"}
@@ -190,7 +191,7 @@ def _find_node(node, domain):
     return None
 
 
-def _spf_findings(domain, spf, findings) -> dict:
+def _spf_findings(domain, spf, findings, d) -> dict:
     s = {"spoofable": False, "fault": False, "valid": False}
     if spf.get("error"):
         s["fault"] = True
@@ -234,14 +235,22 @@ def _spf_findings(domain, spf, findings) -> dict:
         s["spoofable"] = True
         findings.append(_f("SPF_PLUS_ALL", "critical", "SPF +all authorizes every server on the internet",
                            all_ev, "Replace +all with -all after listing your real senders."))
-    elif q == "?all":
-        s["spoofable"] = True
-        findings.append(_f("SPF_NEUTRAL_ALL", "high", "SPF ?all is neutral: unauthorized servers are never failed",
-                           all_ev, "Replace ?all with -all (or ~all while testing)."))
-    elif q is None and not redirect_failed:
-        s["spoofable"] = True
-        findings.append(_f("SPF_NO_ALL", "high", "SPF has no all mechanism: unlisted servers default to neutral (same as ?all)",
-                           all_ev, "End the record with -all."))
+    elif q == "?all" or (q is None and not redirect_failed):
+        # Neutral SPF never yields a fail. Without an enforcing DMARC policy nothing
+        # else blocks a forgery; with p=quarantine/reject the forgery still fails
+        # DMARC, so SPF just carries no weight.
+        code = "SPF_NEUTRAL_ALL" if q == "?all" else "SPF_NO_ALL"
+        what = "SPF ?all is neutral" if q == "?all" else "SPF has no all mechanism (defaults to neutral, same as ?all)"
+        fix = "Replace ?all with -all (or ~all while testing)." if q == "?all" else "End the record with -all (or ~all while testing)."
+        if d["state"] != "ok" or d["policy"] == "none":
+            s["spoofable"] = True
+            findings.append(_f(code, "high", f"{what}: unauthorized servers are never failed and no DMARC policy blocks them",
+                               all_ev, fix))
+        else:
+            s["fault"] = True
+            findings.append(_f(code, "medium",
+                               f"{what}: SPF carries no weight; all protection rests on DKIM and the DMARC p={d['policy']} policy",
+                               all_ev, fix))
     elif q == "~all":
         findings.append(_f("SPF_SOFTFAIL", "info", "SPF ends ~all (softfail)", all_ev,
                            "Acceptable under p=reject; switch to -all once every sender is listed."))

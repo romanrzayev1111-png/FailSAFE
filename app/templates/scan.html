@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en" class="bg-zinc-950">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ product }} - email spoofing audit</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes scanbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
+    .scanbar { animation: scanbar 1.2s linear infinite; }
+    pre { tab-size: 2; }
+  </style>
+</head>
+<body class="min-h-screen bg-zinc-950 text-zinc-200 font-sans text-sm antialiased">
+  <div class="mx-auto max-w-5xl px-5 py-6">
+
+    <header class="flex items-baseline justify-between border-b border-zinc-800 pb-3">
+      <div class="flex items-baseline gap-3">
+        <h1 class="text-lg font-semibold tracking-tight text-zinc-50">{{ product }}</h1>
+        <span class="text-xs text-zinc-500">email authentication audit / anti-spoofing assessment</span>
+      </div>
+      <span class="font-mono text-[11px] text-zinc-600">SPF · DKIM · DMARC · MX · MTA-STS</span>
+    </header>
+
+    <form id="scan-form" class="mt-5 flex gap-2" autocomplete="off">
+      <label for="domain" class="sr-only">Domain</label>
+      <input id="domain" name="domain" type="text" spellcheck="false" placeholder="example.com" required
+             class="flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100
+                    placeholder-zinc-600 focus:border-zinc-400 focus:outline-none">
+      <button id="scan-btn" type="submit"
+              class="rounded border border-zinc-600 bg-zinc-100 px-5 py-2 font-medium text-zinc-900
+                     hover:bg-white disabled:cursor-wait disabled:opacity-50">Scan</button>
+    </form>
+
+    <div id="loading" class="mt-5 hidden">
+      <div class="flex justify-between font-mono text-xs text-zinc-400">
+        <span id="loading-text">scanning</span><span id="loading-timer">0.0s</span>
+      </div>
+      <div class="mt-2 h-0.5 overflow-hidden bg-zinc-800"><div class="scanbar h-full w-1/4 bg-zinc-400"></div></div>
+    </div>
+
+    <div id="error" class="mt-5 hidden rounded border border-red-800 bg-red-950/40 px-4 py-3">
+      <div class="text-xs font-semibold uppercase tracking-wider text-red-400">Scan failed</div>
+      <div id="error-text" class="mt-1 font-mono text-red-200"></div>
+    </div>
+
+    <main id="result" class="mt-6 hidden space-y-5"></main>
+
+    <footer class="mt-10 border-t border-zinc-900 pt-3 text-[11px] text-zinc-600">
+      Live DNS queries. Results reflect published records at scan time.
+    </footer>
+  </div>
+
+<script>
+(() => {
+  const VERDICT_STYLE = {
+    SPOOFABLE:           "border-red-500 bg-red-950/60 text-red-300",
+    PARTIALLY_PROTECTED: "border-amber-500 bg-amber-950/60 text-amber-300",
+    MONITORED_ONLY:      "border-sky-500 bg-sky-950/60 text-sky-300",
+    ENFORCED:            "border-emerald-500 bg-emerald-950/60 text-emerald-300",
+  };
+  const SEV_STYLE = {
+    critical: "bg-red-600 text-white",
+    high:     "bg-orange-600 text-white",
+    medium:   "bg-amber-500 text-zinc-950",
+    low:      "bg-zinc-600 text-zinc-100",
+    info:     "bg-zinc-800 text-zinc-400",
+  };
+  const SEV_BORDER = {
+    critical: "border-l-red-600", high: "border-l-orange-600", medium: "border-l-amber-500",
+    low: "border-l-zinc-600", info: "border-l-zinc-800",
+  };
+  const SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+  const RAW = [["spf", "SPF"], ["dkim", "DKIM"], ["dmarc", "DMARC"], ["mx", "MX"], ["mta_sts", "MTA-STS"]];
+
+  const $ = (id) => document.getElementById(id);
+  const form = $("scan-form"), input = $("domain"), btn = $("scan-btn");
+  const loading = $("loading"), errBox = $("error"), result = $("result");
+
+  // DNS text is attacker-controlled: build every node with textContent, never innerHTML.
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+
+  let timer = null;
+  function setLoading(on, domain) {
+    btn.disabled = on; input.disabled = on;
+    btn.textContent = on ? "Scanning" : "Scan";
+    loading.classList.toggle("hidden", !on);
+    clearInterval(timer);
+    if (on) {
+      const t0 = performance.now();
+      $("loading-text").textContent = "querying " + domain + " — SPF tree, DMARC, 14 DKIM selectors, MX, MTA-STS";
+      timer = setInterval(() => {
+        $("loading-timer").textContent = ((performance.now() - t0) / 1000).toFixed(1) + "s";
+      }, 100);
+    }
+  }
+
+  function showError(msg) {
+    $("error-text").textContent = msg;
+    errBox.classList.remove("hidden");
+  }
+
+  function renderVerdict(r) {
+    const box = el("section", "rounded border-2 px-5 py-4 " + (VERDICT_STYLE[r.verdict] || "border-zinc-600"));
+    const top = el("div", "flex flex-wrap items-baseline justify-between gap-2");
+    top.append(el("div", "font-mono text-3xl font-bold tracking-tight", r.verdict));
+    top.append(el("div", "font-mono text-xs text-zinc-400", r.domain + "  ·  " + r.scan_ms + " ms"));
+    box.append(top);
+    box.append(el("p", "mt-2 text-zinc-200", r.summary));
+    const counts = {};
+    r.reason_chain.forEach((f) => counts[f.severity] = (counts[f.severity] || 0) + 1);
+    const line = el("div", "mt-3 flex flex-wrap gap-1.5 font-mono text-[11px]");
+    Object.keys(SEV_RANK).forEach((s) => {
+      if (counts[s]) line.append(el("span", "rounded px-1.5 py-0.5 " + SEV_STYLE[s], counts[s] + " " + s));
+    });
+    box.append(line);
+    return box;
+  }
+
+  function renderParked(f) {
+    const b = el("section", "rounded border border-orange-600 bg-orange-950/40 px-4 py-3");
+    b.append(el("div", "font-mono text-xs font-bold uppercase tracking-widest text-orange-400", "Parked domain"));
+    b.append(el("div", "mt-1 text-orange-100", f.title));
+    b.append(el("div", "mt-1 font-mono text-xs text-orange-300/80", f.evidence));
+    return b;
+  }
+
+  function renderFinding(f) {
+    const card = el("article", "rounded border border-zinc-800 border-l-4 bg-zinc-900/60 px-4 py-3 " + (SEV_BORDER[f.severity] || ""));
+    const head = el("div", "flex flex-wrap items-center gap-2");
+    head.append(el("span", "rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider " + (SEV_STYLE[f.severity] || ""), f.severity));
+    head.append(el("h3", "font-medium text-zinc-100", f.title));
+    if (f.drives_verdict) head.append(el("span", "font-mono text-[10px] uppercase text-zinc-500", "drives verdict"));
+    head.append(el("span", "ml-auto font-mono text-[10px] text-zinc-600", f.code));
+    card.append(head);
+    card.append(el("pre", "mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded bg-black/60 px-3 py-2 font-mono text-xs text-zinc-300", f.evidence));
+    const fix = el("p", "mt-2 text-xs text-zinc-300");
+    fix.append(el("span", "mr-1 font-mono font-semibold uppercase text-zinc-500", "fix"));
+    fix.append(document.createTextNode(f.fix));
+    card.append(fix);
+    return card;
+  }
+
+  function renderRaw(records) {
+    const d = el("details", "rounded border border-zinc-800 bg-zinc-900/40");
+    d.append(el("summary", "cursor-pointer select-none px-4 py-2 font-mono text-xs uppercase tracking-wider text-zinc-400 hover:text-zinc-200", "Raw records"));
+    const body = el("div", "space-y-3 border-t border-zinc-800 px-4 py-3");
+    RAW.forEach(([key, label]) => {
+      const sec = el("div");
+      sec.append(el("div", "mb-1 font-mono text-[11px] font-semibold text-zinc-500", label));
+      sec.append(el("pre", "max-h-80 overflow-auto rounded bg-black/60 px-3 py-2 font-mono text-[11px] leading-relaxed text-zinc-400",
+                    JSON.stringify(records ? records[key] : null, null, 2)));
+      body.append(sec);
+    });
+    d.append(body);
+    return d;
+  }
+
+  function render(r) {
+    result.replaceChildren();
+    result.append(renderVerdict(r));
+    const parked = r.parked && r.reason_chain.find((f) => f.code === "DOMAIN_PARKED");
+    if (parked) result.append(renderParked(parked));
+    const chain = [...r.reason_chain].sort((a, b) => (SEV_RANK[a.severity] ?? 9) - (SEV_RANK[b.severity] ?? 9));
+    const list = el("section", "space-y-2");
+    list.append(el("h2", "font-mono text-xs uppercase tracking-wider text-zinc-500", "Reason chain (" + chain.length + ")"));
+    chain.forEach((f) => list.append(renderFinding(f)));
+    result.append(list);
+    result.append(renderRaw(r.records));
+    result.classList.remove("hidden");
+  }
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const domain = input.value.trim();
+    if (!domain) return;
+    errBox.classList.add("hidden");
+    result.classList.add("hidden");
+    setLoading(true, domain);
+    try {
+      const resp = await fetch("/api/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domain }),
+      });
+      let data = null;
+      try { data = await resp.json(); } catch (_) { /* non-JSON body */ }
+      if (!data) {
+        showError("server returned HTTP " + resp.status + " with no readable body");
+      } else if (data.error || !data.verdict) {
+        showError(data.error || "scan returned no verdict");
+      } else {
+        render(data);
+      }
+    } catch (_) {
+      showError("could not reach the FailSafe server");
+    } finally {
+      setLoading(false);
+      input.focus();
+    }
+  });
+})();
+</script>
+</body>
+</html>

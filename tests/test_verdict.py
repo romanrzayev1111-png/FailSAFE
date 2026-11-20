@@ -52,7 +52,11 @@ def drivers(r):
     ("nodmarc.test", SPOOFABLE, "DMARC_MISSING"),
     ("nonenorua.test", SPOOFABLE, "DMARC_NONE_NO_RUA"),
     ("plusall.test", SPOOFABLE, "SPF_PLUS_ALL"),
-    ("neutral.test", SPOOFABLE, "SPF_NEUTRAL_ALL"),
+    ("neutral-nodmarc.test", SPOOFABLE, "SPF_NEUTRAL_ALL"),
+    ("neutral-none.test", SPOOFABLE, "SPF_NEUTRAL_ALL"),
+    ("neutral.test", PARTIALLY_PROTECTED, "SPF_NEUTRAL_ALL"),
+    ("noall-quarantine.test", PARTIALLY_PROTECTED, "SPF_NO_ALL"),
+    ("noall-reject.test", PARTIALLY_PROTECTED, "SPF_NO_ALL"),
     ("badp.test", SPOOFABLE, "DMARC_MALFORMED"),
     ("nop.test", SPOOFABLE, "DMARC_MALFORMED"),
     ("twodmarc.test", SPOOFABLE, "DMARC_MULTIPLE"),
@@ -132,3 +136,20 @@ def test_bad_input_returns_error(bad):
 def test_dmarc_dns_failure_gives_no_verdict():
     r = evaluate(scan("slowdns.test"))
     assert "timeout" in r["error"] and r["verdict"] is None
+
+
+@pytest.mark.parametrize("domain,code,policy", [
+    ("neutral.test", "SPF_NEUTRAL_ALL", "reject"),
+    ("noall-quarantine.test", "SPF_NO_ALL", "quarantine"),
+])
+def test_neutral_spf_under_enforcing_dmarc_explains_no_weight(domain, code, policy):
+    r = judge(domain)
+    f = next(f for f in r["reason_chain"] if f["code"] == code)
+    assert f["severity"] == "medium" and f["drives_verdict"]
+    assert "carries no weight" in f["title"] and "DKIM" in f["title"] and f"p={policy}" in f["title"]
+    assert "ip4:192.0.2.1" in f["evidence"]
+
+
+def test_neutral_spf_without_enforcement_is_high():
+    f = next(f for f in judge("neutral-none.test")["reason_chain"] if f["code"] == "SPF_NEUTRAL_ALL")
+    assert f["severity"] == "high" and f["drives_verdict"]
