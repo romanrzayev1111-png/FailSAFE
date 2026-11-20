@@ -9,7 +9,7 @@
 - Commit after every step that works. Never commit broken code.
 
 ## Stack - fixed, do not deviate
-Python 3.11, FastAPI, uvicorn, dnspython, sqlite3 (stdlib), Jinja2,
+Python 3.11+, FastAPI, uvicorn, dnspython, sqlite3 (stdlib), Jinja2,
 Tailwind via CDN, Chart.js via CDN, defusedxml, pytest.
 
 ## Hard rules
@@ -24,6 +24,7 @@ Tailwind via CDN, Chart.js via CDN, defusedxml, pytest.
 - No network calls in tests. Use fixtures in tests/fixtures/.
 
 ## Tree
+app/__init__.py    package marker (enables python -m app.collector)
 app/main.py        FastAPI routes
 app/db.py          sqlite3 schema + queries
 app/collector.py   DNS lookups: SPF, DKIM, DMARC, MX, MTA-STS
@@ -37,6 +38,7 @@ app/simulator.py   forged From: -> would a DMARC receiver accept it?
 app/templates/     scan.html, report.html, senders.html, dashboard.html
 fixtures/          cached scan JSON + sample RUA files for the demo
 tests/             test_spf.py, test_dmarc.py, test_rua.py
+pytest.ini         pytest config (testpaths, pythonpath)
 
 ## Build order - do not skip ahead
 1. collector.py + spf.py + dmarc.py + dkim.py  (+ tests)
