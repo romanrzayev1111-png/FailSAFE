@@ -1,0 +1,12 @@
+{
+  "_dmarc.full.test": {"status": "ok", "txt": ["v=DMARC1; p=reject; sp=quarantine; pct=50; rua=mailto:agg@full.test,mailto:agg@vendor.test; ruf=mailto:forensic@full.test; adkim=s; aspf=r; fo=1:d"]},
+  "_dmarc.minimal.test": {"status": "ok", "txt": ["v=DMARC1; p=quarantine"]},
+  "_dmarc.parent.test": {"status": "ok", "txt": ["v=DMARC1; p=reject; sp=quarantine; rua=mailto:r@parent.test"]},
+  "_dmarc.nosp.test": {"status": "ok", "txt": ["v=DMARC1; p=reject; rua=mailto:r@nosp.test"]},
+  "_dmarc.brand.co.uk": {"status": "ok", "txt": ["v=DMARC1; p=none; rua=mailto:r@brand.co.uk"]},
+  "_dmarc.own.parent.test": {"status": "ok", "txt": ["v=DMARC1; p=none; rua=mailto:r@parent.test"]},
+  "_dmarc.bad.test": {"status": "ok", "txt": ["v=DMARC1; p=block; pct=150; adkim=x; aspf=s; fo=9"]},
+  "_dmarc.double.test": {"status": "ok", "txt": ["v=DMARC1; p=reject", "v=DMARC1; p=none"]},
+  "_dmarc.other.test": {"status": "ok", "txt": ["some unrelated txt"]},
+  "_dmarc.slow.test": {"status": "timeout", "txt": []}
+}

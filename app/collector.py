@@ -1,0 +1,122 @@
+"""DNS lookups: SPF, DKIM, DMARC, MX, MTA-STS.
+
+Usage: python -m app.collector <domain>   (prints JSON)
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+
+import dns.exception
+import dns.resolver
+
+from app.dkim import probe_selectors
+from app.dmarc import analyze_dmarc
+from app.spf import analyze_spf
+
+_resolver = dns.resolver.Resolver()
+_resolver.timeout = 3.0
+_resolver.lifetime = 6.0
+
+_LABEL_RE = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
+
+
+def get_txt(name: str) -> tuple[list[str], str]:
+    """TXT lookup. Returns (records, status); never raises."""
+    try:
+        answer = _resolver.resolve(name, "TXT")
+        return [b"".join(r.strings).decode("utf-8", "replace") for r in answer], "ok"
+    except dns.resolver.NXDOMAIN:
+        return [], "nxdomain"
+    except dns.resolver.NoAnswer:
+        return [], "nodata"
+    except dns.exception.Timeout:
+        return [], "timeout"
+    except dns.resolver.NoNameservers:
+        return [], "servfail"
+    except Exception as exc:
+        return [], f"error: {exc.__class__.__name__}"
+
+
+def get_mx(domain: str) -> dict:
+    out = {"hosts": [], "null_mx": False, "status": None, "error": None}
+    try:
+        answer = _resolver.resolve(domain, "MX")
+        out["hosts"] = sorted(
+            ({"preference": r.preference, "exchange": r.exchange.to_text().rstrip(".")} for r in answer),
+            key=lambda h: h["preference"],
+        )
+        out["null_mx"] = len(out["hosts"]) == 1 and out["hosts"][0]["exchange"] in ("", ".")
+        out["status"] = "ok"
+    except dns.resolver.NXDOMAIN:
+        out["status"] = "nxdomain"
+    except dns.resolver.NoAnswer:
+        out["status"] = "nodata"
+    except dns.exception.Timeout:
+        out["status"], out["error"] = "timeout", "MX lookup timed out"
+    except Exception as exc:
+        out["status"], out["error"] = "error", f"MX lookup failed: {exc.__class__.__name__}"
+    return out
+
+
+def get_mta_sts(domain: str) -> dict:
+    out = {"found": False, "record": None, "id": None, "error": None}
+    records, status = get_txt(f"_mta-sts.{domain}")
+    if status not in ("ok", "nxdomain", "nodata"):
+        out["error"] = f"MTA-STS lookup failed: {status}"
+        return out
+    for rec in records:
+        if rec.replace(" ", "").lower().startswith("v=stsv1"):
+            out["found"], out["record"] = True, rec
+            for part in rec.split(";"):
+                if part.strip().lower().startswith("id="):
+                    out["id"] = part.split("=", 1)[1].strip()
+            break
+    return out
+
+
+def normalize_domain(raw) -> tuple[str | None, str | None]:
+    """Clean user input into a hostname. Returns (domain, error)."""
+    try:
+        d = str(raw).strip().lower()
+        d = re.sub(r"^[a-z]+://", "", d).split("/")[0].split("@")[-1].split(":")[0].rstrip(".")
+        d = d.encode("idna").decode("ascii")
+        labels = d.split(".")
+        if len(d) > 253 or len(labels) < 2 or not all(_LABEL_RE.match(l) for l in labels):
+            return None, f"invalid domain: {raw!r}"
+        return d, None
+    except Exception:
+        return None, f"invalid domain: {raw!r}"
+
+
+def collect(raw_domain) -> dict:
+    domain, err = normalize_domain(raw_domain)
+    if err:
+        return {"domain": raw_domain, "error": err}
+    try:
+        return {
+            "domain": domain,
+            "spf": analyze_spf(domain, get_txt),
+            "dmarc": analyze_dmarc(domain, get_txt),
+            "dkim": probe_selectors(domain, get_txt),
+            "mx": get_mx(domain),
+            "mta_sts": get_mta_sts(domain),
+            "error": None,
+        }
+    except Exception as exc:
+        return {"domain": domain, "error": f"collection failed: {exc}"}
+
+
+def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if len(argv) != 1:
+        print("usage: python -m app.collector <domain>", file=sys.stderr)
+        return 2
+    result = collect(argv[0])
+    print(json.dumps(result, indent=2))
+    return 1 if result.get("error") else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

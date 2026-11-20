@@ -1,0 +1,37 @@
+{
+  "good.test":          {"status": "ok", "txt": ["google-site-verification=abc", "v=spf1 include:_spf.vendor-a.test include:_spf.vendor-b.test ip4:192.0.2.0/24 -all"]},
+  "_spf.vendor-a.test": {"status": "ok", "txt": ["v=spf1 ip4:198.51.100.0/24 ~all"]},
+  "_spf.vendor-b.test": {"status": "ok", "txt": ["v=spf1 a mx -all"]},
+
+  "plusall.test":    {"status": "ok", "txt": ["v=spf1 +all"]},
+  "bareall.test":    {"status": "ok", "txt": ["v=spf1 all"]},
+  "neutral.test":    {"status": "ok", "txt": ["v=spf1 ip4:192.0.2.1 ?all"]},
+  "softfail.test":   {"status": "ok", "txt": ["v=spf1 ip4:192.0.2.1 ~all"]},
+  "noall.test":      {"status": "ok", "txt": ["v=spf1 ip4:192.0.2.1"]},
+
+  "toomany.test":    {"status": "ok", "txt": ["v=spf1 include:n1.test include:n2.test include:n3.test -all"]},
+  "n1.test":         {"status": "ok", "txt": ["v=spf1 a mx exists:x.n1.test include:n4.test ~all"]},
+  "n2.test":         {"status": "ok", "txt": ["v=spf1 a mx ~all"]},
+  "n3.test":         {"status": "ok", "txt": ["v=spf1 a mx ~all"]},
+  "n4.test":         {"status": "ok", "txt": ["v=spf1 a ~all"]},
+
+  "ptr.test":        {"status": "ok", "txt": ["v=spf1 include:ptr-vendor.test -all"]},
+  "ptr-vendor.test": {"status": "ok", "txt": ["v=spf1 ptr ~all"]},
+
+  "broken.test":     {"status": "ok", "txt": ["v=spf1 include:gone.test include:notspf.test include:slow.test -all"]},
+  "notspf.test":     {"status": "ok", "txt": ["some other txt"]},
+  "slow.test":       {"status": "timeout", "txt": []},
+
+  "redirect.test":   {"status": "ok", "txt": ["v=spf1 redirect=_spf.redirect-target.test"]},
+  "_spf.redirect-target.test": {"status": "ok", "txt": ["v=spf1 include:_spf.vendor-a.test -all"]},
+  "redirect-ignored.test": {"status": "ok", "txt": ["v=spf1 ~all redirect=_spf.redirect-target.test"]},
+  "redirect-dead.test":    {"status": "ok", "txt": ["v=spf1 redirect=gone.test"]},
+
+  "loop-a.test":     {"status": "ok", "txt": ["v=spf1 include:loop-b.test -all"]},
+  "loop-b.test":     {"status": "ok", "txt": ["v=spf1 include:loop-a.test -all"]},
+
+  "macro.test":      {"status": "ok", "txt": ["v=spf1 include:%{i}._spf.macro.test -all"]},
+  "twospf.test":     {"status": "ok", "txt": ["v=spf1 -all", "v=spf1 ~all"]},
+  "nospf.test":      {"status": "ok", "txt": ["MS=ms12345"]},
+  "dnsdown.test":    {"status": "servfail", "txt": []}
+}
