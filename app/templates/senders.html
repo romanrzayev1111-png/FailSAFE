@@ -1,103 +1,76 @@
 <!doctype html>
-<html lang="en" class="bg-zinc-950">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ product }} - sender inventory</title>
-  <script src="{{ asset_url('tailwind') }}"></script>
+  <title>{{ product }} · senders</title>
+  <link rel="stylesheet" href="/static/failsafe.css">
   <script src="{{ asset_url('chartjs') }}"></script>
-  <style>
-    @keyframes scanbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
-    .scanbar { animation: scanbar 1.2s linear infinite; }
-    th[data-key] { cursor: pointer; user-select: none; }
-  </style>
 </head>
-<body class="min-h-screen bg-zinc-950 text-zinc-200 font-sans text-sm antialiased">
-  <div class="mx-auto max-w-6xl px-5 py-6">
+<body class="fs">
+{% set active = "senders" %}{% include "_top.html" %}
 
-    <header class="flex items-baseline justify-between border-b border-zinc-800 pb-3">
-      <div class="flex items-baseline gap-3">
-        <h1 class="text-lg font-semibold tracking-tight text-zinc-50">{{ product }}</h1>
-        <span class="text-xs text-zinc-500">sender inventory from DMARC aggregate (RUA) reports</span>
-      </div>
-      <nav class="flex gap-4 font-mono text-xs">
-        <a href="/" class="text-zinc-500 hover:text-zinc-200">scan</a>
-        <a href="/dashboard" class="text-zinc-500 hover:text-zinc-200">dashboard</a>
-        <a href="/senders" class="text-zinc-100 underline underline-offset-4">senders</a>
-      </nav>
-    </header>
+<div class="fs-shell">
+  <form id="upload-form">
+    <label id="drop" for="file" class="fs-drop">
+      <span class="k">Upload DMARC aggregate reports</span>
+      <span class="mono t3" style="font-size:12px">.xml · .xml.gz · .zip · several files are merged · max 10 MB each · drop here or click</span>
+      <span id="file-names" class="mono t2" style="font-size:12px"></span>
+    </label>
+    <input id="file" type="file" multiple accept=".xml,.gz,.zip,application/xml,text/xml,application/gzip,application/zip" class="hidden">
+  </form>
 
-    <div class="mt-4">{% include "_offline.html" %}</div>
-
-    <form id="upload-form" class="mt-5">
-      <label id="drop" for="file"
-             class="flex cursor-pointer flex-col items-center justify-center rounded border border-dashed border-zinc-700
-                    bg-zinc-900/50 px-4 py-6 text-center hover:border-zinc-500">
-        <span class="font-medium text-zinc-200">Drop DMARC aggregate reports here, or click to choose</span>
-        <span class="mt-1 font-mono text-xs text-zinc-500">.xml · .xml.gz · .zip — several files at once are merged · max 10 MB each</span>
-        <span id="file-names" class="mt-2 font-mono text-xs text-zinc-400"></span>
-      </label>
-      <input id="file" type="file" multiple accept=".xml,.gz,.zip,application/xml,text/xml,application/gzip,application/zip" class="hidden">
-    </form>
-
-    <div id="loading" class="mt-5 hidden">
-      <div class="flex justify-between font-mono text-xs text-zinc-400">
-        <span id="loading-text">parsing</span><span id="loading-timer">0.0s</span>
-      </div>
-      <div class="mt-2 h-0.5 overflow-hidden bg-zinc-800"><div class="scanbar h-full w-1/4 bg-zinc-400"></div></div>
-    </div>
-
-    <div id="error" class="mt-5 hidden rounded border border-red-800 bg-red-950/40 px-4 py-3">
-      <div class="text-xs font-semibold uppercase tracking-wider text-red-400">Report could not be read</div>
-      <div id="error-text" class="mt-1 font-mono text-red-200"></div>
-    </div>
-
-    <main id="result" class="mt-6 hidden space-y-5">
-      <section id="meta" class="font-mono text-xs text-zinc-400"></section>
-      <section id="warnings" class="hidden rounded border border-amber-800 bg-amber-950/30 px-4 py-2 font-mono text-xs text-amber-200"></section>
-      <section id="headline" class="grid grid-cols-2 gap-2 md:grid-cols-6"></section>
-      <section class="rounded border border-zinc-800 bg-zinc-900/40 p-4">
-        <div class="mb-2 flex items-baseline justify-between">
-          <h2 class="font-mono text-xs uppercase tracking-wider text-zinc-500">Volume per sender</h2>
-          <div id="legend" class="flex gap-3 font-mono text-[11px]"></div>
-        </div>
-        <div class="relative h-72"><canvas id="chart"></canvas></div>
-      </section>
-      <section>
-        <h2 class="mb-2 font-mono text-xs uppercase tracking-wider text-zinc-500">Senders <span id="sender-count"></span></h2>
-        <div class="overflow-x-auto rounded border border-zinc-800">
-          <table class="w-full border-collapse font-mono text-xs">
-            <thead class="bg-zinc-900 text-left text-[11px] uppercase tracking-wider text-zinc-500">
-              <tr>
-                <th data-key="source_ip" class="px-3 py-2 hover:text-zinc-200">Source IP</th>
-                <th data-key="rdns" class="px-3 py-2 hover:text-zinc-200">rDNS</th>
-                <th data-key="bucket" class="px-3 py-2 hover:text-zinc-200">Bucket</th>
-                <th data-key="volume" class="px-3 py-2 text-right hover:text-zinc-200">Volume</th>
-                <th data-key="spf_result" class="px-3 py-2 hover:text-zinc-200">SPF</th>
-                <th data-key="dkim_result" class="px-3 py-2 hover:text-zinc-200">DKIM</th>
-                <th data-key="disposition" class="px-3 py-2 hover:text-zinc-200">Disposition</th>
-              </tr>
-            </thead>
-            <tbody id="rows" class="divide-y divide-zinc-800/70"></tbody>
-          </table>
-        </div>
-      </section>
-    </main>
-
-    <footer class="mt-10 border-t border-zinc-900 pt-3 text-[11px] text-zinc-600">
-      Reports are parsed with defusedxml. The resulting sender inventory is saved in the local database so the executive report can use it, including after a restart; the uploaded files themselves are not kept.
-    </footer>
+  <div id="loading" class="hidden">
+    <div class="fs-status"><span id="loading-text">parsing</span><span id="loading-timer">0.0s</span></div>
+    <div class="fs-progress"><i></i></div>
   </div>
+  <div id="error" class="fs-error hidden"><b>REPORT COULD NOT BE READ</b> <span id="error-text"></span></div>
+
+  <main id="result" class="hidden" style="margin-top:14px">
+    <dl id="meta" class="fs-kv"></dl>
+    <div id="warnings" class="fs-error hidden" style="color:var(--amber);border-color:var(--amber)"></div>
+    <div class="fs-h" style="margin-top:14px">Volume by classification</div>
+    <section id="headline" class="fs-readouts" style="margin-top:8px"></section>
+
+    <div class="fs-grid" style="margin-top:4px">
+      <section class="span-12">
+        <div class="fs-h">Messages per sender <span id="legend" class="r" style="display:flex;gap:14px"></span></div>
+        <div style="position:relative;height:300px;margin-top:8px"><canvas id="chart" aria-label="Messages per sender, coloured by classification" role="img"></canvas></div>
+      </section>
+    </div>
+
+    <div class="fs-h">Senders <span id="sender-count" class="r"></span></div>
+    <div class="fs-scroll" style="margin-top:8px">
+      <table class="fs-table">
+        <thead>
+          <tr>
+            <th data-key="source_ip">Source IP</th>
+            <th data-key="rdns">rDNS</th>
+            <th data-key="bucket">Bucket</th>
+            <th data-key="volume" class="r">Volume</th>
+            <th data-key="spf_result">SPF</th>
+            <th data-key="dkim_result">DKIM</th>
+            <th data-key="disposition">Disposition</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <div class="fs-foot">
+    Reports are parsed with defusedxml. The resulting sender inventory is saved in the local database so the executive report can use it, including after a restart; the uploaded files themselves are not kept.
+  </div>
+</div>
 
 <script>
 (() => {
   const BUCKETS = ["AUTHORIZED", "FORWARDER", "UNAUTHORIZED", "UNKNOWN"];
-  const COLOR = { AUTHORIZED: "#10b981", FORWARDER: "#38bdf8", UNAUTHORIZED: "#ef4444", UNKNOWN: "#f59e0b" };
-  const TAG = {
-    AUTHORIZED: "border-emerald-600 text-emerald-300", FORWARDER: "border-sky-600 text-sky-300",
-    UNAUTHORIZED: "border-red-600 text-red-300", UNKNOWN: "border-amber-600 text-amber-300",
-  };
-  const RESULT = { pass: "text-emerald-400", fail: "text-red-400", softfail: "text-amber-400" };
+  const css = getComputedStyle(document.documentElement);
+  const v = (name) => css.getPropertyValue(name).trim();
+  // Chart marks use the validated mark steps; text stays in neutral ink.
+  const MARK = { AUTHORIZED: v("--green-mark"), FORWARDER: v("--blue-mark"), UNAUTHORIZED: v("--red-mark"), UNKNOWN: v("--amber-mark") };
+  const INK = { tx2: v("--tx-2"), tx3: v("--tx-3"), line: v("--line"), mono: v("--mono") };
   const RISK = { UNAUTHORIZED: 3, UNKNOWN: 2, FORWARDER: 1, AUTHORIZED: 0 };
 
   const $ = (id) => document.getElementById(id);
@@ -113,13 +86,13 @@
   }
   const fmt = (n) => (n ?? 0).toLocaleString("en-US");
   const pct = (x) => (x === null || x === undefined) ? "n/a" : (x * 100).toFixed(1) + "%";
-  const topDisposition = (s) => Object.entries(s.dispositions || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + " " + fmt(v)).join(", ");
+  const topDisposition = (s) => Object.entries(s.dispositions || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + " " + fmt(n)).join(", ");
 
   let timer = null;
   function setLoading(on, label) {
     $("loading").classList.toggle("hidden", !on);
-    drop.classList.toggle("pointer-events-none", on);
-    drop.classList.toggle("opacity-50", on);
+    drop.style.pointerEvents = on ? "none" : "";
+    drop.style.opacity = on ? ".5" : "";
     clearInterval(timer);
     if (on) {
       const t0 = performance.now();
@@ -129,20 +102,18 @@
   }
   function showError(msg) { $("error-text").textContent = msg; $("error").classList.remove("hidden"); }
 
-  function tile(label, value, sub, color) {
-    const t = el("div", "rounded border border-zinc-800 bg-zinc-900/60 px-3 py-2");
-    t.append(el("div", "font-mono text-[10px] uppercase tracking-wider text-zinc-500", label));
-    const v = el("div", "mt-0.5 font-mono text-xl font-semibold text-zinc-50", value);
-    if (color) v.style.color = color;
-    t.append(v);
-    if (sub) t.append(el("div", "font-mono text-[11px] text-zinc-500", sub));
+  function readout(label, value, sub, cls) {
+    const t = el("div", "fs-readout " + (cls || ""));
+    t.append(el("div", "k", label));
+    t.append(el("div", "v", value));
+    if (sub) t.append(el("div", "s", sub));
     return t;
   }
 
   function renderHeadline(r) {
     const meta = $("meta");
     meta.replaceChildren();
-    const line = (k, v) => { const d = el("div"); d.append(el("span", "text-zinc-600", k + " ")); d.append(el("span", "text-zinc-200", v)); meta.append(d); };
+    const line = (k, val) => { meta.append(el("dt", "", k)); meta.append(el("dd", "", val)); };
     line("domain", r.policy_domains.join(", ") || "n/a");
     line("reporting org", r.reporting_orgs.join(", ") || "n/a");
     line("period", (r.date_range.begin || "?") + "  to  " + (r.date_range.end || "?"));
@@ -155,12 +126,11 @@
     w.replaceChildren(...warns.map((m) => el("div", "", m)));
     w.classList.toggle("hidden", warns.length === 0);
 
-    const h = $("headline");
-    h.replaceChildren(
-      tile("Total messages", fmt(r.total_volume), r.senders.length + " senders"),
-      tile("DMARC pass rate", pct(r.pass_rate), fmt(r.pass_volume) + " passed"),
-      ...BUCKETS.map((b) => tile(b, fmt(r.buckets[b].volume),
-        r.buckets[b].senders + " sender" + (r.buckets[b].senders === 1 ? "" : "s") + " · " + pct(r.total_volume ? r.buckets[b].volume / r.total_volume : null), COLOR[b]))
+    $("headline").replaceChildren(
+      readout("Total messages", fmt(r.total_volume), r.senders.length + " senders"),
+      readout("DMARC pass rate", pct(r.pass_rate), fmt(r.pass_volume) + " passed"),
+      ...BUCKETS.map((b) => readout(b, fmt(r.buckets[b].volume),
+        r.buckets[b].senders + " sender" + (r.buckets[b].senders === 1 ? "" : "s") + " · " + pct(r.total_volume ? r.buckets[b].volume / r.total_volume : null), "b-" + b))
     );
   }
 
@@ -169,30 +139,32 @@
     const logScale = top.length > 0 && top[0].volume > 50 * Math.max(1, top[top.length - 1].volume);
     const legend = $("legend");
     legend.replaceChildren(...BUCKETS.map((b) => {
-      const s = el("span", "flex items-center gap-1 text-zinc-400");
-      const sw = el("span", "inline-block h-2 w-2"); sw.style.background = COLOR[b];
+      const s = el("span", "", "");
+      const sw = el("i"); sw.style.cssText = "display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px;background:" + MARK[b];
       s.append(sw, document.createTextNode(b)); return s;
     }));
     if (chart) chart.destroy();
-    if (typeof Chart === "undefined") { legend.append(el("span", "text-red-400", "Chart.js failed to load")); return; }
+    if (typeof Chart === "undefined") { legend.append(el("span", "", "Chart.js failed to load")); return; }
+    const font = { family: INK.mono, size: 11 };
     chart = new Chart($("chart"), {
       type: "bar",
       data: {
         labels: top.map((s) => s.rdns ? s.rdns.split(".").slice(-3).join(".") + " " + s.source_ip : (s.source_ip || "unknown")),
-        datasets: [{ data: top.map((s) => s.volume), backgroundColor: top.map((s) => COLOR[s.bucket]), borderWidth: 0, maxBarThickness: 36 }],
+        datasets: [{ data: top.map((s) => s.volume), backgroundColor: top.map((s) => MARK[s.bucket]),
+                     borderWidth: 0, borderRadius: 2, barPercentage: 0.72, categoryPercentage: 0.9, maxBarThickness: 34 }],
       },
       options: {
         responsive: true, maintainAspectRatio: false, animation: false,
         plugins: {
           legend: { display: false },
-          tooltip: { callbacks: { label: (c) => { const s = top[c.dataIndex]; return [s.bucket + ": " + fmt(s.volume) + " msgs", s.reason]; } } },
+          tooltip: { titleFont: font, bodyFont: font, cornerRadius: 0, backgroundColor: "#000",
+                     callbacks: { label: (c) => { const s = top[c.dataIndex]; return [s.bucket + ": " + fmt(s.volume) + " msgs", s.reason]; } } },
         },
         scales: {
-          x: { ticks: { color: "#71717a", font: { family: "ui-monospace, monospace", size: 10 }, maxRotation: 50, autoSkip: false }, grid: { display: false } },
+          x: { ticks: { color: INK.tx2, font, maxRotation: 50, autoSkip: false }, grid: { display: false }, border: { color: INK.line } },
           y: { type: logScale ? "logarithmic" : "linear",
-               title: { display: true, text: logScale ? "MESSAGES (log scale)" : "MESSAGES", color: "#a1a1aa",
-                        font: { family: "ui-monospace, monospace", size: 10, weight: "bold" } },
-               ticks: { color: "#71717a", font: { family: "ui-monospace, monospace", size: 10 } }, grid: { color: "#27272a" } },
+               title: { display: true, text: logScale ? "MESSAGES (log scale)" : "MESSAGES", color: INK.tx2, font: { ...font, weight: "bold" } },
+               ticks: { color: INK.tx3, font }, grid: { color: INK.line }, border: { display: false } },
         },
       },
     });
@@ -210,26 +182,26 @@
   }
 
   function authCell(result, domain, extra) {
-    const td = el("td", "px-3 py-1.5");
-    td.append(el("span", RESULT[result] || "text-zinc-500", result || "none"));
-    if (domain) td.append(el("span", "ml-1 text-zinc-500", domain + (extra ? " (" + extra + ")" : "")));
+    const td = el("td");
+    td.append(el("span", "fs-tag r-" + (result || "none"), result || "none"));
+    if (domain) td.append(el("span", "t3", " " + domain + (extra ? " (" + extra + ")" : "")));
     return td;
   }
 
   function renderTable() {
     const rows = [...senders].sort(cmp);
     $("rows").replaceChildren(...rows.map((s) => {
-      const tr = el("tr", "hover:bg-zinc-900/70");
+      const tr = el("tr");
       tr.title = s.reason;
-      tr.append(el("td", "px-3 py-1.5 text-zinc-100", s.source_ip || "unknown"));
-      tr.append(el("td", "px-3 py-1.5 " + (s.rdns ? "text-zinc-300" : "text-zinc-600"), s.rdns || "no PTR"));
-      const b = el("td", "px-3 py-1.5");
-      b.append(el("span", "rounded border px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + TAG[s.bucket], s.bucket));
+      tr.append(el("td", "", s.source_ip || "unknown"));
+      tr.append(el("td", s.rdns ? "t2" : "t3", s.rdns || "no PTR"));
+      const b = el("td");
+      b.append(el("span", "fs-tag b-" + s.bucket, s.bucket));
       tr.append(b);
-      tr.append(el("td", "px-3 py-1.5 text-right text-zinc-100", fmt(s.volume)));
+      tr.append(el("td", "r", fmt(s.volume)));
       tr.append(authCell(s.spf_result, s.spf_domain, s.spf_aligned ? "aligned" : null));
       tr.append(authCell(s.dkim_result, s.dkim_domain, [s.dkim_selector && "s=" + s.dkim_selector, s.dkim_aligned && "aligned"].filter(Boolean).join(", ")));
-      tr.append(el("td", "px-3 py-1.5 text-zinc-400", topDisposition(s)));
+      tr.append(el("td", "t2", topDisposition(s)));
       return tr;
     }));
     document.querySelectorAll("th[data-key]").forEach((th) => {
@@ -246,7 +218,7 @@
 
   function render(r) {
     senders = r.senders;
-    $("sender-count").textContent = "(" + senders.length + ") — click a column to sort, hover a row for the classification reason";
+    $("sender-count").textContent = senders.length + " · click a column to sort · hover a row for the classification reason";
     $("result").classList.remove("hidden");
     renderHeadline(r);
     renderChart(r);
@@ -277,8 +249,8 @@
   }
 
   input.addEventListener("change", () => upload(input.files));
-  ["dragenter", "dragover"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add("border-zinc-300"); }));
-  ["dragleave", "drop"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.remove("border-zinc-300"); }));
+  ["dragenter", "dragover"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", (ev) => upload(ev.dataTransfer.files));
 })();
 </script>

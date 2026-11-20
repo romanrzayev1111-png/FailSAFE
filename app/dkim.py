@@ -5,9 +5,15 @@ DNS access is injected as `lookup(name) -> (txt_records, status)`.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
+
+from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
+from cryptography.hazmat.primitives.serialization import load_der_public_key
 
 TxtLookup = Callable[[str], "tuple[list[str], str]"]
 
@@ -17,8 +23,23 @@ DEFAULT_SELECTORS = [
 ]
 
 
+def _key_bits(value: str, key_type: str) -> int | None:
+    if not value:
+        return None
+    try:
+        key = base64.b64decode(value + "=" * (-len(value) % 4), validate=True)
+        if key_type == "ed25519":
+            return 256 if len(key) == 32 else None
+        if key_type == "rsa":
+            public_key = load_der_public_key(key)
+            return public_key.key_size if isinstance(public_key, RSAPublicKey) else None
+    except (binascii.Error, ValueError, UnsupportedAlgorithm):
+        pass
+    return None
+
+
 def parse_dkim_record(record) -> dict:
-    out = {"tags": {}, "key_type": None, "revoked": False, "testing": False, "error": None}
+    out = {"tags": {}, "key_type": None, "key_bits": None, "revoked": False, "testing": False, "error": None}
     try:
         if not isinstance(record, str):
             out["error"] = "record is not a string"
@@ -33,6 +54,7 @@ def parse_dkim_record(record) -> dict:
             return out
         out["tags"] = {k: v for k, v in tags.items() if k != "p"}
         out["key_type"] = tags.get("k", "rsa").lower()
+        out["key_bits"] = _key_bits(tags.get("p", ""), out["key_type"])
         out["revoked"] = tags.get("p", "") == ""
         out["testing"] = "y" in tags.get("t", "").lower().split(":")
     except Exception as exc:
@@ -55,7 +77,7 @@ def _probe(domain: str, selector: str, lookup: TxtLookup) -> dict:
         parsed = parse_dkim_record(rec)
         if not parsed["error"]:
             entry.update({"found": True, "record": rec, "key_type": parsed["key_type"],
-                          "revoked": parsed["revoked"], "testing": parsed["testing"]})
+                          "key_bits": parsed["key_bits"], "revoked": parsed["revoked"], "testing": parsed["testing"]})
             break
     return entry
 
@@ -73,7 +95,9 @@ def probe_selectors(domain: str, lookup: TxtLookup, selectors=None) -> dict:
             probes = list(pool.map(lambda s: _probe(domain, s, lookup), selectors))
         for p in probes:
             if p["found"]:
-                result["found"].append({k: p[k] for k in ("selector", "name", "key_type", "revoked", "testing", "record")})
+                result["found"].append({k: p[k] for k in (
+                    "selector", "name", "key_type", "key_bits", "revoked", "testing", "record",
+                )})
             elif p["status"] not in ("ok", "nxdomain", "nodata"):
                 result["dns_errors"].append({"selector": p["selector"], "status": p["status"]})
         if result["wildcard"]:

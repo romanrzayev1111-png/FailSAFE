@@ -1,0 +1,70 @@
+/* NiceGUI / Quasar overrides. The design tokens and shared components live in
+ * /static/failsafe.css (loaded first); this file only bends Quasar to match. */
+body.body--dark, body.fs { background: var(--bg); color: var(--tx); font: 14px/1.45 var(--sans); }
+.nicegui-content { padding: 0; gap: 0; align-items: stretch; }
+.q-page, .q-layout, .q-page-container { background: var(--bg); }
+
+.fs-app { padding: 12px var(--gutter) 40px; max-width: 1760px; gap: 0; width: 100%; }
+.fs-app .nicegui-label, .fs-app .nicegui-column, .fs-app .nicegui-row { min-width: 0; }
+.fs-col { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.fs-app .fs-h, .fs-app .fs-find, .fs-app .fs-finds, .fs-app .fs-grid, .fs-app .fs-readouts,
+.fs-app .fs-verdict, .fs-app .fs-table, .fs-app .fs-kv { width: 100%; align-self: stretch; }
+.fs-app .nicegui-refreshable, .fs-app .q-tab-panel > * { width: 100%; }
+.fs-row-x { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* tabs: a ruled strip, active tab marked by the accent rule */
+.fs-tabs { width: 100%; border-bottom: 1px solid var(--line-2); min-height: 0; }
+.fs-tabs .q-tab { min-height: 38px; padding: 0 16px; color: var(--tx-2); border-radius: 0; }
+.fs-tabs .q-tab__label { font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+.fs-tabs .q-tab--active { color: var(--tx); }
+.fs-tabs .q-tab__indicator { height: 2px; background: var(--accent); color: var(--accent); }
+.fs-tabs .q-focus-helper { display: none; }
+.fs-panels { width: 100%; background: transparent; }
+.fs-panels .q-tab-panel { padding: 14px 0 0; }
+
+/* buttons */
+.fs-app .q-btn.fs-btn { border-radius: 2px; min-height: 34px; padding: 0 14px; box-shadow: none; }
+.fs-app .q-btn.fs-btn .q-btn__content { font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .07em; }
+.fs-app .q-btn.fs-btn.primary { background: var(--accent) !important; color: var(--ink) !important; }
+.fs-app .q-btn.fs-btn:not(.primary) { background: transparent !important; color: var(--tx) !important; border: 1px solid var(--line-2); }
+.fs-app .q-btn.fs-btn.sm { min-height: 26px; padding: 0 10px; }
+.fs-app .q-btn.fs-btn.sm .q-btn__content { font-size: 11px; }
+.fs-app .q-btn:before { box-shadow: none !important; }
+
+/* inputs and selects */
+.fs-app .q-field--outlined .q-field__control { border-radius: 2px; background: var(--bg-in); }
+.fs-app .q-field--outlined .q-field__control:before { border-color: var(--line-2); }
+.fs-app .q-field--outlined.q-field--focused .q-field__control:after { border-color: var(--accent); border-width: 1px; }
+.fs-app .q-field__native, .fs-app .q-field__input { font: 15px var(--mono); color: var(--tx); }
+.fs-app .q-field__label { font: 12px var(--mono); color: var(--tx-3); text-transform: uppercase; letter-spacing: .06em; }
+.fs-app .q-select .q-field__native span { font: 13px var(--mono); }
+.q-menu { border-radius: 2px !important; box-shadow: none !important; border: 1px solid var(--line-2); background: var(--bg-1) !important; }
+.q-menu .q-item__label { font: 13px var(--mono); }
+.fs-app .q-toggle__label { font: 12px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--tx-2); }
+.fs-app .q-toggle__inner--truthy { color: var(--accent) !important; }
+
+/* uploader */
+.fs-upload.q-uploader { width: 100%; max-height: none; border: 1px dashed var(--line-2); border-radius: 0; background: var(--bg-1); box-shadow: none; }
+.fs-upload .q-uploader__header { background: transparent; color: var(--tx); border-bottom: 1px solid var(--line); }
+.fs-upload .q-uploader__title { font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+.fs-upload .q-uploader__subtitle { font: 11px var(--mono); color: var(--tx-3); }
+.fs-upload .q-uploader__list { min-height: 0; padding: 0; background: transparent; }
+
+/* tables */
+.fs-qtable.q-table__container { background: var(--bg-1); color: var(--tx); border: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+.fs-qtable .q-table { font: 12.5px var(--mono); }
+.fs-qtable .q-table th { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--tx-3); border-bottom: 1px solid var(--line-2); }
+.fs-qtable .q-table td { padding: 5px 10px; height: auto; border-bottom: 1px solid var(--line); white-space: normal; overflow-wrap: anywhere; }
+.fs-qtable .q-table th { padding: 6px 10px; height: auto; }
+.fs-qtable .q-table tbody tr:hover > td { background: var(--bg-2); }
+.fs-qtable .q-table__bottom { font: 11px var(--mono); color: var(--tx-3); border-top: 1px solid var(--line); min-height: 36px; }
+.fs-qtable td.col-prose { font-family: var(--sans); font-size: 13px; color: var(--tx-2); }
+.fs-qtable .q-table td.col-nowrap { white-space: nowrap; overflow-wrap: normal; }
+
+/* verdict legend + spf rule */
+.fs-legend { display: flex; flex-wrap: wrap; gap: 6px; }
+.fs-rule { height: 4px; background: var(--line); margin-top: 4px; }
+.fs-rule > div { height: 100%; background: var(--st, var(--tx-2)); }
+
+/* notifications: square, neutral */
+.q-notification { border-radius: 2px !important; box-shadow: none !important; font: 13px var(--mono) !important; }

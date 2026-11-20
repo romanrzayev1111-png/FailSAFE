@@ -1,6 +1,7 @@
 """FastAPI routes.
 
-GET  /               scan page (?domain=... runs a scan on load)
+GET  /               NiceGUI dashboard
+GET  /scan           classic scan page (?domain=... runs a scan on load)
 POST /api/scan       {"domain": "..."} -> verdict JSON + raw records
 POST /api/scan/batch {"domains": [...]} or {"text": "one per line"} -> one row per domain
 GET  /dashboard      portfolio view of every scanned domain
@@ -25,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
@@ -34,6 +35,7 @@ from starlette.concurrency import run_in_threadpool
 from app import db
 from app.collector import (collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info,
                            offline_mode)
+from app.dashboard import mount_dashboard
 from app.roadmap import build_roadmap, executive_summary, inventory_matches
 from app.rua import MAX_UPLOAD_BYTES, analyze_files
 from app.simulator import simulate
@@ -45,6 +47,8 @@ MAX_DOMAIN_INPUT = 300
 MAX_UPLOAD_FILES = 20
 SESSION_COOKIE = "fs_session"
 SESSION_MAX_AGE = 8 * 3600
+SESSION_PATTERN = re.compile(r"[\w-]{32}", flags=re.ASCII)
+SESSION_ROUTES = {"/", "/api/scan", "/api/rua", "/report"}
 SIMULATOR_SCAN_MAX_AGE = 600          # reuse a scan this recent instead of querying DNS again
 BATCH_MAX_DOMAINS = 50
 BATCH_CONCURRENCY = 6
@@ -57,11 +61,13 @@ VENDOR_ASSETS = {  # name -> (local copy under /static, CDN URL)
     "tailwind": ("vendor/tailwind.js", "https://cdn.tailwindcss.com"),
     "chartjs": ("vendor/chart.umd.min.js", "https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"),
 }
+history = db.History()
 
 
 @asynccontextmanager
 async def lifespan(_app):
-    db.init_db()
+    await run_in_threadpool(db.init_db)
+    await run_in_threadpool(history.initialize)
     yield
 
 
@@ -70,12 +76,31 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR), check_dir=False), na
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 
 
+@app.middleware("http")
+async def audit_session(request: Request, call_next):
+    path = request.url.path
+    if path == "/" and request.method == "GET" and "domain" in request.query_params:
+        return RedirectResponse(f"/scan?{request.url.query}")
+    if path not in SESSION_ROUTES:
+        return await call_next(request)
+    existing = request.cookies.get(SESSION_COOKIE, "")
+    valid = SESSION_PATTERN.fullmatch(existing)
+    request.state.audit_session = existing if valid else secrets.token_urlsafe(24)
+    response = await call_next(request)
+    if not valid or path == "/api/rua":
+        response.set_cookie(SESSION_COOKIE, request.state.audit_session, max_age=SESSION_MAX_AGE,
+                            httponly=True, secure=request.url.scheme == "https", samesite="lax")
+    return response
+
+
 def _wbr(value) -> Markup:
     """Escape DNS text and allow line breaks after ; , : so records wrap between tokens, not mid-word.
     <wbr> is not copied with the text, so a copied record stays exact."""
     out = str(escape("" if value is None else value))
     for ch in (";", ",", ":"):
         out = out.replace(ch, ch + "<wbr>")
+    # Keep short qualifier tokens such as -all / ~all whole: browsers otherwise break after the hyphen.
+    out = re.sub(r"(?<![^\s>])([+\-~?][A-Za-z0-9.]{1,10})(?=\s|$|<)", r'<span class="fs-tok">\1</span>', out)
     return Markup(out)
 
 
@@ -124,15 +149,19 @@ async def _json_domain(request: Request, what: str):
         return None, None, JSONResponse({"error": 'request body must be JSON like {"domain": "example.com"}'},
                                         status_code=400)
     raw = body.get("domain") if isinstance(body, dict) else None
+    domain, error = _domain_input(raw, what)
+    return domain, raw, JSONResponse({"error": error}, status_code=400) if error else None
+
+
+def _domain_input(raw, what: str):
     if not isinstance(raw, str) or not raw.strip():
-        return None, None, JSONResponse({"error": f"enter a domain to {what}"}, status_code=400)
+        return None, f"enter a domain to {what}"
     if len(raw) > MAX_DOMAIN_INPUT:
-        return None, None, JSONResponse({"error": "domain is too long"}, status_code=400)
+        return None, "domain is too long"
     domain, err = normalize_domain(raw)
     if err:
-        return None, None, JSONResponse({"error": f"'{raw.strip()[:80]}' is not a valid domain name"},
-                                        status_code=400)
-    return domain, raw, None
+        return None, f"'{raw.strip()[:80]}' is not a valid domain name"
+    return domain, None
 
 
 @app.exception_handler(Exception)
@@ -143,7 +172,7 @@ async def unhandled(request: Request, exc: Exception):
 
 # ---------------------------------------------------------------- single scan
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/scan", response_class=HTMLResponse)
 async def index(request: Request):
     return _page(request, "scan.html")
 
@@ -153,6 +182,18 @@ async def api_scan(request: Request):
     domain, raw, bad = await _json_domain(request, "scan")
     if bad:
         return bad
+    result, status, _entry = await _record_scan(domain, raw, request.state.audit_session)
+    return JSONResponse(result, status_code=status)
+
+
+async def scan_domain(raw, session_id: str):
+    domain, error = _domain_input(raw, "scan")
+    if error:
+        return {"error": error}, 400, None
+    return await _record_scan(domain, raw, session_id)
+
+
+async def _record_scan(domain: str, raw: str, session_id: str):
     started = time.monotonic()
     scan, result = await _scan_and_save(domain)
     result["scan_ms"] = int((time.monotonic() - started) * 1000)
@@ -160,9 +201,8 @@ async def api_scan(request: Request):
     result["input"] = raw.strip()[:MAX_DOMAIN_INPUT]
     result["records"] = {k: scan.get(k) for k in RAW_SECTIONS}
     result.update(_offline_fields(scan))
-    if result["error"]:
-        return JSONResponse(result, status_code=502)
-    return result
+    entry = await run_in_threadpool(history.save, session_id, "scan", domain, result["verdict"] or "ERROR", result)
+    return result, 502 if result["error"] else 200, entry
 
 
 # ---------------------------------------------------------------- batch + dashboard
@@ -272,31 +312,35 @@ async def senders(request: Request):
 @app.post("/api/rua")
 async def api_rua(request: Request):
     try:
-        form = await request.form(max_files=MAX_UPLOAD_FILES)
+        async with request.form(max_files=MAX_UPLOAD_FILES) as form:
+            uploads = [u for u in form.getlist("file") if hasattr(u, "read")]
+            files = []
+            for upload in uploads:
+                data = await upload.read(MAX_UPLOAD_BYTES + 1)
+                files.append(((upload.filename or "upload")[-200:], data))
+                if len(data) > MAX_UPLOAD_BYTES:
+                    break
     except Exception:
         return JSONResponse({"error": "upload must be multipart/form-data with a 'file' field"}, status_code=400)
-    uploads = [u for u in form.getlist("file") if hasattr(u, "read")]
-    if not uploads:
-        return JSONResponse({"error": "choose a DMARC aggregate report (.xml, .xml.gz or .zip)"}, status_code=400)
-    files = []
-    for up in uploads:
-        data = await up.read(MAX_UPLOAD_BYTES + 1)
-        name = (up.filename or "upload")[-200:]
+    result, status, _entry = await analyze_rua(files, request.state.audit_session)
+    return JSONResponse(result, status_code=status)
+
+
+async def analyze_rua(files: list[tuple[str, bytes]], session_id: str, *, demo: bool = False):
+    if not files:
+        return {"error": "choose a DMARC aggregate report (.xml, .xml.gz or .zip)"}, 400, None
+    for name, data in files:
         if len(data) > MAX_UPLOAD_BYTES:
-            return JSONResponse({"error": f"{name}: file larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB"},
-                                status_code=413)
-        files.append((name, data))
+            return {"error": f"{name}: file larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB"}, 413, None
     started = time.monotonic()
-    result = await run_in_threadpool(analyze_files, files, get_ptr)
+    result = await run_in_threadpool(analyze_files, files, None if demo else get_ptr)
     result["analysis_ms"] = int((time.monotonic() - started) * 1000)
     result["offline"] = offline_mode()
     if result["error"]:
-        return JSONResponse(result, status_code=422)
-    sid = request.cookies.get(SESSION_COOKIE) or secrets.token_urlsafe(24)
-    await run_in_threadpool(db.save_inventory, sid, result)
-    resp = JSONResponse(result)
-    resp.set_cookie(SESSION_COOKIE, sid, max_age=SESSION_MAX_AGE, httponly=True, samesite="lax")
-    return resp
+        return result, 422, None
+    subject = ", ".join(result["policy_domains"]) or "RUA"
+    entry = await run_in_threadpool(history.save, session_id, "rua", subject, f"{result['total_volume']:,} messages", result)
+    return result, 200, entry
 
 
 # ---------------------------------------------------------------- report + simulator
@@ -310,16 +354,18 @@ async def report(request: Request, domain: str = "", inventory: str = ""):
         ctx["error"] = (f"'{ctx['input'][:80]}' is not a valid domain name" if domain.strip() else
                         "Add ?domain=example.com to the address, or use Generate report on the scan page.")
         return _page(request, "report.html", ctx, status_code=400)
-    scan, verdict = await _scan_and_save(name)
+    session_id = request.state.audit_session
+    verdict, _status, _entry = await _record_scan(name, domain, session_id)
     if verdict["error"]:
         ctx.update(domain=name, error=f"The scan of {name} failed: {verdict['error']}")
         return _page(request, "report.html", ctx, status_code=502)
-    inv = await run_in_threadpool(db.load_inventory, request.cookies.get(SESSION_COOKIE), SESSION_MAX_AGE)
-    plan = build_roadmap(verdict, inventory=inv, scan=scan, force_inventory=(inventory == "any"))
+    entry = await run_in_threadpool(history.latest, session_id, "rua")
+    inv = entry["payload"] if entry else await run_in_threadpool(db.load_inventory, session_id, SESSION_MAX_AGE)
+    plan = build_roadmap(verdict, inventory=inv, force_inventory=(inventory == "any"))
     used = inv if plan["inventory_used"] else None
     ctx.update(domain=name, verdict=verdict, roadmap=plan, inventory=used,
                summary=executive_summary(verdict, plan, used),
-               mismatch=bool(used) and not inventory_matches(name, used), **_offline_fields(scan))
+               mismatch=bool(used) and not inventory_matches(name, used), **_offline_fields(verdict))
     return _page(request, "report.html", ctx)
 
 
@@ -339,3 +385,6 @@ async def api_simulate(request: Request):
     if result["error"]:
         return JSONResponse(result, status_code=502)
     return result
+
+
+mount_dashboard(app, history, scan_domain, analyze_rua)
