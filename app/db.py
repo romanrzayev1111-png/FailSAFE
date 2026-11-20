@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS scans (
     cached_at     TEXT,                   -- capture time when served from the offline cache
     error         TEXT,
     findings_json TEXT NOT NULL DEFAULT '[]',
-    records_json  TEXT NOT NULL DEFAULT '{}'   -- full collector output
+    records_json  TEXT NOT NULL DEFAULT '{}',  -- full collector output
+    seeded        INTEGER NOT NULL DEFAULT 0   -- 1 = written by scripts/seed_drift.py (demo data, not a real scan)
 );
 CREATE INDEX IF NOT EXISTS scans_domain_time ON scans (domain, scanned_at DESC);
 
@@ -43,6 +44,27 @@ CREATE TABLE IF NOT EXISTS inventories (
     policy_domains TEXT NOT NULL DEFAULT '[]',
     inventory_json TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS monitored_domains (
+    domain   TEXT PRIMARY KEY,
+    added_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS change_events (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    domain       TEXT NOT NULL,
+    detected_at  TEXT NOT NULL,          -- ISO 8601 UTC
+    type         TEXT NOT NULL,          -- e.g. verdict_changed, dmarc_p_changed, spf_lookup_limit
+    severity     TEXT NOT NULL,          -- critical / high / medium / low / info
+    description  TEXT NOT NULL,
+    old_value    TEXT,                   -- JSON
+    new_value    TEXT,                   -- JSON
+    scan_id      INTEGER,                -- the scan that revealed the change
+    prev_scan_id INTEGER,                -- the scan it was compared against
+    seeded       INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS change_events_domain_time ON change_events (domain, detected_at DESC);
+CREATE INDEX IF NOT EXISTS change_events_time ON change_events (detected_at DESC);
 """
 
 
@@ -64,6 +86,9 @@ def init_db() -> bool:
     try:
         with closing(_connect()) as conn:
             conn.executescript(SCHEMA)
+            # Databases created before monitoring existed lack scans.seeded.
+            if "seeded" not in [row[1] for row in conn.execute("PRAGMA table_info(scans)")]:
+                conn.execute("ALTER TABLE scans ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0")
             conn.execute("PRAGMA journal_mode=WAL")
             conn.commit()
         return True
@@ -137,19 +162,21 @@ def describe_dkim(dkim) -> str:
 
 # ---------------------------------------------------------------- scans
 
-def save_scan(domain: str, scan: dict, verdict: dict | None) -> int | None:
-    """Store one scan (successful or failed). Returns the row id."""
+def save_scan(domain: str, scan: dict, verdict: dict | None, *, seeded: bool = False,
+              scanned_at: str | None = None) -> int | None:
+    """Store one scan (successful or failed). Returns the row id.
+    seeded/scanned_at are only used by scripts/seed_drift.py to write marked demo history."""
     try:
         verdict = verdict or {}
         err = scan.get("error") or verdict.get("error")
         return _execute(
             "INSERT INTO scans (domain, scanned_at, verdict, summary, policy, spf_state, dkim_state, offline, "
-            "cached_at, error, findings_json, records_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (domain, _now(), None if err else verdict.get("verdict"), None if err else verdict.get("summary"),
+            "cached_at, error, findings_json, records_json, seeded) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (domain, scanned_at or _now(), None if err else verdict.get("verdict"), None if err else verdict.get("summary"),
              None if err else describe_policy(scan.get("dmarc")), None if err else describe_spf(scan.get("spf")),
              None if err else describe_dkim(scan.get("dkim")),
              1 if scan.get("offline") else 0, scan.get("cached_at"), err,
-             json.dumps(verdict.get("reason_chain") or []), json.dumps(scan, default=str)))
+             json.dumps(verdict.get("reason_chain") or []), json.dumps(scan, default=str), 1 if seeded else 0))
     except (TypeError, ValueError) as exc:
         log.error("could not serialise scan of %s: %s", domain, exc)
         return None
@@ -159,6 +186,7 @@ def _row(r, full=False) -> dict:
     d = {k: r[k] for k in ("id", "domain", "scanned_at", "verdict", "summary", "policy", "spf_state",
                            "dkim_state", "cached_at", "error")}
     d["offline"] = bool(r["offline"])
+    d["seeded"] = bool(r["seeded"]) if "seeded" in r.keys() else False
     if full:
         d["findings"] = json.loads(r["findings_json"] or "[]")
         d["scan"] = json.loads(r["records_json"] or "{}")
@@ -301,3 +329,90 @@ class History:
         del entry["session_id"]
         entry["payload"] = json.loads(entry["payload"])
         return entry
+
+
+# ---------------------------------------------------------------- continuous monitoring
+
+def add_monitored(domain: str) -> bool:
+    return _execute("INSERT OR IGNORE INTO monitored_domains (domain, added_at) VALUES (?, ?)",
+                    (domain, _now())) is not None
+
+
+def remove_monitored(domain: str) -> bool:
+    return _execute("DELETE FROM monitored_domains WHERE domain = ?", (domain,)) is not None
+
+
+def list_monitored() -> list[str]:
+    rows = _execute("SELECT domain FROM monitored_domains ORDER BY domain", fetch="all") or []
+    return [r["domain"] for r in rows]
+
+
+def scan_by_id(scan_id: int) -> dict | None:
+    r = _execute("SELECT * FROM scans WHERE id = ?", (scan_id,), fetch="one")
+    return _row(r, full=True) if r else None
+
+
+def save_events(events: list[dict]) -> int:
+    """Insert change events; returns how many were stored."""
+    stored = 0
+    for e in events:
+        try:
+            rid = _execute(
+                "INSERT INTO change_events (domain, detected_at, type, severity, description, old_value, new_value, "
+                "scan_id, prev_scan_id, seeded) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (e["domain"], e.get("detected_at") or _now(), e["type"], e["severity"], e["description"],
+                 json.dumps(e.get("old_value"), default=str), json.dumps(e.get("new_value"), default=str),
+                 e.get("scan_id"), e.get("prev_scan_id"), 1 if e.get("seeded") else 0))
+        except (KeyError, TypeError, ValueError) as exc:
+            log.error("could not store change event %r: %s", e, exc)
+            continue
+        if rid is not None:
+            stored += 1
+    return stored
+
+
+def _event(r) -> dict:
+    d = {k: r[k] for k in ("id", "domain", "detected_at", "type", "severity", "description", "scan_id", "prev_scan_id")}
+    for k in ("old_value", "new_value"):
+        try:
+            d[k] = json.loads(r[k]) if r[k] is not None else None
+        except ValueError:
+            d[k] = r[k]
+    d["seeded"] = bool(r["seeded"])
+    return d
+
+
+def list_events(domain: str | None = None, severities=None, since: str | None = None, until: str | None = None,
+                limit: int = 200) -> list[dict]:
+    """Change events newest first, filtered by domain, severities and an ISO 8601 UTC time range."""
+    sql, params = "SELECT * FROM change_events WHERE 1=1", []
+    if domain:
+        sql += " AND domain = ?"
+        params.append(domain)
+    if severities:
+        sql += f" AND severity IN ({','.join('?' * len(severities))})"
+        params.extend(severities)
+    if since:
+        sql += " AND detected_at >= ?"
+        params.append(since)
+    if until:
+        sql += " AND detected_at <= ?"
+        params.append(until)
+    sql += " ORDER BY detected_at DESC, id DESC LIMIT ?"
+    params.append(max(1, min(int(limit), 1000)))
+    return [_event(r) for r in (_execute(sql, tuple(params), fetch="all") or [])]
+
+
+def domains_with_events_since(since: str) -> list[str]:
+    """Domains with at least one change event detected at or after `since` (ISO 8601 UTC)."""
+    rows = _execute("SELECT DISTINCT domain FROM change_events WHERE detected_at >= ? ORDER BY domain",
+                    (since,), fetch="all") or []
+    return [r["domain"] for r in rows]
+
+
+def domains_changed_at_latest_scan() -> list[str]:
+    """Domains whose most recent scan produced at least one change event (posture changed since the previous scan)."""
+    rows = _execute(
+        "SELECT DISTINCT e.domain FROM change_events e JOIN (SELECT domain, MAX(id) AS mid FROM scans GROUP BY domain) m "
+        "ON e.domain = m.domain AND e.scan_id = m.mid ORDER BY e.domain", fetch="all") or []
+    return [r["domain"] for r in rows]
