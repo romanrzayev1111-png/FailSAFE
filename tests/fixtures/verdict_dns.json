@@ -141,6 +141,42 @@
     ],
     "_dmarc.noall-reject.test": [
       "v=DMARC1; p=reject; rua=mailto:d@noall-reject.test"
+    ],
+    "authnone.test": [
+      "v=spf1 include:_spf.vendor.test -all"
+    ],
+    "_dmarc.authnone.test": [
+      "v=DMARC1; p=none;"
+    ],
+    "default._domainkey.authnone.test": [
+      "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsample"
+    ],
+    "authnonerua.test": [
+      "v=spf1 -all"
+    ],
+    "_dmarc.authnonerua.test": [
+      "v=DMARC1; p=none; rua=mailto:d@authnonerua.test"
+    ],
+    "selector1._domainkey.authnonerua.test": [
+      "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsample"
+    ],
+    "authnone-softall.test": [
+      "v=spf1 ~all "
+    ],
+    "_dmarc.authnone-softall.test": [
+      "v=DMARC1; p=none"
+    ],
+    "default._domainkey.authnone-softall.test": [
+      "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsample"
+    ],
+    "spset.test": [
+      "v=spf1 -all"
+    ],
+    "_dmarc.spset.test": [
+      "v=DMARC1; p=reject; sp=quarantine; rua=mailto:d@spset.test"
+    ],
+    "news.spset.test": [
+      "v=spf1 -all"
     ]
   },
   "timeout": [

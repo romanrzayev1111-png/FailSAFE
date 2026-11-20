@@ -56,6 +56,8 @@ async def api_scan(request: Request):
     scan = await run_in_threadpool(collect, domain)
     result = evaluate(scan)
     result["scan_ms"] = int((time.monotonic() - started) * 1000)
+    result["scanned_domain"] = domain
+    result["input"] = raw.strip()[:MAX_DOMAIN_INPUT]
     result["records"] = {k: scan.get(k) for k in RAW_SECTIONS}
     if result["error"]:
         return JSONResponse(result, status_code=502)
