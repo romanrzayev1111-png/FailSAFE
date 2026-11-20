@@ -49,6 +49,16 @@ def get_txt(name: str) -> tuple[list[str], str]:
         return [], f"error: {exc.__class__.__name__}"
 
 
+def get_ptr(ip: str) -> str | None:
+    """Reverse DNS name for an IP, or None. Never raises."""
+    try:
+        import dns.reversename
+        answer = _resolver.resolve(dns.reversename.from_address(ip), "PTR", lifetime=3.0)
+        return answer[0].target.to_text().rstrip(".") or None
+    except Exception:
+        return None
+
+
 def get_mx(domain: str) -> dict:
     out = {"hosts": [], "null_mx": False, "status": None, "error": None}
     try:

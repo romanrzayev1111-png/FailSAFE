@@ -19,7 +19,10 @@
         <h1 class="text-lg font-semibold tracking-tight text-zinc-50">{{ product }}</h1>
         <span class="text-xs text-zinc-500">email authentication audit / anti-spoofing assessment</span>
       </div>
-      <span class="font-mono text-[11px] text-zinc-600">SPF · DKIM · DMARC · MX · MTA-STS</span>
+      <nav class="flex gap-4 font-mono text-xs">
+        <a href="/" class="text-zinc-100 underline underline-offset-4">scan</a>
+        <a href="/senders" class="text-zinc-500 hover:text-zinc-200">senders</a>
+      </nav>
     </header>
 
     <form id="scan-form" class="mt-5 flex gap-2" autocomplete="off">
