@@ -1,0 +1,185 @@
+{
+  "txt": {
+    "enforced.test": [
+      "v=spf1 include:_spf.vendor.test -all"
+    ],
+    "_spf.vendor.test": [
+      "v=spf1 ip4:198.51.100.0/24 -all"
+    ],
+    "_dmarc.enforced.test": [
+      "v=DMARC1; p=reject; rua=mailto:dmarc@enforced.test"
+    ],
+    "mail.enforced.test": [
+      "v=spf1 -all"
+    ],
+    "softall.test": [
+      "v=spf1 ip4:192.0.2.0/24 ~all"
+    ],
+    "_dmarc.softall.test": [
+      "v=DMARC1; p=reject; rua=mailto:d@softall.test"
+    ],
+    "monitored.test": [
+      "v=spf1 ip4:192.0.2.0/24 -all"
+    ],
+    "_dmarc.monitored.test": [
+      "v=DMARC1; p=none; rua=mailto:dmarc@monitored.test"
+    ],
+    "nodmarc.test": [
+      "v=spf1 -all"
+    ],
+    "nonenorua.test": [
+      "v=spf1 -all"
+    ],
+    "_dmarc.nonenorua.test": [
+      "v=DMARC1; p=none"
+    ],
+    "plusall.test": [
+      "v=spf1 +all"
+    ],
+    "_dmarc.plusall.test": [
+      "v=DMARC1; p=reject; rua=mailto:d@plusall.test"
+    ],
+    "neutral.test": [
+      "v=spf1 ip4:192.0.2.1 ?all"
+    ],
+    "_dmarc.neutral.test": [
+      "v=DMARC1; p=reject; rua=mailto:d@neutral.test"
+    ],
+    "badp.test": [
+      "v=spf1 -all"
+    ],
+    "_dmarc.badp.test": [
+      "v=DMARC1; p=block; rua=mailto:d@badp.test"
+    ],
+    "nop.test": [
+      "v=spf1 -all"
+    ],
+    "_dmarc.nop.test": [
+      "v=DMARC1; rua=mailto:d@nop.test"
+    ],
+    "twodmarc.test": [
+      "v=spf1 -all"
+    ],
+    "_dmarc.twodmarc.test": [
+      "v=DMARC1; p=reject",
+      "v=DMARC1; p=none"
+    ],
+    "quarantine.test": [
+      "v=spf1 -all"
+    ],
+    "_dmarc.quarantine.test": [
+      "v=DMARC1; p=quarantine; rua=mailto:d@quarantine.test"
+    ],
+    "pct.test": [
+      "v=spf1 -all"
+    ],
+    "_dmarc.pct.test": [
+      "v=DMARC1; p=reject; pct=25; rua=mailto:d@pct.test"
+    ],
+    "lookups.test": [
+      "v=spf1 a:h1.test a:h2.test a:h3.test a:h4.test a:h5.test a:h6.test a:h7.test a:h8.test a:h9.test a:h10.test a:h11.test -all"
+    ],
+    "_dmarc.lookups.test": [
+      "v=DMARC1; p=reject; rua=mailto:d@lookups.test"
+    ],
+    "badinclude.test": [
+      "v=spf1 include:gone.test -all"
+    ],
+    "_dmarc.badinclude.test": [
+      "v=DMARC1; p=reject; rua=mailto:d@badinclude.test"
+    ],
+    "spnone.test": [
+      "v=spf1 -all"
+    ],
+    "_dmarc.spnone.test": [
+      "v=DMARC1; p=reject; sp=none; rua=mailto:d@spnone.test"
+    ],
+    "nospf.test": [
+      "unrelated=1"
+    ],
+    "_dmarc.nospf.test": [
+      "v=DMARC1; p=reject; rua=mailto:d@nospf.test"
+    ],
+    "parked.test": [
+      "v=spf1 -all"
+    ],
+    "_dmarc.parked.test": [
+      "v=DMARC1; p=quarantine; rua=mailto:d@parked.test"
+    ],
+    "parkednull.test": [
+      "v=spf1 -all"
+    ],
+    "_dmarc.parkednull.test": [
+      "v=DMARC1; p=none; rua=mailto:d@parkednull.test"
+    ],
+    "parkedlocked.test": [
+      "v=spf1 -all"
+    ],
+    "_dmarc.parkedlocked.test": [
+      "v=DMARC1; p=reject; sp=reject"
+    ],
+    "parkednodmarc.test": [
+      "v=spf1 -all"
+    ],
+    "neutral-nodmarc.test": [
+      "v=spf1 ip4:192.0.2.1 ?all"
+    ],
+    "neutral-none.test": [
+      "v=spf1 ip4:192.0.2.1 ?all"
+    ],
+    "_dmarc.neutral-none.test": [
+      "v=DMARC1; p=none; rua=mailto:d@neutral-none.test"
+    ],
+    "noall-quarantine.test": [
+      "v=spf1 ip4:192.0.2.1"
+    ],
+    "_dmarc.noall-quarantine.test": [
+      "v=DMARC1; p=quarantine; rua=mailto:d@noall-quarantine.test"
+    ],
+    "noall-reject.test": [
+      "v=spf1 ip4:192.0.2.1"
+    ],
+    "_dmarc.noall-reject.test": [
+      "v=DMARC1; p=reject; rua=mailto:d@noall-reject.test"
+    ]
+  },
+  "timeout": [
+    "_dmarc.slowdns.test"
+  ],
+  "mx": {
+    "parked.test": {
+      "status": "nodata",
+      "hosts": [],
+      "null_mx": false,
+      "error": null
+    },
+    "parkednull.test": {
+      "status": "ok",
+      "hosts": [
+        {
+          "preference": 0,
+          "exchange": ""
+        }
+      ],
+      "null_mx": true,
+      "error": null
+    },
+    "parkedlocked.test": {
+      "status": "ok",
+      "hosts": [
+        {
+          "preference": 0,
+          "exchange": ""
+        }
+      ],
+      "null_mx": true,
+      "error": null
+    },
+    "parkednodmarc.test": {
+      "status": "nxdomain",
+      "hosts": [],
+      "null_mx": false,
+      "error": null
+    }
+  }
+}

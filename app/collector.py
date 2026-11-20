@@ -5,6 +5,7 @@ Usage: python -m app.collector <domain>   (prints JSON)
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 
@@ -15,7 +16,16 @@ from app.dkim import probe_selectors
 from app.dmarc import analyze_dmarc
 from app.spf import analyze_spf
 
-_resolver = dns.resolver.Resolver()
+# Query public resolvers, not the OS/router config: we want the world's view of the
+# domain, and some home routers silently drop dnspython queries (3s timeout each).
+# Override with FAILSAFE_NAMESERVERS="ip,ip" or FAILSAFE_NAMESERVERS=system.
+PUBLIC_NAMESERVERS = ["1.1.1.1", "8.8.8.8", "9.9.9.9"]
+_ns_env = os.environ.get("FAILSAFE_NAMESERVERS", "").strip()
+if _ns_env.lower() == "system":
+    _resolver = dns.resolver.Resolver()
+else:
+    _resolver = dns.resolver.Resolver(configure=False)
+    _resolver.nameservers = [s.strip() for s in _ns_env.split(",") if s.strip()] or PUBLIC_NAMESERVERS
 _resolver.timeout = 3.0
 _resolver.lifetime = 6.0
 
