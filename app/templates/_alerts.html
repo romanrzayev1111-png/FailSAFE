@@ -1,0 +1,92 @@
+{# Monitoring alerts strip + "changed since previous scan" row marker.
+   Self-contained (own scoped styles and script, no framework classes) so it can be included
+   in any version of dashboard.html with a single line. Data comes from GET /api/changes. #}
+<style>
+  .fsm { margin: 16px 0; border: 1px solid #30353c; background: #111316; font: 12.5px/1.45 ui-monospace, Consolas, monospace; color: #e8eaed; }
+  .fsm-h { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; padding: 6px 12px; border-bottom: 1px solid #30353c; }
+  .fsm-h b { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+  .fsm-h span { color: #8a9099; font-size: 11px; }
+  .fsm-list { max-height: 240px; overflow-y: auto; }
+  .fsm-row { display: grid; grid-template-columns: 84px minmax(120px, 200px) minmax(0, 1fr) max-content; gap: 12px; align-items: baseline; padding: 4px 12px; border-bottom: 1px solid #22262b; }
+  .fsm-row:last-child { border-bottom: 0; }
+  .fsm-sev { display: inline-block; width: 84px; text-align: center; font-weight: 800; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; border: 2px solid #30353c; color: #a5abb3; }
+  .fsm-critical { background: #ff4f5e; border-color: #ff4f5e; color: #0b0c0e; }
+  .fsm-high { border-color: #ff4f5e; color: #ff4f5e; }
+  .fsm-medium { background: #f2b52e; border-color: #f2b52e; color: #0b0c0e; }
+  .fsm-low { color: #a5abb3; }
+  .fsm-info { color: #6d737c; border-color: #22262b; }
+  .fsm-dom { color: #e8eaed; font-weight: 700; overflow-wrap: anywhere; }
+  .fsm-desc { font-family: "Segoe UI", system-ui, sans-serif; font-size: 13px; color: #e8eaed; }
+  .fsm-time { color: #6d737c; font-size: 11px; white-space: nowrap; }
+  .fsm-seed { margin-left: 6px; padding: 0 5px; border: 1px solid #a38fff; color: #a38fff; font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+  .fsm-empty { padding: 6px 12px; color: #8a9099; }
+  .fsm-mark { display: inline-block; margin-left: 8px; padding: 0 5px; border: 1px solid #f2b52e; color: #f2b52e; font: 700 10px ui-monospace, Consolas, monospace; letter-spacing: .06em; text-transform: uppercase; vertical-align: 1px; }
+</style>
+<section id="fsm-alerts" class="fsm" aria-live="polite">
+  <div class="fsm-h"><b>Posture changes</b><span id="fsm-meta">loading</span></div>
+  <div id="fsm-list" class="fsm-list"></div>
+</section>
+<script>
+(() => {
+  // Event text is derived from DNS data: textContent only, never innerHTML.
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
+  const when = (iso) => iso ? iso.replace("T", " ").replace("Z", " UTC") : "";
+  let changed = new Set(), changedWithin = 86400;
+
+  function markRows() {
+    const body = document.getElementById("rows");
+    if (!body) return;
+    body.querySelectorAll("tr").forEach((tr) => {
+      const link = tr.querySelector("td a");
+      const domain = link ? link.textContent.trim() : "";
+      const has = tr.querySelector(".fsm-mark");
+      if (changed.has(domain) && !has) {
+        const m = el("span", "fsm-mark", "changed");
+        m.title = "Posture changed within the last " + Math.round(changedWithin / 3600) + " h (see Posture changes above)";
+        link.after(m);
+      } else if (!changed.has(domain) && has) {
+        has.remove();
+      }
+    });
+  }
+
+  async function load() {
+    try {
+      const r = await fetch("/api/changes?limit=30");
+      const data = await r.json();
+      if (data.error) throw new Error(data.error);
+      changed = new Set(data.changed_domains || []);
+      changedWithin = data.changed_within_seconds || changedWithin;
+      const list = document.getElementById("fsm-list");
+      const mon = data.monitor || {};
+      const meta = mon.enabled
+        ? "monitoring every " + mon.interval_seconds + " s" + (mon.offline ? " from cached data" : "") + " · " + mon.cycles + " cycles" + (mon.last_cycle_at ? " · last " + when(mon.last_cycle_at) : "")
+        : "scheduler off" + (mon.reason ? " (" + mon.reason + ")" : "");
+      document.getElementById("fsm-meta").textContent = data.count + " recent · " + meta;
+      list.replaceChildren(...(data.events.length ? data.events.map((e) => {
+        const row = el("div", "fsm-row");
+        row.append(el("span", "fsm-sev fsm-" + e.severity, e.severity));
+        const d = el("span", "fsm-dom", e.domain);
+        row.append(d);
+        const desc = el("span", "fsm-desc", e.description);
+        if (e.seeded) { const s = el("span", "fsm-seed", "SEEDED DEMO DATA"); s.title = "Compared against an earlier scan written by scripts/seed_drift.py, not a real past scan"; desc.append(s); }
+        row.append(desc);
+        row.append(el("span", "fsm-time", when(e.detected_at)));
+        return row;
+      }) : [el("div", "fsm-empty", "No posture changes recorded yet.")]));
+      markRows();
+    } catch (_) {
+      document.getElementById("fsm-meta").textContent = "could not load change events";
+    }
+  }
+
+  function init() {
+    const body = document.getElementById("rows");
+    if (body) new MutationObserver(markRows).observe(body, { childList: true });
+    load();
+    setInterval(load, 15000);
+  }
+  // The strip may be included above the table: wait for the whole page before looking for #rows.
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+})();
+</script>

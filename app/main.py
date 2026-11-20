@@ -10,6 +10,10 @@ GET  /senders        RUA upload / sender inventory page
 POST /api/rua        multipart upload (field "file", repeatable) -> sender inventory JSON
 GET  /report         ?domain=...[&inventory=any] printable executive report (+ this session's inventory)
 POST /api/simulate   {"domain": "..."} -> spoofing simulation (in memory only; sends no email)
+GET  /api/changes    change events (drift) ?domain=&severity=critical,high&since=ISO&until=ISO&limit=&changed_within=s
+GET  /api/monitor    monitored domains + scheduler status
+POST /api/monitor    {"domain": "...", "action": "add" | "remove"}
+GET  /api/posture    periodic posture report ?period=<seconds, default 86400>
 
 Every scan is saved to SQLite (app/db.py). FAILSAFE_OFFLINE=1 serves cached DNS data
 (see app/collector.py) and every page shows a "cached data" marker.
@@ -36,6 +40,7 @@ from app import db
 from app.collector import (collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info,
                            offline_mode)
 from app.dashboard import mount_dashboard
+from app.monitor import Monitor, monitor_enabled, posture_report
 from app.roadmap import build_roadmap, executive_summary, inventory_matches
 from app.rua import MAX_UPLOAD_BYTES, analyze_files
 from app.simulator import simulate
@@ -62,13 +67,27 @@ VENDOR_ASSETS = {  # name -> (local copy under /static, CDN URL)
     "chartjs": ("vendor/chart.umd.min.js", "https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"),
 }
 history = db.History()
+monitor: Monitor | None = None
 
 
 @asynccontextmanager
 async def lifespan(_app):
+    global monitor
     await run_in_threadpool(db.init_db)
     await run_in_threadpool(history.initialize)
-    yield
+    if monitor_enabled():
+        try:
+            monitor = Monitor()
+            monitor.start()
+        except Exception:  # the web app must come up even if the scheduler cannot
+            log.exception("could not start the monitor; continuing without it")
+            monitor = None
+    try:
+        yield
+    finally:
+        if monitor:
+            await monitor.stop()
+            monitor = None
 
 
 app = FastAPI(title="FailSafe", docs_url=None, redoc_url=None, lifespan=lifespan)
@@ -385,4 +404,94 @@ async def api_simulate(request: Request):
     return result
 
 
+
+
+
+# ---------------------------------------------------------------- continuous monitoring
+
+SEVERITIES = ("critical", "high", "medium", "low", "info")
+_ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?Z?)?$")
+
+
+def _iso_param(value: str | None, name: str):
+    if not value:
+        return None, None
+    value = value.strip()
+    if not _ISO_RE.match(value):
+        return None, f"{name} must be an ISO 8601 UTC time such as 2026-11-20T16:00:00Z"
+    if "T" not in value:
+        value += "T00:00:00Z"
+    elif not value.endswith("Z"):
+        value += ":00Z" if value.count(":") == 1 else "Z"
+    return value, None
+
+
+def _monitor_status() -> dict:
+    if monitor is not None:
+        return monitor.status()
+    return {"enabled": False, "reason": "disabled with FAILSAFE_MONITOR=0" if not monitor_enabled() else "not started"}
+
+
+@app.get("/api/changes")
+async def api_changes(domain: str = "", severity: str = "", since: str = "", until: str = "", limit: int = 100,
+                      changed_within: int = 86400):
+    name = None
+    if domain.strip():
+        name, err = normalize_domain(domain)
+        if err:
+            return JSONResponse({"error": f"'{domain.strip()[:80]}' is not a valid domain name"}, status_code=400)
+    sevs = [s.strip().lower() for s in severity.split(",") if s.strip()]
+    if any(s not in SEVERITIES for s in sevs):
+        return JSONResponse({"error": f"severity must be one or more of {', '.join(SEVERITIES)}"}, status_code=400)
+    since_iso, err1 = _iso_param(since, "since")
+    until_iso, err2 = _iso_param(until, "until")
+    if err1 or err2:
+        return JSONResponse({"error": err1 or err2}, status_code=400)
+    events = await run_in_threadpool(db.list_events, name, sevs or None, since_iso, until_iso, max(1, min(limit, 1000)))
+    events.sort(key=lambda e: (SEVERITIES.index(e["severity"]) if e["severity"] in SEVERITIES else 9,
+                               -int(datetime.strptime(e["detected_at"], "%Y-%m-%dT%H:%M:%SZ").timestamp())))
+    # Row marker: posture changed within this window. (Changed *at the latest scan* would vanish at the next
+    # routine re-scan, which with a short demo interval is seconds later.)
+    window = max(60, min(changed_within, 90 * 86400))
+    cutoff = datetime.fromtimestamp(time.time() - window, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    changed = await run_in_threadpool(db.domains_with_events_since, cutoff)
+    return {"events": events, "count": len(events), "changed_domains": changed, "changed_within_seconds": window,
+            "monitor": _monitor_status()}
+
+
+@app.get("/api/monitor")
+async def api_monitor_list():
+    return {"monitored": await run_in_threadpool(db.list_monitored), "monitor": _monitor_status()}
+
+
+@app.post("/api/monitor")
+async def api_monitor(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": 'request body must be JSON like {"domain": "example.com", "action": "add"}'},
+                            status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "request body must be a JSON object"}, status_code=400)
+    action = str(body.get("action", "add")).lower()
+    if action not in ("add", "remove"):
+        return JSONResponse({"error": "action must be 'add' or 'remove'"}, status_code=400)
+    domain, err = _domain_input(body.get("domain"), "monitor")
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    ok = await run_in_threadpool(db.add_monitored if action == "add" else db.remove_monitored, domain)
+    if not ok:
+        return JSONResponse({"error": "could not update the monitoring list"}, status_code=500)
+    return {"domain": domain, "action": action, "monitored": await run_in_threadpool(db.list_monitored),
+            "monitor": _monitor_status()}
+
+
+@app.get("/api/posture")
+async def api_posture(period: int = 86400):
+    report = await run_in_threadpool(posture_report, max(60, min(period, 90 * 86400)))
+    report["monitor"] = _monitor_status()
+    return report
+
+
+# Mount the NiceGUI app last: its catch-all at / must not shadow the routes above.
 mount_dashboard(app, history, scan_domain, analyze_rua)
