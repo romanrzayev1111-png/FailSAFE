@@ -10,11 +10,21 @@
 
 ## Stack - fixed, do not deviate
 Python 3.11+, FastAPI, uvicorn, dnspython, sqlite3 (stdlib), Jinja2,
-Tailwind via CDN, Chart.js via CDN, defusedxml, pytest.
+defusedxml, pytest, nicegui (UI at /), fpdf2 (PDF export),
+cryptography (DKIM key length), aiosmtpd (loopback SMTP demo), tzdata.
+- Styling: app/static/failsafe.css (plain CSS, served locally) is the one
+  design system for the Jinja pages and the NiceGUI app. Tailwind is no longer
+  loaded by any page; its vendored copy stays in app/static/vendor/.
+- Chart.js: vendored in app/static/vendor/; the CDN copy is used online, the
+  local copy offline. NiceGUI serves its own Vue/Quasar assets locally.
 
 ## Hard rules
 - NEVER add: React, npm, any build step, Docker, SQLAlchemy, Alembic,
   Celery, Redis, auth/login, cloud deploy config.
+- NEVER add a new CDN. Every asset must work with the network unplugged
+  (FAILSAFE_OFFLINE=1): serve it locally or vendor it in app/static/vendor/.
+- The product never sends real email. The simulator builds messages in memory;
+  smtp_demo.py talks only to its own 127.0.0.1 listener.
 - NEVER refactor a module that already works. Add, don't restructure.
 - One file per concern (see tree below). Do not invent new modules unasked.
 - Any function parsing untrusted input (DNS strings, RUA XML, uploaded files)
@@ -26,7 +36,9 @@ Tailwind via CDN, Chart.js via CDN, defusedxml, pytest.
 ## Tree
 app/__init__.py    package marker (enables python -m app.collector)
 app/main.py        FastAPI routes
-app/db.py          sqlite3 schema + queries
+app/dashboard.py   NiceGUI app mounted at / (tabs: DNS, RUA, red team, roadmap)
+app/dashboard.css  Quasar overrides on top of failsafe.css
+app/db.py          sqlite3 schema + queries (scans, inventories, history, change events)
 app/collector.py   DNS lookups: SPF, DKIM, DMARC, MX, MTA-STS
 app/spf.py         SPF parser: recursion, 10-lookup limit, qualifiers, ptr
 app/dmarc.py       DMARC parser: p, sp, pct, rua, ruf, adkim, aspf, fo
@@ -35,9 +47,18 @@ app/verdict.py     decision tree -> verdict + reason chain
 app/rua.py         RUA XML -> sender inventory + classification
 app/roadmap.py     verdict + sender inventory -> ordered fix steps
 app/simulator.py   forged From: -> would a DMARC receiver accept it?
-app/templates/     scan.html, report.html, senders.html, dashboard.html
-fixtures/          cached scan JSON + sample RUA files for the demo
-tests/             test_spf.py, test_dmarc.py, test_rua.py
+app/monitor.py     background re-scans, drift detection, posture report
+app/pdf_report.py  downloadable PDF audit report (fpdf2)
+app/smtp_demo.py   TXT ownership challenge + loopback-only SMTP demo
+app/static/        failsafe.css (design system), vendor/ (Chart.js, Tailwind)
+app/templates/     scan.html, report.html, senders.html, dashboard.html,
+                   _top.html, _offline.html, _alerts.html (partials)
+fixtures/          demo_cache.json (offline DNS cache) + sample RUA files
+scripts/           cache_demo.py (refresh offline cache), seed_drift.py (demo drift)
+tests/             test_spf.py, test_dmarc.py, test_dkim.py, test_rua.py,
+                   test_verdict.py, test_roadmap.py, test_simulator.py,
+                   test_collector.py, test_db.py, test_dashboard.py,
+                   test_nicegui_dashboard.py, test_smtp_demo.py, test_monitor.py
 pytest.ini         pytest config (testpaths, pythonpath)
 
 ## Build order - do not skip ahead
