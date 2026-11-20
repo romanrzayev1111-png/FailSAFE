@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ product }} report{% if domain %} - {{ domain }}{% endif %}</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="{{ asset_url('tailwind') }}"></script>
   <style>
     @page { size: A4; margin: 14mm 14mm 16mm; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -39,8 +39,8 @@
   <nav class="no-print mb-6 flex items-center justify-between border-b border-zinc-800 pb-3">
     <div class="flex items-baseline gap-4 font-mono text-xs">
       <span class="font-sans text-lg font-semibold text-zinc-50">{{ product }}</span>
-      <a href="/" class="text-zinc-500 hover:text-zinc-200">dashboard</a>
       <a href="/scan" class="text-zinc-500 hover:text-zinc-200">scan</a>
+      <a href="/dashboard" class="text-zinc-500 hover:text-zinc-200">dashboard</a>
       <a href="/senders" class="text-zinc-500 hover:text-zinc-200">senders</a>
     </div>
     {% if not error %}
@@ -54,6 +54,7 @@
     {% endif %}
   </nav>
 
+{% include "_offline.html" %}
 {% if error %}
   <div class="rounded border border-red-800 bg-red-950/40 px-4 py-3">
     <div class="text-xs font-semibold uppercase tracking-wider text-red-400">Report could not be generated</div>
@@ -72,7 +73,7 @@
   <section>
     <div class="mono text-xs uppercase tracking-widest text-zinc-500">Email spoofing risk assessment</div>
     <h1 class="mt-1 text-3xl font-semibold tracking-tight text-zinc-50">{{ domain }}</h1>
-    <div class="mono mt-1 text-xs text-zinc-500">Generated {{ generated }} by {{ product }} from live DNS records
+    <div class="mono mt-1 text-xs text-zinc-500">Generated {{ generated }} by {{ product }} from {% if offline %}<strong class="text-amber-300">cached DNS records captured {{ cached_at }} (offline demo mode, not live)</strong>{% else %}live DNS records{% endif %}
       {%- if input and input|lower != domain %} · requested as {{ input }}{% endif %}</div>
 
     <div class="avoid-break tight mt-5 rounded border-2 px-5 py-4 {{ vstyle.get(verdict.verdict, 'border-zinc-600') }}">
@@ -204,7 +205,8 @@
   {% endif %}
 
   <footer class="mono mt-10 border-t border-zinc-800 pt-2 text-[10px] text-zinc-600">
-    {{ product }} · {{ domain }} · {{ generated }} · Findings reflect DNS records published at the time of the scan.
+    {{ product }} · {{ domain }} · {{ generated }} ·
+    {% if offline %}Findings reflect cached DNS records captured {{ cached_at }} (offline demo mode), not a live scan.{% else %}Findings reflect DNS records published at the time of the scan.{% endif %}
   </footer>
 {% endif %}
 </div>

@@ -21,6 +21,8 @@ Find out who can send email as your domain — and stop them.
 Open `http://127.0.0.1:8000/` for the NiceGUI dashboard. The original scan,
 sender inventory, and printable report pages are available at `/scan`, `/senders`,
 and `/report?domain=example.com`.
+The batch scan and saved domain portfolio are available at `/dashboard`.
+Set `FAILSAFE_OFFLINE=1` to use the bundled DNS snapshot.
 
 Scan and RUA history are scoped to the current browser session and stored in
 `failsafe.db`. Set `FAILSAFE_DB_PATH` to use another SQLite file. The RUA tab

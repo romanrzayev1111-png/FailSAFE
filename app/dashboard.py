@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI, Request
 from nicegui import events, run, ui
 
+from app.collector import offline_mode
 from app.db import History
 from app.pdf_report import build_pdf
 from app.roadmap import build_roadmap, dated_roadmap
@@ -97,12 +98,16 @@ class Dashboard:
                 with ui.row().classes("items-center gap-3"):
                     ui.icon("shield", size="22px").classes("fs-brand-icon")
                     ui.label("FailSafe").classes("fs-brand")
-                ui.link("Klassik skan", "/scan").classes("fs-link")
+                with ui.row().classes("items-center gap-4"):
+                    ui.link("Klassik skan", "/scan").classes("fs-link")
+                    ui.link("Domen portfeli", "/dashboard").classes("fs-link")
 
         with ui.column().classes("fs-main"):
             with ui.column().classes("fs-hero"):
                 ui.html("<h1 class='fs-heading'>Email Security Audit</h1>")
                 ui.label("Domenin e-poçt autentifikasiyasını və DMARC siyasətini yoxlayın.").classes("fs-muted")
+                if offline_mode():
+                    ui.label("Offline rejim · DNS skanları keşdən oxunur.").classes("fs-warn")
             with ui.tabs().props("align=justify no-caps mobile-arrows outside-arrows inline-label").classes("fs-tabs") as tabs:
                 ui.tab("dns", label="DNS Posture & Verdict", icon="dns")
                 ui.tab("rua", label="DMARC RUA Analyzer", icon="donut_large")
@@ -164,6 +169,8 @@ class Dashboard:
                     ui.label(verdict).classes(f"fs-verdict {color}")
                     ui.label((result["error"] or result["summary"]) if result else
                              "Başlamaq üçün yuxarıda domen adı daxil edin.").classes("fs-muted")
+                    if result and result.get("offline") and result.get("cached_at"):
+                        ui.label(f"Keş tarixi · {result['cached_at']}").classes("fs-warn")
                 with ui.card().classes("fs-card"):
                     _title("Verdict səviyyələri", "monitor_heart")
                     for verdict, style in VERDICT_STYLES.items():

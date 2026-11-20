@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ product }} - sender inventory</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+  <script src="{{ asset_url('tailwind') }}"></script>
+  <script src="{{ asset_url('chartjs') }}"></script>
   <style>
     @keyframes scanbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
     .scanbar { animation: scanbar 1.2s linear infinite; }
@@ -21,11 +21,13 @@
         <span class="text-xs text-zinc-500">sender inventory from DMARC aggregate (RUA) reports</span>
       </div>
       <nav class="flex gap-4 font-mono text-xs">
-        <a href="/" class="text-zinc-500 hover:text-zinc-200">dashboard</a>
         <a href="/scan" class="text-zinc-500 hover:text-zinc-200">scan</a>
+        <a href="/dashboard" class="text-zinc-500 hover:text-zinc-200">dashboard</a>
         <a href="/senders" class="text-zinc-100 underline underline-offset-4">senders</a>
       </nav>
     </header>
+
+    <div class="mt-4">{% include "_offline.html" %}</div>
 
     <form id="upload-form" class="mt-5">
       <label id="drop" for="file"
@@ -83,7 +85,7 @@
     </main>
 
     <footer class="mt-10 border-t border-zinc-900 pt-3 text-[11px] text-zinc-600">
-      Reports are parsed in memory with defusedxml and not stored.
+      Reports are parsed with defusedxml. The resulting sender inventory is saved in the local database so the executive report can use it, including after a restart; the uploaded files themselves are not kept.
     </footer>
   </div>
 

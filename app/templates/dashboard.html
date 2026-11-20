@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en" class="bg-zinc-950">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ product }} - portfolio dashboard</title>
+  <script src="{{ asset_url('tailwind') }}"></script>
+  <style>
+    @keyframes scanbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
+    .scanbar { animation: scanbar 1.2s linear infinite; }
+    th[data-key] { cursor: pointer; user-select: none; }
+  </style>
+</head>
+<body class="min-h-screen bg-zinc-950 text-zinc-200 font-sans text-sm antialiased">
+  <div class="mx-auto max-w-6xl px-5 py-6">
+
+    <header class="flex items-baseline justify-between border-b border-zinc-800 pb-3">
+      <div class="flex items-baseline gap-3">
+        <h1 class="text-lg font-semibold tracking-tight text-zinc-50">{{ product }}</h1>
+        <span class="text-xs text-zinc-500">portfolio dashboard</span>
+      </div>
+      <nav class="flex gap-4 font-mono text-xs">
+        <a href="/scan" class="text-zinc-500 hover:text-zinc-200">scan</a>
+        <a href="/dashboard" class="text-zinc-100 underline underline-offset-4">dashboard</a>
+        <a href="/senders" class="text-zinc-500 hover:text-zinc-200">senders</a>
+      </nav>
+    </header>
+
+    <div class="mt-4">{% include "_offline.html" %}</div>
+
+    <form id="batch-form" class="mt-4 grid gap-2 md:grid-cols-[1fr_auto]" autocomplete="off">
+      <label for="domains" class="sr-only">Domains</label>
+      <textarea id="domains" rows="4" spellcheck="false"
+                placeholder="Paste domains, one per line (commas and spaces also work)&#10;innoway.az&#10;paypal.com&#10;github.com"
+                class="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder-zinc-600 focus:border-zinc-400 focus:outline-none"></textarea>
+      <div class="flex flex-col justify-between gap-2">
+        <button id="batch-btn" type="submit"
+                class="rounded border border-zinc-600 bg-zinc-100 px-5 py-2 font-medium text-zinc-900 hover:bg-white disabled:cursor-wait disabled:opacity-50">Scan batch</button>
+        <span class="font-mono text-[10px] leading-tight text-zinc-500">max 50 · 6 at a time<br>25 s timeout per domain</span>
+      </div>
+    </form>
+
+    <div id="loading" class="mt-4 hidden">
+      <div class="flex justify-between font-mono text-xs text-zinc-400"><span id="loading-text">scanning</span><span id="loading-timer">0.0s</span></div>
+      <div class="mt-2 h-0.5 overflow-hidden bg-zinc-800"><div class="scanbar h-full w-1/4 bg-zinc-400"></div></div>
+    </div>
+    <div id="error" class="mt-4 hidden rounded border border-red-800 bg-red-950/40 px-4 py-2 font-mono text-xs text-red-200"></div>
+    <div id="batch-result" class="mt-4 hidden rounded border border-zinc-800 bg-zinc-900/50 px-4 py-2 font-mono text-xs text-zinc-300"></div>
+
+    <section id="tiles" class="mt-6 grid grid-cols-2 gap-2 md:grid-cols-6"></section>
+
+    <section class="mt-5">
+      <div class="mb-2 flex flex-wrap items-center gap-3">
+        <h2 class="font-mono text-xs uppercase tracking-wider text-zinc-500">Domains <span id="count"></span></h2>
+        <label class="ml-auto flex items-center gap-2 font-mono text-xs text-zinc-500">verdict
+          <select id="filter" class="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
+            <option value="">all</option>
+            {% for v in verdicts %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+            <option value="ERROR">scan errors</option>
+          </select>
+        </label>
+        <input id="search" type="text" placeholder="filter domains" spellcheck="false"
+               class="w-44 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono text-xs text-zinc-200 placeholder-zinc-600">
+      </div>
+      <div class="overflow-x-auto rounded border border-zinc-800">
+        <table class="w-full border-collapse font-mono text-xs">
+          <thead class="bg-zinc-900 text-left text-[11px] uppercase tracking-wider text-zinc-500">
+            <tr>
+              <th data-key="domain" class="px-3 py-2 hover:text-zinc-200">Domain</th>
+              <th data-key="verdict" class="px-3 py-2 hover:text-zinc-200">Verdict</th>
+              <th data-key="policy" class="px-3 py-2 hover:text-zinc-200">DMARC policy</th>
+              <th data-key="spf_state" class="px-3 py-2 hover:text-zinc-200">SPF</th>
+              <th data-key="dkim_state" class="px-3 py-2 hover:text-zinc-200">DKIM</th>
+              <th data-key="scanned_at" class="px-3 py-2 hover:text-zinc-200">Scanned</th>
+              <th data-key="scan_count" class="px-3 py-2 hover:text-zinc-200">History</th>
+            </tr>
+          </thead>
+          <tbody id="rows" class="divide-y divide-zinc-800/70"></tbody>
+        </table>
+      </div>
+      <p id="empty" class="mt-3 hidden text-xs text-zinc-500">No scans yet. Paste domains above, or scan one on the scan page; every scan is saved here.</p>
+    </section>
+
+    <footer class="mt-10 border-t border-zinc-900 pt-3 text-[11px] text-zinc-600">
+      Every scan is stored locally in SQLite. History shows the last 10 scans per domain, oldest to newest.
+    </footer>
+  </div>
+
+<script>
+(() => {
+  const VERDICTS = ["SPOOFABLE", "MONITORED_ONLY", "PARTIALLY_PROTECTED", "ENFORCED"];
+  const RISK = { SPOOFABLE: 0, MONITORED_ONLY: 1, PARTIALLY_PROTECTED: 2, ENFORCED: 3 };
+  const COLOR = { SPOOFABLE: "#ef4444", MONITORED_ONLY: "#38bdf8", PARTIALLY_PROTECTED: "#f59e0b", ENFORCED: "#10b981" };
+  const BADGE = {
+    SPOOFABLE: "border-red-600 text-red-300", MONITORED_ONLY: "border-sky-600 text-sky-300",
+    PARTIALLY_PROTECTED: "border-amber-600 text-amber-300", ENFORCED: "border-emerald-600 text-emerald-300",
+  };
+  const SHORT = { SPOOFABLE: "S", MONITORED_ONLY: "M", PARTIALLY_PROTECTED: "P", ENFORCED: "E" };
+
+  const $ = (id) => document.getElementById(id);
+  let domains = [], sortKey = "verdict", sortDir = 1;
+
+  // Domain names and DNS-derived text are untrusted: textContent only.
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+  const when = (iso) => iso ? iso.replace("T", " ").replace("Z", " UTC") : "";
+
+  function tile(label, value, color, filterValue) {
+    const t = el("button", "rounded border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-left hover:border-zinc-500");
+    t.type = "button";
+    t.append(el("div", "font-mono text-[10px] uppercase tracking-wider text-zinc-500", label));
+    const v = el("div", "mt-0.5 font-mono text-2xl font-semibold text-zinc-50", value);
+    if (color) v.style.color = color;
+    t.append(v);
+    t.addEventListener("click", () => { $("filter").value = filterValue; renderTable(); });
+    return t;
+  }
+
+  function renderTiles(data) {
+    $("tiles").replaceChildren(
+      tile("Domains", domains.length, null, ""),
+      ...VERDICTS.map((v) => tile(v.replace("_", " "), data.counts[v] || 0, COLOR[v], v)),
+      tile("Scan errors", data.errors || 0, data.errors ? "#f87171" : null, "ERROR"),
+    );
+  }
+
+  function historyCell(d) {
+    const td = el("td", "px-3 py-1.5");
+    const hist = [...(d.history || [])].reverse();          // oldest -> newest
+    const chips = el("div", "flex items-center gap-0.5");
+    hist.forEach((h) => {
+      const c = el("span", "inline-block w-4 rounded-sm text-center text-[10px] font-bold leading-4 text-zinc-950", h.verdict ? SHORT[h.verdict] : "x");
+      c.style.background = h.verdict ? COLOR[h.verdict] : "#52525b";
+      c.title = when(h.scanned_at) + "  " + (h.verdict || ("error: " + (h.error || ""))) + (h.offline ? "  (cached data)" : "");
+      chips.append(c);
+    });
+    td.append(chips);
+    const verdicts = hist.filter((h) => h.verdict);
+    if (d.changed && verdicts.length > 1) {
+      const prev = [...verdicts].reverse().find((h) => h.verdict !== d.verdict);
+      if (prev && d.verdict) {
+        td.append(el("div", "mt-0.5 text-[10px] text-amber-300", "changed: was " + prev.verdict + " on " + prev.scanned_at.slice(0, 10)));
+      } else {
+        td.append(el("div", "mt-0.5 text-[10px] text-amber-300", "posture changed"));
+      }
+    } else if (hist.length > 1) {
+      td.append(el("div", "mt-0.5 text-[10px] text-zinc-600", hist.length + " scans, unchanged"));
+    }
+    return td;
+  }
+
+  function cmp(a, b) {
+    let x, y;
+    if (sortKey === "verdict") { x = a.verdict ? RISK[a.verdict] : -1; y = b.verdict ? RISK[b.verdict] : -1; }
+    else { x = a[sortKey]; y = b[sortKey]; }
+    if (x === y) return a.domain.localeCompare(b.domain);
+    if (x === null || x === undefined) return 1;
+    if (y === null || y === undefined) return -1;
+    return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), "en", { numeric: true })) * sortDir;
+  }
+
+  function renderTable() {
+    const f = $("filter").value, q = $("search").value.trim().toLowerCase();
+    const rows = domains.filter((d) => (!f || (f === "ERROR" ? !!d.error : d.verdict === f)) && (!q || d.domain.includes(q))).sort(cmp);
+    $("count").textContent = "(" + rows.length + (rows.length !== domains.length ? " of " + domains.length : "") + ")";
+    $("empty").classList.toggle("hidden", domains.length > 0);
+    $("rows").replaceChildren(...rows.map((d) => {
+      const tr = el("tr", "align-top hover:bg-zinc-900/70");
+      const name = el("td", "px-3 py-1.5");
+      const a = el("a", "text-zinc-100 underline decoration-zinc-700 underline-offset-2 hover:decoration-zinc-300", d.domain);
+      a.href = "/scan?domain=" + encodeURIComponent(d.domain);
+      a.title = "Open the full scan";
+      name.append(a);
+      const rep = el("a", "ml-2 text-[10px] text-zinc-500 hover:text-zinc-300", "report");
+      rep.href = "/report?domain=" + encodeURIComponent(d.domain);
+      rep.target = "_blank"; rep.rel = "noopener";
+      name.append(rep);
+      tr.append(name);
+      const v = el("td", "px-3 py-1.5");
+      if (d.verdict) v.append(el("span", "rounded border px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + BADGE[d.verdict], d.verdict));
+      else {
+        const msg = (d.error || "unknown").replace(/\s*\(cached: [^)]*\)/, "");   // drop the long cached-domain list
+        const e = el("span", "text-red-300", "error: " + (msg.length > 90 ? msg.slice(0, 90) + "..." : msg));
+        e.title = d.error || "";
+        v.append(e);
+      }
+      tr.append(v);
+      tr.append(el("td", "px-3 py-1.5 text-zinc-300", d.policy || ""));
+      tr.append(el("td", "px-3 py-1.5 text-zinc-300", d.spf_state || ""));
+      tr.append(el("td", "px-3 py-1.5 text-zinc-400", d.dkim_state || ""));
+      const t = el("td", "whitespace-nowrap px-3 py-1.5 text-zinc-400", when(d.scanned_at));
+      if (d.offline) {
+        const c = el("div", "text-[10px] text-amber-300", "cached data");
+        c.title = "DNS captured " + (d.cached_at || "earlier") + " (offline demo mode), not a live scan";
+        t.append(c);
+      }
+      tr.append(t);
+      tr.append(historyCell(d));
+      return tr;
+    }));
+    document.querySelectorAll("th[data-key]").forEach((th) => {
+      th.dataset.label = th.dataset.label || th.textContent;
+      th.textContent = th.dataset.label + (th.dataset.key === sortKey ? (sortDir > 0 ? " ↑" : " ↓") : "");
+    });
+  }
+
+  document.querySelectorAll("th[data-key]").forEach((th) => th.addEventListener("click", () => {
+    if (th.dataset.key === sortKey) sortDir = -sortDir; else { sortKey = th.dataset.key; sortDir = 1; }
+    renderTable();
+  }));
+  $("filter").addEventListener("change", renderTable);
+  $("search").addEventListener("input", renderTable);
+
+  async function loadDashboard() {
+    try {
+      const resp = await fetch("/api/dashboard");
+      const data = await resp.json();
+      domains = data.domains || [];
+      renderTiles(data);
+      renderTable();
+    } catch (_) {
+      $("error").textContent = "could not load the dashboard from the FailSafe server";
+      $("error").classList.remove("hidden");
+    }
+  }
+
+  let timer = null;
+  function setLoading(on, n) {
+    $("batch-btn").disabled = on; $("domains").disabled = on;
+    $("loading").classList.toggle("hidden", !on);
+    clearInterval(timer);
+    if (on) {
+      const t0 = performance.now();
+      $("loading-text").textContent = "scanning " + n + " domain" + (n === 1 ? "" : "s");
+      timer = setInterval(() => $("loading-timer").textContent = ((performance.now() - t0) / 1000).toFixed(1) + "s", 100);
+    }
+  }
+
+  $("batch-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const text = $("domains").value;
+    const n = text.split(/[\s,;]+/).filter(Boolean).length;
+    if (!n) return;
+    $("error").classList.add("hidden");
+    $("batch-result").classList.add("hidden");
+    setLoading(true, n);
+    try {
+      const resp = await fetch("/api/scan/batch", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
+      });
+      let data = null;
+      try { data = await resp.json(); } catch (_) { /* non-JSON */ }
+      if (!data || data.error) {
+        $("error").textContent = (data && data.error) || ("server returned HTTP " + resp.status);
+        $("error").classList.remove("hidden");
+      } else {
+        const box = $("batch-result");
+        box.replaceChildren(el("div", "", "Batch: " + data.ok + " of " + data.total + " scanned in " + (data.batch_ms / 1000).toFixed(1) + " s" +
+                                           (data.failed ? ", " + data.failed + " failed" : "")));
+        data.rows.filter((r) => r.error).forEach((r) => box.append(el("div", "text-red-300", "error  " + r.input + ": " + r.error)));
+        box.classList.remove("hidden");
+        await loadDashboard();
+      }
+    } catch (_) {
+      $("error").textContent = "could not reach the FailSafe server";
+      $("error").classList.remove("hidden");
+    } finally {
+      setLoading(false, 0);
+    }
+  });
+
+  loadDashboard();
+})();
+</script>
+</body>
+</html>

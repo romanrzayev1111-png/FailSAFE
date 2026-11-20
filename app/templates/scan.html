@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ product }} - email spoofing audit</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="{{ asset_url('tailwind') }}"></script>
   <style>
     @keyframes scanbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
     .scanbar { animation: scanbar 1.2s linear infinite; }
@@ -20,11 +20,13 @@
         <span class="text-xs text-zinc-500">email authentication audit / anti-spoofing assessment</span>
       </div>
       <nav class="flex gap-4 font-mono text-xs">
-        <a href="/" class="text-zinc-500 hover:text-zinc-200">dashboard</a>
         <a href="/scan" class="text-zinc-100 underline underline-offset-4">scan</a>
+        <a href="/dashboard" class="text-zinc-500 hover:text-zinc-200">dashboard</a>
         <a href="/senders" class="text-zinc-500 hover:text-zinc-200">senders</a>
       </nav>
     </header>
+
+    <div class="mt-4">{% include "_offline.html" %}</div>
 
     <form id="scan-form" class="mt-5 flex gap-2" autocomplete="off">
       <label for="domain" class="sr-only">Domain</label>
@@ -51,7 +53,7 @@
     <main id="result" class="mt-6 hidden space-y-5"></main>
 
     <footer class="mt-10 border-t border-zinc-900 pt-3 text-[11px] text-zinc-600">
-      Live DNS queries. Results reflect published records at scan time.
+      {% if offline_banner() %}Offline demo mode: results come from cached DNS data, not live queries.{% else %}Live DNS queries. Results reflect published records at scan time.{% endif %}
     </footer>
   </div>
 
@@ -130,6 +132,10 @@
       scanned.append(el("span", "text-zinc-600", "  (normalised from input: " + r.input + ")"));
     }
     box.append(scanned);
+    if (r.offline) {
+      box.append(el("div", "mt-2 inline-block rounded border border-amber-500 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-300",
+                    "Cached data captured " + (r.cached_at || "earlier") + " · not a live scan"));
+    }
     box.append(el("p", "mt-2 text-zinc-200", r.summary));
     const counts = {};
     r.reason_chain.forEach((f) => counts[f.severity] = (counts[f.severity] || 0) + 1);
@@ -334,6 +340,13 @@
       input.focus();
     }
   });
+
+  // /?domain=example.com runs the scan on load (dashboard rows link here).
+  const preset = new URLSearchParams(location.search).get("domain");
+  if (preset) {
+    input.value = preset.slice(0, 300);
+    form.requestSubmit();
+  }
 })();
 </script>
 </body>
