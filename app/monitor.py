@@ -260,7 +260,7 @@ def monitor_tick() -> float:
 def interval_label(seconds: float) -> str:
     s = int(seconds)
     for unit, size in (("d", 86400), ("h", 3600), ("min", 60)):
-        if s >= size and s % size == 0:
+        if s >= size and s % size == 0 and not (unit == "d" and s == 86400):   # one day reads better as "24 h"
             return f"{s // size} {unit}"
     return f"{s} s"
 

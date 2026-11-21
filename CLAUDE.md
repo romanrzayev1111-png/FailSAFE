@@ -47,7 +47,8 @@ app/verdict.py     decision tree -> verdict + reason chain
 app/rua.py         RUA XML -> sender inventory + classification
 app/roadmap.py     verdict + sender inventory -> ordered fix steps
 app/simulator.py   forged From: -> would a DMARC receiver accept it?
-app/monitor.py     background re-scans, drift detection, posture report
+app/monitor.py     scheduled watches (per-domain interval, claim lock, backoff),
+                   drift detection, posture report
 app/pdf_report.py  downloadable PDF audit report (fpdf2)
 app/smtp_demo.py   TXT ownership challenge + loopback-only SMTP demo
 app/static/        failsafe.css (design system), vendor/ (Chart.js, Tailwind)
@@ -58,8 +59,16 @@ scripts/           cache_demo.py (refresh offline cache), seed_drift.py (demo dr
 tests/             test_spf.py, test_dmarc.py, test_dkim.py, test_rua.py,
                    test_verdict.py, test_roadmap.py, test_simulator.py,
                    test_collector.py, test_db.py, test_dashboard.py,
-                   test_nicegui_dashboard.py, test_smtp_demo.py, test_monitor.py
+                   test_nicegui_dashboard.py, test_smtp_demo.py, test_monitor.py,
+                   test_watches.py
 pytest.ini         pytest config (testpaths, pythonpath)
+
+## Environment
+FAILSAFE_OFFLINE=1            serve cached DNS from fixtures/demo_cache.json
+FAILSAFE_DB_PATH / FAILSAFE_DB  SQLite file (default ./failsafe.db)
+FAILSAFE_MONITOR=0            disable the monitoring scheduler
+FAILSAFE_MONITOR_INTERVAL     default seconds between runs of a watch (3600; demo uses 10)
+FAILSAFE_MONITOR_TICK         seconds between checks for due watches (15)
 
 ## Build order - do not skip ahead
 1. collector.py + spf.py + dmarc.py + dkim.py  (+ tests)
