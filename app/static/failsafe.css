@@ -94,7 +94,7 @@ body.fs { margin: 0; font: 14px/1.45 var(--sans); -webkit-font-smoothing: antial
 .fs-btn:disabled { opacity: .45; cursor: wait; }
 .fs-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--ink); }
 .fs-btn.primary:hover { background: #b6a6ff; }
-.fs-btn.sm { height: 26px; padding: 0 10px; font-size: 11px; }
+.fs-btn.sm, .fs-btn.fs-sm { height: 26px; padding: 0 10px; font-size: 11px; }
 .fs-in {
   height: 38px; padding: 0 12px; font: 15px var(--mono); color: var(--tx); background: var(--bg-in);
   border: 1px solid var(--line-2); border-radius: 2px; outline: none; min-width: 0;

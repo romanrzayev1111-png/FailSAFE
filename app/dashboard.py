@@ -62,7 +62,8 @@ def _h(label: str, right: str | None = None):
 
 
 def _button(label, action, *, primary=False, small=False):
-    classes = "fs-btn" + (" primary" if primary else "") + (" sm" if small else "")
+    # "fs-sm", not "sm": "sm" is Quasar's breakpoint helper and hides the element outside 600-1023 px
+    classes = "fs-btn" + (" primary" if primary else "") + (" fs-sm" if small else "")
     # color=None: no Quasar palette class, so failsafe.css alone colours the button
     return ui.button(label, on_click=action, color=None).props("unelevated no-caps").classes(classes)
 

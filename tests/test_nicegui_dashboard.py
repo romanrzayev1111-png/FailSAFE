@@ -127,3 +127,14 @@ def test_pdf_marks_cached_offline_data():
     text = _pdf_text(build_pdf(cached, plan, date(2026, 11, 20)))
     assert "Cached DNS data captured 2026-11-20T16:22:56Z" in text
     assert "not a live scan" in text
+
+
+def test_small_buttons_are_not_hidden_by_the_quasar_sm_breakpoint_class():
+    # "sm" doubles as Quasar's breakpoint helper, which hides the element outside 600-1023 px.
+    import re
+    from pathlib import Path
+    from app import dashboard
+    root = Path(__file__).resolve().parent.parent / "app"
+    for css in (root / "dashboard.css", root / "static" / "failsafe.css"):
+        assert not re.search(r"\.q-btn\.fs-btn\.sm", css.read_text(encoding="utf-8"))
+    assert '" fs-sm" if small' in Path(dashboard.__file__).read_text(encoding="utf-8")
