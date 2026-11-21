@@ -2,8 +2,7 @@
 
 <p align="center"><b>Find out who can send email as your domain, prove it, and get to <code>p=reject</code> without breaking real mail.</b></p>
 
-<!-- SCREENSHOT:hero -->
-_Screenshot: audit verdict view (added with the screenshots)._
+<p align="center"><img src="docs/screenshots/audit.png" alt="Audit verdict view: SPOOFABLE verdict, reason chain with DNS evidence, DNS posture" width="100%"></p>
 
 FailSafe audits a domain's email authentication (SPF, DKIM, DMARC, MX, MTA-STS), gives a verdict
 backed by the actual DNS records, shows whether a forged message would be delivered, turns DMARC
@@ -43,8 +42,36 @@ at monitoring-only and the domain stays spoofable.
 | 6. **Continuous monitoring** | Watched domains are re-scanned on a schedule; any posture change becomes a drift event with evidence, shown on the portfolio dashboard and in the posture report. |
 | 7. **Lookalike exposure** | Typo, homoglyph, TLD-swap and keyword variants of the domain are checked in DNS; names that can send or receive email are listed first. |
 
-<!-- SCREENSHOT:steps -->
-_Screenshots: one per step (added with the screenshots)._
+> [!NOTE]
+> Screenshots come from offline demo mode (`scripts/demo.ps1`); third-party domains, their lookalikes and identifying DNS values are anonymised.
+
+<details open>
+<summary><b>Screenshots</b></summary>
+
+**Audit and verdict** (`/`)
+
+![Audit verdict view](docs/screenshots/audit.png)
+
+**Spoofing proof** (`/scan`): today, at p=quarantine and at p=reject, plus the forged headers
+
+![Spoofing simulator](docs/screenshots/simulator.png)
+
+**Sender inventory** (`/senders`, the three sample RUA reports for the fictional northwind.example)
+
+![Sender inventory](docs/screenshots/senders.png)
+
+**Roadmap and report** (page 1 of the report PDF)
+
+<img src="docs/screenshots/report.png" alt="Report PDF, page 1" width="60%">
+
+**Continuous monitoring** (`/dashboard`): posture changes, score over time, portfolio
+
+![Portfolio dashboard](docs/screenshots/dashboard.png)
+
+**Lookalike exposure** (`/lookalike`)
+
+![Lookalike domains](docs/screenshots/lookalike.png)
+</details>
 
 ## The differentiator: the sender inventory
 
