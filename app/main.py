@@ -14,6 +14,10 @@ GET  /api/changes    change events (drift) ?domain=&severity=critical,high&since
 GET  /api/monitor    monitored domains + scheduler status
 POST /api/monitor    {"domain": "...", "action": "add" | "remove"}
 GET  /api/posture    periodic posture report ?period=<seconds, default 86400>
+POST /api/lookalike  {"domain": "..."} -> lookalike domains that resolve, with risk (cache only in offline mode)
+GET  /api/lookalike/{domain}   latest stored lookalike scan, with current marks
+POST /api/lookalike/mark       {"domain", "candidate", "mark": "owned" | "known", "note"}
+DELETE /api/lookalike/mark     {"domain", "candidate"}
 
 Every scan is saved to SQLite (app/db.py). FAILSAFE_OFFLINE=1 serves cached DNS data
 (see app/collector.py) and every page shows a "cached data" marker.
@@ -40,6 +44,8 @@ from app import db
 from app.collector import (collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info,
                            offline_mode)
 from app.dashboard import mount_dashboard
+from app.dmarc import organizational_domain
+from app.lookalike import MARKS as LOOKALIKE_MARKS, apply_marks as apply_lookalike_marks, scan as lookalike_scan
 from app.monitor import Monitor, monitor_enabled, posture_report
 from app.roadmap import build_roadmap, executive_summary, inventory_matches
 from app.rua import MAX_UPLOAD_BYTES, analyze_files
@@ -493,6 +499,93 @@ async def api_posture(period: int = 86400):
     report = await run_in_threadpool(posture_report, max(60, min(period, 90 * 86400)))
     report["monitor"] = _monitor_status()
     return report
+
+
+# ---------------------------------------------------------------- lookalike domains
+
+LOOKALIKE_NOTE_MAX = 200
+
+
+async def _with_marks(org: str, result: dict) -> dict:
+    marks = await run_in_threadpool(db.lookalike_marks, org)
+    return apply_lookalike_marks(result, marks)
+
+
+@app.post("/api/lookalike")
+async def api_lookalike(request: Request):
+    domain, _raw, bad = await _json_domain(request, "check")
+    if bad:
+        return bad
+    org = organizational_domain(domain)
+    result = await run_in_threadpool(lookalike_scan, domain)
+    if result["error"]:
+        # offline and not cached -> 404; a failed live scan -> 502. Never a made-up result.
+        return JSONResponse(result, status_code=404 if result.get("offline") else 502)
+    await run_in_threadpool(db.save_lookalike_scan, org, result)
+    return await _with_marks(org, result)
+
+
+@app.get("/api/lookalike/{domain}")
+async def api_lookalike_latest(domain: str):
+    name, err = _domain_input(domain, "show")
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    org = organizational_domain(name)
+    stored = await run_in_threadpool(db.latest_lookalike_scan, org)
+    if not stored:
+        return JSONResponse({"domain": org, "error": f"no lookalike scan stored for {org}; POST /api/lookalike first"},
+                            status_code=404)
+    return await _with_marks(org, stored)
+
+
+async def _mark_body(request: Request):
+    """-> (org, candidate, body, error_response)"""
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        return None, None, None, JSONResponse(
+            {"error": 'send JSON like {"domain": "example.com", "candidate": "examp1e.com", "mark": "owned"}'},
+            status_code=400)
+    domain, err = _domain_input(body.get("domain"), "mark")
+    if err:
+        return None, None, None, JSONResponse({"error": err}, status_code=400)
+    cand, err = _domain_input(body.get("candidate"), "mark")
+    if err:
+        return None, None, None, JSONResponse({"error": err.replace("domain", "candidate", 1)}, status_code=400)
+    return organizational_domain(domain), cand, body, None
+
+
+@app.post("/api/lookalike/mark")
+async def api_lookalike_mark(request: Request):
+    org, cand, body, bad = await _mark_body(request)
+    if bad:
+        return bad
+    mark = body.get("mark")
+    if mark not in LOOKALIKE_MARKS:
+        return JSONResponse({"error": "mark must be 'owned' or 'known'"}, status_code=400)
+    note = body.get("note")
+    if note is not None and not isinstance(note, str):
+        return JSONResponse({"error": "note must be text"}, status_code=400)
+    note = (note or "").strip() or None
+    if note and len(note) > LOOKALIKE_NOTE_MAX:
+        return JSONResponse({"error": f"note is longer than {LOOKALIKE_NOTE_MAX} characters"}, status_code=400)
+    if cand == org:
+        return JSONResponse({"error": "the candidate is the domain itself"}, status_code=400)
+    if not await run_in_threadpool(db.set_lookalike_mark, org, cand, mark, note):
+        return JSONResponse({"error": "could not save the mark"}, status_code=500)
+    return {"domain": org, "candidate": cand, "mark": mark, "note": note, "error": None}
+
+
+@app.delete("/api/lookalike/mark")
+async def api_lookalike_unmark(request: Request):
+    org, cand, _body, bad = await _mark_body(request)
+    if bad:
+        return bad
+    if not await run_in_threadpool(db.remove_lookalike_mark, org, cand):
+        return JSONResponse({"error": f"{cand} is not marked for {org}"}, status_code=404)
+    return {"domain": org, "candidate": cand, "mark": None, "error": None}
 
 
 # Mount the NiceGUI app last: its catch-all at / must not shadow the routes above.

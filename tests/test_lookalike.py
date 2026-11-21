@@ -285,3 +285,108 @@ def test_scan_shape_counts_and_unresolved_top():
 def test_scan_rejects_invalid_input():
     out = scan("not a domain!", resolver=fake_resolver())
     assert out["error"] and out["results"] == []
+
+
+# ---------------------------------------------------------------- API + offline
+
+import asyncio  # noqa: E402
+
+from httpx import ASGITransport, AsyncClient  # noqa: E402
+
+from app import db  # noqa: E402
+
+
+def api(calls):
+    from app import main
+
+    async def go():
+        async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            out = []
+            for method, path, body in calls:
+                r = await client.request(method, path, json=body) if body is not None else await client.request(method, path)
+                out.append((r.status_code, r.json()))
+            return out
+    return asyncio.run(go())
+
+
+@pytest.fixture
+def fake_scan(monkeypatch):
+    from app import main
+    db.init_db()
+    monkeypatch.setattr(main, "lookalike_scan",
+                        lambda d: scan(d, resolver=fake_resolver(), concurrency=8))
+
+
+def test_api_validation():
+    db.init_db()
+    res = api([
+        ("POST", "/api/lookalike", {"domain": "not a domain!"}),
+        ("POST", "/api/lookalike", {}),
+        ("GET", "/api/lookalike/northwind.example", None),
+        ("POST", "/api/lookalike/mark", {"domain": "northwind.example", "candidate": "n0rthwind.example", "mark": "mine"}),
+        ("POST", "/api/lookalike/mark", {"domain": "northwind.example", "candidate": "bad name!", "mark": "owned"}),
+        ("POST", "/api/lookalike/mark", {"domain": "northwind.example", "candidate": "n0rthwind.example",
+                                         "mark": "owned", "note": "x" * 201}),
+        ("POST", "/api/lookalike/mark", {"domain": "northwind.example", "candidate": "northwind.example", "mark": "owned"}),
+        ("DELETE", "/api/lookalike/mark", {"domain": "northwind.example", "candidate": "n0rthwind.example"}),
+    ])
+    assert [c for c, _ in res] == [400, 400, 404, 400, 400, 400, 400, 404]
+    assert all(body["error"] for _, body in res)
+    assert "owned" in res[3][1]["error"] and "candidate" in res[4][1]["error"]
+
+
+def test_api_scan_store_mark_and_unmark(fake_scan):
+    res = api([
+        ("POST", "/api/lookalike", {"domain": "https://www.northwind.example/"}),
+        ("POST", "/api/lookalike/mark", {"domain": "northwind.example", "candidate": "N0rthwind.example",
+                                         "mark": "owned", "note": " our typo domain "}),
+        ("GET", "/api/lookalike/northwind.example", None),
+        ("DELETE", "/api/lookalike/mark", {"domain": "northwind.example", "candidate": "n0rthwind.example"}),
+        ("GET", "/api/lookalike/sub.northwind.example", None),
+    ])
+    (c1, fresh), (c2, mark), (c3, stored), (c4, unmark), (c5, again) = res
+    assert c1 == 200 and fresh["error"] is None and fresh["domain"] == "northwind.example"
+    assert fresh["counts"]["high"] == 4
+    assert c2 == 200 and mark == {"domain": "northwind.example", "candidate": "n0rthwind.example", "mark": "owned",
+                                  "note": "our typo domain", "error": None}
+    row = next(r for r in stored["results"] if r["ascii"] == "n0rthwind.example")
+    assert c3 == 200 and row["mark"] == "owned" and row["risk"] == "LOW" and stored["counts"]["high"] == 3
+    assert stored["stored_at"]
+    assert c4 == 200 and unmark["mark"] is None
+    assert c5 == 200 and again["counts"]["high"] == 4
+
+
+def _write_cache(tmp_path, monkeypatch, scans):
+    path = tmp_path / "lookalike_cache.json"
+    path.write_text(json.dumps({"captured_at": "2026-11-21T08:00:00Z", "scans": scans}), encoding="utf-8")
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_CACHE", str(path))
+    monkeypatch.setenv("FAILSAFE_OFFLINE", "1")
+
+
+def test_offline_serves_the_cache_with_markers_and_never_queries_dns(tmp_path, monkeypatch):
+    live = scan("northwind.example", resolver=fake_resolver(), concurrency=8)
+    live["cached_at"] = "2026-11-21T08:00:05Z"
+    _write_cache(tmp_path, monkeypatch, {"northwind.example": live})
+    monkeypatch.setattr(lookalike, "dns_resolver", lambda *a, **k: pytest.fail("offline mode queried DNS"))
+    out = scan("northwind.example")
+    assert out["error"] is None and out["offline"] is True and out["cached_at"] == "2026-11-21T08:00:05Z"
+    assert out["counts"] == live["counts"] and len(out["results"]) == len(live["results"])
+    db.init_db()
+    (code, body), = api([("POST", "/api/lookalike", {"domain": "northwind.example"})])
+    assert code == 200 and body["offline"] is True and body["cached_at"]
+
+
+def test_offline_uncached_domain_is_a_clear_error_not_a_result(tmp_path, monkeypatch):
+    _write_cache(tmp_path, monkeypatch, {})
+    out = scan("innoway.az")
+    assert out["error"] and "not in the offline lookalike cache" in out["error"]
+    assert out["results"] == [] and out["counts"]["high"] == 0 and out["offline"] is True
+    db.init_db()
+    (code, body), = api([("POST", "/api/lookalike", {"domain": "innoway.az"})])
+    assert code == 404 and "not in the offline lookalike cache" in body["error"]
+
+
+def test_offline_missing_cache_file(monkeypatch):
+    monkeypatch.setenv("FAILSAFE_OFFLINE", "1")
+    out = scan("northwind.example")
+    assert out["error"] and "cache_lookalike.py" in out["error"] and out["results"] == []

@@ -86,6 +86,7 @@ def init_db() -> bool:
     try:
         with closing(_connect()) as conn:
             conn.executescript(SCHEMA)
+            conn.executescript(LOOKALIKE_SCHEMA)   # defined in the lookalike section at the end
             # Databases created before monitoring existed lack scans.seeded.
             if "seeded" not in [row[1] for row in conn.execute("PRAGMA table_info(scans)")]:
                 conn.execute("ALTER TABLE scans ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0")
@@ -416,3 +417,71 @@ def domains_changed_at_latest_scan() -> list[str]:
         "SELECT DISTINCT e.domain FROM change_events e JOIN (SELECT domain, MAX(id) AS mid FROM scans GROUP BY domain) m "
         "ON e.domain = m.domain AND e.scan_id = m.mid ORDER BY e.domain", fetch="all") or []
     return [r["domain"] for r in rows]
+
+
+# ---------------------------------------------------------------- lookalike domains
+
+LOOKALIKE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS lookalike_scans (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    domain       TEXT NOT NULL,           -- organizational domain that was checked
+    scanned_at   TEXT NOT NULL,           -- ISO 8601 UTC
+    counts       TEXT NOT NULL DEFAULT '{}',
+    results_json TEXT NOT NULL            -- the full app.lookalike.scan() result, before marks
+);
+CREATE INDEX IF NOT EXISTS lookalike_scans_domain_time ON lookalike_scans (domain, scanned_at DESC);
+
+CREATE TABLE IF NOT EXISTS lookalike_marks (
+    domain     TEXT NOT NULL,
+    candidate  TEXT NOT NULL,             -- ASCII (punycode) form
+    mark       TEXT NOT NULL CHECK (mark IN ('owned', 'known')),
+    note       TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (domain, candidate)
+);
+"""
+
+
+def save_lookalike_scan(domain: str, result: dict) -> int | None:
+    try:
+        payload = json.dumps(result, default=str, ensure_ascii=False)
+        counts = json.dumps(result.get("counts") or {})
+    except (TypeError, ValueError) as exc:
+        log.error("could not serialise lookalike scan of %s: %s", domain, exc)
+        return None
+    return _execute("INSERT INTO lookalike_scans (domain, scanned_at, counts, results_json) VALUES (?,?,?,?)",
+                    (domain, _now(), counts, payload))
+
+
+def latest_lookalike_scan(domain: str) -> dict | None:
+    r = _execute("SELECT * FROM lookalike_scans WHERE domain = ? ORDER BY scanned_at DESC, id DESC LIMIT 1",
+                 (domain,), fetch="one")
+    if not r:
+        return None
+    try:
+        result = json.loads(r["results_json"])
+    except ValueError:
+        return None
+    result["stored_at"] = r["scanned_at"]
+    return result
+
+
+def set_lookalike_mark(domain: str, candidate: str, mark: str, note: str | None) -> bool:
+    return _execute(
+        "INSERT INTO lookalike_marks (domain, candidate, mark, note, created_at) VALUES (?,?,?,?,?) "
+        "ON CONFLICT(domain, candidate) DO UPDATE SET mark=excluded.mark, note=excluded.note",
+        (domain, candidate, mark, note, _now())) is not None
+
+
+def remove_lookalike_mark(domain: str, candidate: str) -> bool:
+    """True if a mark existed and was removed."""
+    if not _execute("SELECT 1 FROM lookalike_marks WHERE domain = ? AND candidate = ?", (domain, candidate),
+                    fetch="one"):
+        return False
+    return _execute("DELETE FROM lookalike_marks WHERE domain = ? AND candidate = ?", (domain, candidate)) is not None
+
+
+def lookalike_marks(domain: str) -> dict:
+    """{candidate (ASCII): {"mark", "note", "created_at"}} for one domain."""
+    rows = _execute("SELECT * FROM lookalike_marks WHERE domain = ?", (domain,), fetch="all") or []
+    return {r["candidate"]: {"mark": r["mark"], "note": r["note"], "created_at": r["created_at"]} for r in rows}
