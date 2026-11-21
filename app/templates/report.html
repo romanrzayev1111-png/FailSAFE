@@ -167,11 +167,11 @@
             <div class="k">Blockers ({{ s.blockers|length }})</div>
             {% if s.blockers[0].kind == "sender" %}
             <table class="fs-table" style="margin-top:4px">
-              <thead><tr><th>Bucket</th><th>IP</th><th>Reverse DNS</th><th class="r">Messages</th><th>Action</th></tr></thead>
+              <thead><tr><th>Bucket</th><th>IP</th><th>Provider · reverse DNS</th><th class="r">Messages</th><th>Action</th></tr></thead>
               <tbody>
               {% for b in s.blockers %}
                 <tr><td><span class="fs-tag b-{{ b.bucket }}">{{ b.bucket }}</span></td><td>{{ b.source_ip or "unknown" }}</td>
-                  <td class="t2">{{ b.rdns or "no PTR" }}</td><td class="r">{{ "{:,}".format(b.volume) }}</td>
+                  <td class="t2">{% if b.provider %}<span class="t1">{{ b.provider }}</span> · {% endif %}{{ b.rdns or "no PTR" }}</td><td class="r">{{ "{:,}".format(b.volume) }}</td>
                   <td class="prose">{{ b.action }}</td></tr>
               {% endfor %}
               </tbody>

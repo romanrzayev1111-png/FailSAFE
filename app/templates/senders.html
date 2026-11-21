@@ -46,6 +46,7 @@
           <tr>
             <th data-key="source_ip">Source IP</th>
             <th data-key="rdns">rDNS</th>
+            <th data-key="provider" title="Who operates the sending server, from rDNS or a passing SPF domain. Not a judgement on whether the mail is authorised: see Bucket.">Provider</th>
             <th data-key="bucket">Bucket</th>
             <th data-key="volume" class="r">Volume</th>
             <th data-key="spf_result">SPF</th>
@@ -174,6 +175,7 @@
     let x, y;
     if (sortKey === "bucket") { x = RISK[a.bucket]; y = RISK[b.bucket]; }
     else if (sortKey === "disposition") { x = topDisposition(a); y = topDisposition(b); }
+    else if (sortKey === "provider") { x = a.provider || "￿"; y = b.provider || "￿"; }
     else { x = a[sortKey]; y = b[sortKey]; }
     if (x === y) return b.volume - a.volume;
     if (x === null || x === undefined) return 1;
@@ -195,6 +197,15 @@
       tr.title = s.reason;
       tr.append(el("td", "", s.source_ip || "unknown"));
       tr.append(el("td", s.rdns ? "t2" : "t3", s.rdns || "no PTR"));
+      // Provider is a label (who runs the server), never a verdict: the Bucket column stays authoritative.
+      const pv = el("td", s.provider ? "t1" : "t3", s.provider || "unrecognised");
+      if (s.provider && s.provider_match) {
+        pv.append(el("span", "t3", " via " + (s.provider_match.by === "rdns" ? "rDNS" : "SPF")));
+        pv.title = s.provider + " (" + s.provider_category + "), matched " + s.provider_match.value + " against " +
+          s.provider_match.pattern + ". Identifies who runs the server, not whether this mail is authorised." +
+          (s.provider_match.by === "rdns" ? " rDNS is set by the IP owner and not forward-confirmed." : "");
+      }
+      tr.append(pv);
       const b = el("td");
       b.append(el("span", "fs-tag b-" + s.bucket, s.bucket));
       tr.append(b);

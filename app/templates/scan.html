@@ -144,7 +144,7 @@
     return row;
   }
 
-  function renderPosture(records) {
+  function renderPosture(records, r) {
     const wrap = el("section");
     wrap.append(h("DNS posture"));
     const kv = el("dl", "fs-kv");
@@ -153,9 +153,15 @@
     const spf = records.spf || {}, dm = records.dmarc || {}, dk = records.dkim || {}, mx = records.mx || {}, sts = records.mta_sts || {};
     add("spf", spf.record || (spf.error ? "lookup failed" : "no record"));
     if (spf.found) add("spf lookups", (spf.lookup_count ?? "?") + " / " + (spf.lookup_limit || 10) + " · " + (spf.all_qualifier || "no all"));
+    // Provider names are labels from a static table; an include not in it stays unlabelled.
+    const incs = ((r && r.spf_includes) || []).filter((i) => i.depth === 0 || i.failed);
+    if (incs.length) add("spf includes", incs.map((i) => i.domain + (i.provider ? " · " + i.provider : "") +
+      " · " + i.lookups + (i.lookups === 1 ? " lookup" : " lookups") + (i.failed ? " · failed" : "")).join("; "));
     add("dmarc", dm.record || (dm.error ? "lookup failed" : "no record"));
     if (dm.found) add("policy", "p=" + dm.effective_policy + " · pct=" + dm.pct + (dm.source === "organizational" ? " · inherited from " + dm.policy_domain : ""));
-    const keys = (dk.found || []).filter((k) => !k.revoked).map((k) => k.selector + (k.key_bits ? " (" + k.key_bits + " bit)" : ""));
+    const hints = (r && r.dkim_hints) || {};
+    const keys = (dk.found || []).filter((k) => !k.revoked).map((k) => k.selector + (k.key_bits ? " (" + k.key_bits + " bit)" : "") +
+      (hints[k.selector] ? " · selector name suggests " + hints[k.selector] : ""));
     add("dkim", dk.wildcard ? "wildcard record (revoked key)" : (keys.join(", ") || "no key at the 14 common selectors"));
     add("mx", mx.null_mx ? "null MX (receives no mail)" : ((mx.hosts || []).map((x) => x.exchange).join(", ") || mx.status || "none"));
     add("mta-sts", sts.found ? "published · id=" + (sts.id || "?") : "none");
@@ -190,7 +196,7 @@
     chain.forEach((f) => list.append(renderFinding(f)));
     left.append(list);
     const right = el("aside", "span-4");
-    right.append(renderPosture(r.records || {}));
+    right.append(renderPosture(r.records || {}, r));
     grid.append(left, right);
     result.append(grid);
     const sim = el("section");
