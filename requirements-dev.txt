@@ -1,0 +1,4 @@
+# Development tools: pip install -r requirements-dev.txt
+-r requirements.txt
+pytest
+ruff

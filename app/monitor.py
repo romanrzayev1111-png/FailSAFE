@@ -44,7 +44,8 @@ from typing import Callable
 from app import db
 from app.collector import collect, offline_mode
 from app.dmarc import organizational_domain
-from app.lookalike import TECHNIQUE_LABELS, _usable_mx, apply_marks, scan as lookalike_scan
+from app.lookalike import TECHNIQUE_LABELS, _usable_mx, apply_marks
+from app.lookalike import scan as lookalike_scan
 from app.roadmap import build_roadmap
 from app.verdict import VERDICTS, evaluate
 

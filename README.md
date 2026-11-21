@@ -201,31 +201,112 @@ flowchart LR
   and can send or receive email"), never as malicious, phishing or an attacker. Names that look
   like defensive registrations or that the owner marks as theirs are separated out.
 
-## Quick start
+## Documentation
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn app.main:app
-```
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): flows, modules, data model, request path, security design, limitations
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): local offline demo (Windows and Linux/macOS), Docker, Linux host with systemd
+- [`.env.example`](.env.example): every configuration variable with its default
 
-Open `http://127.0.0.1:8000/`. The Jinja pages are `/scan`, `/senders`, `/report?domain=example.com`,
-`/dashboard` and `/lookalike`.
+## Prerequisites
 
-**Stage demo (offline, seeded):**
+| Tool | Version | Needed for |
+|---|---|---|
+| Python | 3.11 or newer (tested: 3.12.16 in Docker, 3.14.0 on Windows) | everything |
+| pip | bundled with Python | installing dependencies |
+| Git | any recent version (tested: 2.52) | cloning |
+| Windows PowerShell | 5.1 | only `scripts\demo.ps1` and `scripts\render_report.ps1` |
+| Google Chrome | current | only `scripts\render_report.ps1` |
+| Docker | optional (tested: 29.1.2) | only the container path in `docs/DEPLOYMENT.md` |
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\demo.ps1           # offline data, fresh demo.db, server on :8765
-powershell -ExecutionPolicy Bypass -File scripts\render_report.ps1  # second window: report PDF via headless Chrome
-```
+Python packages are listed in `requirements.txt`. Versions tested together: fastapi 0.165.0,
+uvicorn 0.54.0, nicegui 3.19.0, dnspython 2.9.2, jinja2 3.1.6, python-multipart 0.0.34, defusedxml 0.7.1,
+fpdf2 2.9.0, cryptography 50.0.2, aiosmtpd 1.4.6, tzdata 2026.6, pytest 9.2.0.
 
-`demo.ps1` rebuilds `demo.db` on every run, seeds posture drift and a lookalike check, prefills the
-portfolio from the offline cache, and starts the server. `render_report.ps1` prints the executive
-report to `demo-out\` without browser headers.
+## Setup, run, test
+
+Run every command from the repository root.
+
+1. **Clone**
+
+   ```bash
+   git clone https://github.com/URLeeo/FailSafe.git
+   cd FailSafe
+   ```
+
+2. **Create and activate a virtual environment**
+
+   ```powershell
+   # Windows (PowerShell)
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   # if PowerShell refuses to run the activation script, first run:
+   #   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+   # if "python" is not found, use the launcher: py -3 -m venv .venv
+   ```
+
+   ```bash
+   # Linux / macOS
+   python3 -m venv .venv
+   source .venv/bin/activate
+   ```
+
+   Keep the name `.venv` in the repository root: `scripts\demo.ps1` runs `.venv\Scripts\python.exe`.
+
+3. **Install the dependencies**
+
+   ```bash
+   python -m pip install -r requirements.txt
+   ```
+
+4. **Run the tests** (no network access needed)
+
+   ```bash
+   python -m pytest -q
+   ```
+
+   Expected: `379 passed`.
+
+5. **Run it with live DNS** (development)
+
+   ```bash
+   uvicorn app.main:app --reload
+   ```
+
+   Open `http://127.0.0.1:8000/`. The Jinja pages are `/scan`, `/senders`, `/report?domain=example.com`,
+   `/dashboard` and `/lookalike`. The database is `failsafe.db` in the current folder. Stop with Ctrl+C.
+   Live lookups use UDP/TCP port 53 to `1.1.1.1`, `8.8.8.8` and `9.9.9.9`; if your network blocks
+   that, set `FAILSAFE_NAMESERVERS=system` to use the operating system's resolver.
+
+6. **Run the offline demo** (no network, seeded data, port 8765)
+
+   ```powershell
+   # Windows
+   powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
+   powershell -ExecutionPolicy Bypass -File scripts\render_report.ps1   # optional, second window: report PDF
+   ```
+
+   On Linux/macOS, run the commands in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#a-local-offline-demo).
+   Open `http://127.0.0.1:8765/`. The server runs in that window until you press Ctrl+C.
+   `demo.ps1` first stops whatever is already listening on port 8765, then rebuilds `demo.db` on every run, seeds posture drift and a
+   lookalike check, prefills the portfolio from the offline cache, and starts the server.
+   `render_report.ps1` prints the executive report to `demo-out\` without browser headers.
+
+7. **Or run it in Docker**
+
+   ```bash
+   docker build -t failsafe .
+   docker run --rm -p 8765:8765 failsafe
+   ```
+
+   Offline demo by default; live DNS and a persistent database are described in
+   [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#b-docker).
 
 <details>
 <summary><b>Environment variables</b></summary>
+
+All optional; [`.env.example`](.env.example) lists them with defaults. The app reads the process
+environment and does not load `.env` by itself (export the values, or use `docker --env-file` /
+systemd `EnvironmentFile`).
 
 | Variable | Default | Effect |
 |---|---|---|
@@ -243,25 +324,41 @@ report to `demo-out\` without browser headers.
 <details>
 <summary><b>CLI and scripts</b></summary>
 
-```powershell
+```bash
 python -m app.collector example.com          # raw DNS collection as JSON
 python -m app.verdict example.com            # verdict and reason chain
-python scripts\cache_demo.py                 # refresh the offline DNS cache
-python scripts\cache_lookalike.py            # refresh the offline lookalike cache
-python scripts\seed_drift.py <domain>        # demo posture drift (labelled as seeded)
-python scripts\seed_lookalike.py <domain>    # demo lookalike drift (labelled as seeded)
+python scripts/cache_demo.py                 # refresh the offline DNS cache
+python scripts/cache_lookalike.py            # refresh the offline lookalike cache
+python scripts/seed_drift.py <domain>        # demo posture drift (labelled as seeded)
+python scripts/seed_lookalike.py <domain>    # demo lookalike drift (labelled as seeded)
 ```
 </details>
 
 ## Tests
 
-```powershell
+```bash
 python -m pytest -q
 ```
 
-379 tests pass (last run on this branch). Tests make no network calls: DNS answers come from
-fixtures, and the offline-mode tests replace the resolver, `socket.create_connection` and
-`socket.getaddrinfo` with functions that fail the test if called.
+379 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
+the offline-mode tests replace the resolver, `socket.create_connection` and `socket.getaddrinfo` with
+functions that fail the test if called. `tests/test_simulator.py` blocks `socket.socket` while the
+simulator runs, proving it never opens a connection.
+
+## Development
+
+```bash
+python -m pip install -r requirements-dev.txt   # runtime dependencies + pytest + ruff
+ruff check .                                    # lint (config in ruff.toml: E, F, W, I; line length 160)
+python -m pytest -q                             # full suite
+```
+
+- `.editorconfig` sets UTF-8, LF line endings (CRLF for `*.ps1`), 4-space Python and 2-space
+  HTML/CSS/JS/YAML/JSON/Markdown.
+- Work on one branch per task, merge into `main` with `--no-ff`, then delete the branch. `main` is
+  always the working version; each stable point is tagged `demo-ready-vN`.
+- Parsers of untrusted input (DNS strings, RUA XML, uploads) return a result with an `error` field
+  instead of raising; RUA XML is parsed with defusedxml only; tests never touch the network.
 
 ## Known limitations
 
@@ -280,24 +377,28 @@ fixtures, and the offline-mode tests replace the resolver, `socket.create_connec
 app/                 FastAPI app, NiceGUI dashboard, engines (see the module tour)
 app/static/          failsafe.css design system, brand/ (logo, favicons), vendor/ (Chart.js)
 app/templates/       Jinja pages and partials
+docs/ARCHITECTURE.md architecture overview
+docs/DEPLOYMENT.md   deployment paths (offline demo, Docker, systemd)
 docs/brand/          banner, verdict and bucket badges, palette strip
 docs/screenshots/    README screenshots
 fixtures/            offline DNS and lookalike caches, sample RUA reports
 scripts/             demo launcher, report renderer, cache refresh, seed scripts
-tests/               pytest suite
+tests/               pytest suite (tests/fixtures/: fake DNS answers)
+.env.example         configuration variables with defaults
+Dockerfile           container image (offline demo by default)
+ruff.toml            lint config; requirements-dev.txt adds pytest + ruff
 ```
 </details>
 
 ## Team
 
-Contributors (from `git shortlog -sne`):
-
-- Aslan
-- Roman
-- Raul Askerov
-
-> [!NOTE]
-> **TODO (owner):** add each person's role here.
+| GitHub | Name | Role |
+|---|---|---|
+| [URLeeo](https://github.com/URLeeo) | Aslan | owner |
+| [RRaul7](https://github.com/RRaul7) | &lt;name&gt; | &lt;role&gt; |
+| [romanrzayev1111-png](https://github.com/romanrzayev1111-png) | Roman Rzayev | &lt;role&gt; |
+| [nuray-guliyeva](https://github.com/nuray-guliyeva) | &lt;name&gt; | &lt;role&gt; |
+| [thedarkmind_90](https://github.com/thedarkmind_90) | &lt;name&gt; | &lt;role&gt; |
 
 ## Palette
 

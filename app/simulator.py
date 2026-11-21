@@ -13,9 +13,9 @@ SPF a/mx mechanisms (plain DNS queries, no mail traffic).
 from __future__ import annotations
 
 import ipaddress
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import format_datetime
-from datetime import datetime, timezone
 from typing import Callable
 
 from app.dmarc import organizational_domain

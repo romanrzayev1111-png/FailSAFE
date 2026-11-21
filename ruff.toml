@@ -1,0 +1,10 @@
+# Lint config for `ruff check`. Conservative rule set; no formatter is enforced.
+target-version = "py311"
+line-length = 160          # matches the existing code (longest line is 159)
+extend-exclude = [".venv*", "app/static/vendor"]
+
+[lint]
+select = ["E", "F", "W", "I"]
+
+[lint.isort]
+known-first-party = ["app"]

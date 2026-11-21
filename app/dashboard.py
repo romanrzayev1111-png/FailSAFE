@@ -24,7 +24,12 @@ from app.pdf_report import build_pdf
 from app.roadmap import build_roadmap, dated_roadmap
 from app.rua import BUCKETS, MAX_UPLOAD_BYTES
 from app.smtp_demo import (
-    DEMO_ENVELOPE, DEMO_FROM, DEMO_RECIPIENT, create_challenge, run_local_demo, verify_challenge,
+    DEMO_ENVELOPE,
+    DEMO_FROM,
+    DEMO_RECIPIENT,
+    create_challenge,
+    run_local_demo,
+    verify_challenge,
 )
 
 BAKU = ZoneInfo("Asia/Baku")

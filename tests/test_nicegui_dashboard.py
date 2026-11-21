@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 from httpx import ASGITransport, AsyncClient
+from test_roadmap import scan
 
 from app import main
 from app.dashboard import DEMO_XML
@@ -11,7 +12,6 @@ from app.pdf_report import build_pdf
 from app.roadmap import build_roadmap, dated_roadmap
 from app.rua import analyze_file
 from app.verdict import evaluate
-from test_roadmap import scan
 
 
 def test_sqlite_history_persists_and_isolates_sessions(tmp_path):
@@ -133,6 +133,7 @@ def test_small_buttons_are_not_hidden_by_the_quasar_sm_breakpoint_class():
     # "sm" doubles as Quasar's breakpoint helper, which hides the element outside 600-1023 px.
     import re
     from pathlib import Path
+
     from app import dashboard
     root = Path(__file__).resolve().parent.parent / "app"
     for css in (root / "dashboard.css", root / "static" / "failsafe.css"):
