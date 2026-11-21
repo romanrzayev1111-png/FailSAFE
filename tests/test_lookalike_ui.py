@@ -207,3 +207,26 @@ def test_wording_rule_on_the_rendered_html_and_the_report():
         assert code == 200
         hit = FORBIDDEN.search(html)
         assert not hit, html[max(0, hit.start() - 80):hit.end() + 80]
+
+
+# ---------------------------------------------------------------- NiceGUI tab
+
+def test_nicegui_tab_embeds_the_page_for_the_scanned_domain(monkeypatch):
+    monkeypatch.setenv("FAILSAFE_MONITOR", "0")
+
+    async def go():
+        async with main.app.router.lifespan_context(main.app), AsyncClient(
+                transport=ASGITransport(app=main.app), base_url="http://test") as c:
+            before = (await c.get("/")).text
+            await c.post("/api/scan", json={"domain": DOMAIN})
+            after = (await c.get("/")).text
+            return before, after
+    before, after = asyncio.run(go())
+    assert "Lookalike Domains" in before and "Scan a domain on the DNS tab first" in before
+    assert "fs-la-frame" in after and f"/lookalike?embed=1&domain={DOMAIN}" in after.replace("&amp;", "&")
+
+
+def test_embed_mode_hides_the_page_frame():
+    (_, html), = call(("GET", f"/lookalike?embed=1&domain={DOMAIN}", None))
+    assert "la-embed" in html and '<header class="fs-top' not in html and 'id="la-form"' not in html
+    assert "Check lookalikes" in html

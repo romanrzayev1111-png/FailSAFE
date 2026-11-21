@@ -38,6 +38,7 @@ app/__init__.py    package marker (enables python -m app.collector)
 app/main.py        FastAPI routes
 app/dashboard.py   NiceGUI app mounted at / (tabs: DNS, RUA, red team, roadmap)
 app/dashboard.css  Quasar overrides on top of failsafe.css
+app/lookalike_ui.py  NiceGUI "Lookalike Domains" tab (embeds /lookalike?embed=1)
 app/db.py          sqlite3 schema + queries (scans, inventories, history, change events)
 app/collector.py   DNS lookups: SPF, DKIM, DMARC, MX, MTA-STS
 app/spf.py         SPF parser: recursion, 10-lookup limit, qualifiers, ptr
@@ -53,8 +54,8 @@ app/smtp_demo.py   TXT ownership challenge + loopback-only SMTP demo
 app/lookalike.py   lookalike domains: generate, two-phase DNS check, risk assessment
                    (python -m app.lookalike <domain>)
 app/static/        failsafe.css (design system), vendor/ (Chart.js, Tailwind)
-app/templates/     scan.html, report.html, senders.html, dashboard.html,
-                   _top.html, _offline.html, _alerts.html (partials)
+app/templates/     scan.html, report.html, senders.html, dashboard.html, lookalike.html,
+                   _top.html, _offline.html, _alerts.html, _lookalike_results.html (partials)
 fixtures/          demo_cache.json (offline DNS cache), lookalike_cache.json
                    (offline lookalike scans) + sample RUA files
 scripts/           cache_demo.py (refresh offline cache), seed_drift.py (demo drift),
@@ -63,7 +64,8 @@ tests/             test_spf.py, test_dmarc.py, test_dkim.py, test_rua.py,
                    test_verdict.py, test_roadmap.py, test_simulator.py,
                    test_collector.py, test_db.py, test_dashboard.py,
                    test_nicegui_dashboard.py, test_smtp_demo.py, test_monitor.py,
-                   test_lookalike.py (fake DNS in tests/fixtures/lookalike_dns.json)
+                   test_lookalike.py (fake DNS in tests/fixtures/lookalike_dns.json),
+                   test_lookalike_ui.py
 pytest.ini         pytest config (testpaths, pythonpath)
 
 ## Environment
