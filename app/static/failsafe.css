@@ -265,3 +265,4 @@ html:has(> body.la-embed) { overflow-y: hidden; }
 .la-unresolved .prose { margin: 8px 0 4px; }
 .la-top { margin: 0; padding-left: 26px; font: 13px var(--mono); }
 .la-top li { padding: 2px 0; }
+.la-junk { color: var(--tx-3); text-decoration: line-through; }

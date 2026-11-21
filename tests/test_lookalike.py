@@ -155,7 +155,8 @@ def test_check_statuses_nxdomain_a_only_mx_null_mx_and_timeout():
     assert r["northwind.com"]["status"] == "resolves" and r["northwind.com"]["a"] == ["203.0.113.5"]
     assert r["northwind.com"]["mx"] == [] and r["northwind.com"]["spf"] is None
     mx = r["n0rthwind.example"]
-    assert mx["mx"] == [{"preference": 10, "exchange": "mail.n0rthwind.example"}] and mx["spf"] == "v=spf1 mx -all"
+    assert mx["mx"] == [{"preference": 10, "exchange": "mail.n0rthwind.example", "usable": True,
+                         "unusable_reason": None, "note": None}] and mx["spf"] == "v=spf1 mx -all"
     nul = r["northwlnd.example"]
     assert nul["null_mx"] and nul["spf"] == "v=spf1 -all" and not nul["spf_authorizes"]
     to = r["northvvind.example"]
@@ -440,3 +441,86 @@ def test_offline_missing_cache_file(monkeypatch):
     monkeypatch.setenv("FAILSAFE_OFFLINE", "1")
     out = scan("northwind.example")
     assert out["error"] and "cache_lookalike.py" in out["error"] and out["results"] == []
+
+
+# ---------------------------------------------------------------- junk MX
+
+JUNK_ZONE = {
+    "northwind.example": {"NS": ["ns1.dnshost.example."], "MX": ["10 mail.northwind.example."]},
+    "mail.northwind.example": {"A": ["185.15.58.10"]},
+    "n0rthwind.example": {"NS": ["ns9.example."], "MX": ["0 ~."], "A": ["198.18.0.1"]},            # "~"
+    "northwlnd.example": {"NS": ["ns9.example."], "MX": ["10 localhost."]},                        # localhost
+    "nortwind.example": {"NS": ["ns9.example."], "MX": ["10 mx.loop.example."]},                  # 127.0.0.1
+    "mx.loop.example": {"A": ["127.0.0.1"], "AAAA": ["::1"]},
+    "northwinds.example": {"NS": ["ns9.example."], "MX": ["10 mx.lan.example."]},                 # 10.0.0.5
+    "mx.lan.example": {"A": ["10.0.0.5"]},
+    "northvvind.example": {"NS": ["ns9.example."], "MX": ["10 mx.gone.example."]},                # does not resolve
+    "northwnd.example": {"NS": ["ns9.example."], "MX": ["10 192.0.2.25."]},                       # IP literal
+    "northwind.org": {"NS": ["ns9.example."], "MX": ["10 mx.shared.example."]},                   # valid public MX
+    "northwind.net": {"NS": ["ns9.example."], "MX": ["20 mx.shared.example."]},                   # shares the host
+    "mx.shared.example": {"A": ["185.15.58.99"]},
+    "pypal-like.example": {"NS": ["ns9.example."], "MX": ["0 ~."], "TXT": ["v=spf1 include:sender.example ~all"]},
+}
+JUNK = ["n0rthwind.example", "northwlnd.example", "nortwind.example", "northwinds.example", "northvvind.example",
+        "northwnd.example", "northwind.org", "northwind.net", "pypal-like.example"]
+
+
+def junk_assessed(calls=None):
+    resolve = fake_resolver(zone=JUNK_ZONE, timeouts=[], calls=calls)
+    original = check([cand("northwind.example")], resolver=resolve)["checked"][0]
+    chk = check([cand(n, rank=i) for i, n in enumerate(JUNK)], resolver=resolve, concurrency=4)
+    res = assess(original, chk["checked"])
+    assert res["error"] is None
+    return {r["domain"]: r for r in res["results"]}
+
+
+@pytest.mark.parametrize("name,reason", [
+    ("n0rthwind.example", "not a valid hostname"),
+    ("northwlnd.example", "localhost"),
+    ("nortwind.example", "resolves only to 127.0.0.1"),
+    ("northwinds.example", "resolves only to 10.0.0.5"),
+    ("northvvind.example", "does not resolve"),
+    ("northwnd.example", "an IP address"),
+])
+def test_junk_mx_is_not_mail_ready(name, reason):
+    r = junk_assessed()[name]
+    assert not r["mail_ready"] and r["risk_unmarked"] != "HIGH"
+    mx = r["mx"][0]
+    assert mx["usable"] is False and reason in mx["unusable_reason"]
+    assert "cannot receive mail" in r["why"] and mx["exchange"] in r["why"]          # junk MX stays visible
+
+
+def test_junk_mx_why_sentence_and_web_risk():
+    by = junk_assessed()
+    assert by["northwlnd.example"]["why"] == "Resembles northwind.example (test), but its MX (localhost) cannot receive mail."
+    assert by["n0rthwind.example"]["risk"] == "MEDIUM" and "web server (198.18.0.1)" in by["n0rthwind.example"]["why"]
+    assert by["northwlnd.example"]["risk"] == "LOW"
+
+
+def test_valid_public_mx_is_mail_ready_and_spf_still_counts():
+    by = junk_assessed()
+    for name in ("northwind.org", "northwind.net"):
+        assert by[name]["mail_ready"] and by[name]["risk"] == "HIGH" and by[name]["mx"][0]["usable"] is True
+    spf_only = by["pypal-like.example"]           # junk MX, but SPF authorizes senders: still mail-ready
+    assert spf_only["mail_ready"] and spf_only["risk"] == "HIGH"
+    assert "Its MX (~) cannot receive mail." in spf_only["why"] and "has MX ~" not in spf_only["why"]
+
+
+def test_shared_mx_hosts_are_resolved_once():
+    calls = []
+    junk_assessed(calls)
+    for rtype in ("A", "AAAA"):
+        assert calls.count(("mx.shared.example", rtype)) == 1
+    assert ("~", "A") not in calls and ("localhost", "A") not in calls and ("192.0.2.25", "A") not in calls
+
+
+def test_mx_lookup_failure_counts_as_usable():
+    from app.lookalike import mx_host_status
+    assert mx_host_status("mx.slow.example", lambda n, t: ([], "timeout"))[0] is True
+    assert mx_host_status("mx.public.example", lambda n, t: (["8.8.8.8"], "ok") if t == "A" else ([], "nodata")) == (True, None)
+    assert mx_host_status("mx.mixed.example", lambda n, t: (["10.0.0.1"], "ok") if t == "A" else (["2a00:1450::1"], "ok"))[0] is True
+
+
+def test_wording_rule_with_junk_mx():
+    for r in junk_assessed().values():
+        assert not FORBIDDEN.search(r["why"]), r["why"]

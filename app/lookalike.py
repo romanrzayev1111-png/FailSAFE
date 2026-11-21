@@ -20,7 +20,9 @@ Usage: python -m app.lookalike <domain>   (prints JSON)
 from __future__ import annotations
 
 import copy
+import ipaddress
 import json
+import re
 import os
 import sys
 import threading
@@ -268,6 +270,45 @@ def _pool_map(fn, items, concurrency, wall):
         pool.shutdown(wait=False, cancel_futures=True)
 
 
+_HOST_LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
+
+
+def mx_host_status(host: str, resolve: Resolver) -> tuple[bool, str | None]:
+    """(usable, reason) for one MX host. Unusable: not a valid hostname (incl. "~", IP literals, single
+    labels), localhost, does not resolve, or resolves only to non-public addresses (loopback, private,
+    link-local, unspecified, reserved). A lookup that times out counts as usable: uncertainty must not
+    hide a name that can receive mail."""
+    host = (host or "").rstrip(".").lower()
+    try:
+        ipaddress.ip_address(host)
+        return False, "an IP address, not a hostname"
+    except ValueError:
+        pass
+    labels = host.split(".")
+    if host == "localhost" or host.endswith(".localhost"):
+        return False, "localhost"
+    if len(labels) < 2 or not all(_HOST_LABEL.match(l) for l in labels) or labels[-1].isdigit():
+        return False, "not a valid hostname"
+    addrs, failed = [], False
+    for rtype in ("A", "AAAA"):
+        recs, st = resolve(host, rtype)
+        if st == "ok":
+            addrs += recs
+        elif st not in ("nxdomain", "nodata"):
+            failed = True
+    if not addrs:
+        return (True, "lookup failed; counted as usable") if failed else (False, "does not resolve")
+    ips = []
+    for a in addrs:
+        try:
+            ips.append(ipaddress.ip_address(a.strip()))
+        except ValueError:
+            continue
+    if ips and not any(ip.is_global for ip in ips):
+        return False, f"resolves only to {ips[0]} (loopback, private or reserved)"
+    return True, None
+
+
 def check(candidates, resolver: Resolver | None = None, concurrency: int = DEFAULT_CONCURRENCY,
           timeout: float = DEFAULT_TIMEOUT) -> dict:
     """Two-phase DNS check. A candidate whose lookups time out is marked check_failed; the check succeeds."""
@@ -288,6 +329,16 @@ def check(candidates, resolver: Resolver | None = None, concurrency: int = DEFAU
         for r, done in zip(live, second):
             if done is None:
                 r["error"] = "SPF/DMARC lookup timed out"
+        # Can each MX host receive mail? Every distinct host is checked once, however many candidates share it.
+        hosts = sorted({h["exchange"] for r in live for h in r["mx"] if h["exchange"] not in ("", ".")})
+        status = dict(zip(hosts, _pool_map(lambda h: mx_host_status(h, resolve), hosts, concurrency, timeout * 2 + 1)))
+        for r in live:
+            for h in r["mx"]:
+                if h["exchange"] in ("", "."):
+                    h.update(usable=False, unusable_reason="null MX")
+                    continue
+                usable, why = status.get(h["exchange"]) or (True, "lookup timed out; counted as usable")
+                h.update(usable=usable, unusable_reason=None if usable else why, note=why if usable else None)
         out["checked"] = checked
     except Exception as exc:
         out["error"] = f"check failed: {exc.__class__.__name__}"
@@ -321,9 +372,20 @@ def _defensive(r: dict, real_mx: list[str]):
     return False, None
 
 
+def _usable_mx(r: dict) -> list[str]:
+    """MX hosts that can receive mail (older stored results without the flag count as usable)."""
+    return [h["exchange"] for h in r["mx"] if h["exchange"] not in ("", ".") and h.get("usable", True)]
+
+
+def _junk_mx(r: dict) -> list[str]:
+    return [h["exchange"] or "." for h in r["mx"] if h["exchange"] not in ("", ".") and h.get("usable") is False]
+
+
 def _why(org: str, r: dict) -> str:
     lead = f"Resembles {org} ({r['detail']})"
-    real_mx = [h["exchange"] for h in r["mx"] if h["exchange"]]
+    real_mx = _usable_mx(r)
+    junk = _junk_mx(r)
+    junk_note = f" Its MX ({', '.join(junk[:2])}) cannot receive mail." if junk and not real_mx else ""
     if r["locked_down"]:
         return (f"{lead} but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, "
                 "a typical defensive registration.")
@@ -340,7 +402,10 @@ def _why(org: str, r: dict) -> str:
                     "it can send email and receive replies.")
         if real_mx:
             return f"{lead} and has MX {real_mx[0]}: it can receive mail and reply inside a conversation."
-        return f"{lead} and publishes SPF '{r['spf']}': it can send email that passes SPF."
+        return f"{lead} and publishes SPF '{r['spf']}': it can send email that passes SPF.{junk_note}"
+    if junk:
+        tail = f" It points to a web server ({(r['a'] or r['aaaa'])[0]})." if r["web"] else ""
+        return f"{lead}, but its MX ({', '.join(junk[:2])}) cannot receive mail.{tail}"
     if r["web"]:
         addr = (r["a"] or r["aaaa"])[0]
         return f"{lead} and points to a web server ({addr}) but has no mail setup."
@@ -361,7 +426,7 @@ def assess(original_scan: dict, checked) -> dict:
             r = dict(c)
             real_mx = [h["exchange"] for h in r["mx"] if h["exchange"]]
             r["web"] = bool(r["a"] or r["aaaa"])
-            r["mail_ready"] = (bool(real_mx) and not r["null_mx"]) or r["spf_authorizes"]
+            r["mail_ready"] = bool(_usable_mx(r)) or r["spf_authorizes"]   # junk MX alone is not mail-ready
             mech = parse_spf_record(r["spf"])["mechanisms"] if r["spf"] else []
             bare_reject = not r["spf_authorizes"] and [(m["qualifier"], m["name"]) for m in mech] == [("-", "all")]
             r["locked_down"] = r["null_mx"] and bare_reject

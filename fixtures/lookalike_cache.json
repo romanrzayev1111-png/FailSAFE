@@ -1,9 +1,9 @@
 {
- "captured_at": "2026-11-21T00:39:52Z",
+ "captured_at": "2026-11-21T00:58:00Z",
  "note": "Cached live lookalike scans for FailSafe offline demo mode (FAILSAFE_OFFLINE=1). Regenerate with scripts/cache_lookalike.py.",
  "scans": {
   "innoway.az": {
-   "cached_at": "2026-11-21T00:39:42Z",
+   "cached_at": "2026-11-21T00:57:47Z",
    "checked": 178,
    "counts": {
     "check_failed": 1,
@@ -1582,7 +1582,10 @@
     "mx": [
      {
       "exchange": "mail.innoway.az",
-      "preference": 10
+      "note": null,
+      "preference": 10,
+      "unusable_reason": null,
+      "usable": true
      }
     ],
     "ns": [
@@ -1616,7 +1619,10 @@
      "mx": [
       {
        "exchange": "innoway-com.mail.protection.outlook.com",
-       "preference": 0
+       "note": null,
+       "preference": 0,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -1661,11 +1667,17 @@
      "mx": [
       {
        "exchange": "mx01.ionos.de",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       },
       {
        "exchange": "mx00.ionos.de",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -1713,7 +1725,10 @@
      "mx": [
       {
        "exchange": "smtp.google.com",
-       "preference": 0
+       "note": null,
+       "preference": 0,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -1758,7 +1773,10 @@
      "mx": [
       {
        "exchange": "mxavas.forpsi.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -1805,7 +1823,9 @@
      "mx": [
       {
        "exchange": "",
-       "preference": 0
+       "preference": 0,
+       "unusable_reason": "null MX",
+       "usable": false
       }
      ],
      "ns": [
@@ -1826,7 +1846,7 @@
      "why": "Resembles innoway.az (.xyz instead of .az) but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, a typical defensive registration. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
     }
    ],
-   "scan_ms": 9966,
+   "scan_ms": 9991,
    "unresolved_top": [
     {
      "ascii": "xn--nnoway-ovf.az",
@@ -1901,15 +1921,15 @@
    ]
   },
   "paypal.com": {
-   "cached_at": "2026-11-21T00:39:52Z",
+   "cached_at": "2026-11-21T00:58:00Z",
    "checked": 134,
    "counts": {
     "check_failed": 1,
     "defensive": 22,
-    "high": 31,
+    "high": 25,
     "low": 29,
     "marked": 0,
-    "medium": 40,
+    "medium": 46,
     "unresolved": 33
    },
    "domain": "paypal.com",
@@ -2229,11 +2249,17 @@
     "mx": [
      {
       "exchange": "mx1.paypalcorp.com",
-      "preference": 10
+      "note": null,
+      "preference": 10,
+      "unusable_reason": null,
+      "usable": true
      },
      {
       "exchange": "mx2.paypalcorp.com",
-      "preference": 10
+      "note": null,
+      "preference": 10,
+      "unusable_reason": null,
+      "usable": true
      }
     ],
     "ns": [
@@ -2273,15 +2299,24 @@
      "mx": [
       {
        "exchange": "mx1.mail.ovh.net",
-       "preference": 1
+       "note": null,
+       "preference": 1,
+       "unusable_reason": null,
+       "usable": true
       },
       {
        "exchange": "mx2.mail.ovh.net",
-       "preference": 5
+       "note": null,
+       "preference": 5,
+       "unusable_reason": null,
+       "usable": true
       },
       {
        "exchange": "mx3.mail.ovh.net",
-       "preference": 100
+       "note": null,
+       "preference": 100,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -2325,7 +2360,10 @@
      "mx": [
       {
        "exchange": "park-mx.above.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -2369,7 +2407,10 @@
      "mx": [
       {
        "exchange": "~",
-       "preference": 300
+       "note": null,
+       "preference": 300,
+       "unusable_reason": "not a valid hostname",
+       "usable": false
       }
      ],
      "ns": [
@@ -2387,7 +2428,7 @@
      "status": "resolves",
      "technique": "omission",
      "web": true,
-     "why": "Resembles paypal.com (missing 'a'), has MX ~ and an SPF record that authorizes senders: it can send email and receive replies."
+     "why": "Resembles paypal.com (missing 'a') and publishes SPF 'v=spf1 a -all': it can send email that passes SPF. Its MX (~) cannot receive mail."
     },
     {
      "a": [
@@ -2414,19 +2455,31 @@
      "mx": [
       {
        "exchange": "smtp.secureserver.net",
-       "preference": 0
+       "note": null,
+       "preference": 0,
+       "unusable_reason": null,
+       "usable": true
       },
       {
        "exchange": "mx02.mail.icloud.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       },
       {
        "exchange": "mx01.mail.icloud.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       },
       {
        "exchange": "mailstore1.secureserver.net",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -2448,51 +2501,7 @@
     },
     {
      "a": [
-      "64.190.63.222"
-     ],
-     "aaaa": [],
-     "ascii": "pyapal.com",
-     "defensive": false,
-     "defensive_evidence": null,
-     "detail": "'a' and 'y' swapped",
-     "dmarc": {
-      "error": null,
-      "found": false,
-      "p": null,
-      "record": null
-     },
-     "domain": "pyapal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "localhost",
-       "preference": 0
-      }
-     ],
-     "ns": [
-      "ns1.sedoparking.com",
-      "ns2.sedoparking.com"
-     ],
-     "null_mx": false,
-     "rank": 31,
-     "resolves": true,
-     "risk": "HIGH",
-     "risk_unmarked": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "transposition",
-     "web": true,
-     "why": "Resembles paypal.com ('a' and 'y' swapped) and has MX localhost: it can receive mail and reply inside a conversation."
-    },
-    {
-     "a": [
-      "172.241.213.97"
+      "212.92.104.118"
      ],
      "aaaa": [],
      "ascii": "papyal.com",
@@ -2514,12 +2523,15 @@
      "mx": [
       {
        "exchange": "mail.h-email.net",
-       "preference": 1
+       "note": null,
+       "preference": 1,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
-      "ns1.koaladns.com",
-      "ns2.koaladns.com"
+      "ns1.brainydns.com",
+      "ns2.brainydns.com"
      ],
      "null_mx": false,
      "rank": 32,
@@ -2562,23 +2574,38 @@
      "mx": [
       {
        "exchange": "aspmx.l.google.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       },
       {
        "exchange": "alt1.aspmx.l.google.com",
-       "preference": 20
+       "note": null,
+       "preference": 20,
+       "unusable_reason": null,
+       "usable": true
       },
       {
        "exchange": "alt2.aspmx.l.google.com",
-       "preference": 30
+       "note": null,
+       "preference": 30,
+       "unusable_reason": null,
+       "usable": true
       },
       {
        "exchange": "alt3.aspmx.l.google.com",
-       "preference": 40
+       "note": null,
+       "preference": 40,
+       "unusable_reason": null,
+       "usable": true
       },
       {
        "exchange": "alt4.aspmx.l.google.com",
-       "preference": 50
+       "note": null,
+       "preference": 50,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -2622,7 +2649,10 @@
      "mx": [
       {
        "exchange": "park-mx.above.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -2666,7 +2696,10 @@
      "mx": [
       {
        "exchange": "mail.laypal.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -2684,94 +2717,6 @@
      "technique": "replacement",
      "web": true,
      "why": "Resembles paypal.com ('l' for 'p' (adjacent key)), has MX mail.laypal.com and an SPF record that authorizes senders: it can send email and receive replies."
-    },
-    {
-     "a": [
-      "64.190.63.222"
-     ],
-     "aaaa": [],
-     "ascii": "pzypal.com",
-     "defensive": false,
-     "defensive_evidence": null,
-     "detail": "'z' for 'a' (adjacent key)",
-     "dmarc": {
-      "error": null,
-      "found": false,
-      "p": null,
-      "record": null
-     },
-     "domain": "pzypal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "localhost",
-       "preference": 0
-      }
-     ],
-     "ns": [
-      "ns1.sedoparking.com",
-      "ns2.sedoparking.com"
-     ],
-     "null_mx": false,
-     "rank": 54,
-     "resolves": true,
-     "risk": "HIGH",
-     "risk_unmarked": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "replacement",
-     "web": true,
-     "why": "Resembles paypal.com ('z' for 'a' (adjacent key)) and has MX localhost: it can receive mail and reply inside a conversation."
-    },
-    {
-     "a": [
-      "64.190.63.222"
-     ],
-     "aaaa": [],
-     "ascii": "paypsl.com",
-     "defensive": false,
-     "defensive_evidence": null,
-     "detail": "'s' for 'a' (adjacent key)",
-     "dmarc": {
-      "error": null,
-      "found": false,
-      "p": null,
-      "record": null
-     },
-     "domain": "paypsl.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "localhost",
-       "preference": 0
-      }
-     ],
-     "ns": [
-      "ns1.sedoparking.com",
-      "ns2.sedoparking.com"
-     ],
-     "null_mx": false,
-     "rank": 63,
-     "resolves": true,
-     "risk": "HIGH",
-     "risk_unmarked": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "replacement",
-     "web": true,
-     "why": "Resembles paypal.com ('s' for 'a' (adjacent key)) and has MX localhost: it can receive mail and reply inside a conversation."
     },
     {
      "a": [
@@ -2797,7 +2742,10 @@
      "mx": [
       {
        "exchange": "park-mx.above.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -2841,7 +2789,10 @@
      "mx": [
       {
        "exchange": "park-mx.above.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -2860,50 +2811,6 @@
      "technique": "hyphenation",
      "web": true,
      "why": "Resembles paypal.com (hyphen added: payp-al), has MX park-mx.above.com and an SPF record that authorizes senders: it can send email and receive replies."
-    },
-    {
-     "a": [
-      "208.91.196.152"
-     ],
-     "aaaa": [],
-     "ascii": "poaypal.com",
-     "defensive": false,
-     "defensive_evidence": null,
-     "detail": "extra 'o' after 'p' (adjacent key)",
-     "dmarc": {
-      "error": null,
-      "found": false,
-      "p": null,
-      "record": null
-     },
-     "domain": "poaypal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "~",
-       "preference": 300
-      }
-     ],
-     "ns": [
-      "sk.s7.ans1.ns147.klczy.com",
-      "sk.s7.ans2.ns147.klczy.com"
-     ],
-     "null_mx": false,
-     "rank": 75,
-     "resolves": true,
-     "risk": "HIGH",
-     "risk_unmarked": "HIGH",
-     "spf": null,
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "insertion",
-     "web": true,
-     "why": "Resembles paypal.com (extra 'o' after 'p' (adjacent key)) and has MX ~: it can receive mail and reply inside a conversation."
     },
     {
      "a": [
@@ -2929,7 +2836,10 @@
      "mx": [
       {
        "exchange": "park-mx.above.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -2973,7 +2883,10 @@
      "mx": [
       {
        "exchange": "park-mx.above.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -3017,7 +2930,10 @@
      "mx": [
       {
        "exchange": "park-mx.above.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -3061,7 +2977,10 @@
      "mx": [
       {
        "exchange": "park-mx.above.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -3105,7 +3024,10 @@
      "mx": [
       {
        "exchange": "park-mx.above.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -3149,7 +3071,10 @@
      "mx": [
       {
        "exchange": "mx156.hostedmxserver.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -3193,7 +3118,10 @@
      "mx": [
       {
        "exchange": "park-mx.above.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -3212,50 +3140,6 @@
      "technique": "insertion",
      "web": true,
      "why": "Resembles paypal.com (extra 'h' after 'y' (adjacent key)), has MX park-mx.above.com and an SPF record that authorizes senders: it can send email and receive replies."
-    },
-    {
-     "a": [
-      "64.190.63.222"
-     ],
-     "aaaa": [],
-     "ascii": "paypoal.com",
-     "defensive": false,
-     "defensive_evidence": null,
-     "detail": "extra 'o' after 'p' (adjacent key)",
-     "dmarc": {
-      "error": null,
-      "found": false,
-      "p": null,
-      "record": null
-     },
-     "domain": "paypoal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "localhost",
-       "preference": 0
-      }
-     ],
-     "ns": [
-      "ns1.sedoparking.com",
-      "ns2.sedoparking.com"
-     ],
-     "null_mx": false,
-     "rank": 95,
-     "resolves": true,
-     "risk": "HIGH",
-     "risk_unmarked": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "insertion",
-     "web": true,
-     "why": "Resembles paypal.com (extra 'o' after 'p' (adjacent key)) and has MX localhost: it can receive mail and reply inside a conversation."
     },
     {
      "a": [
@@ -3281,7 +3165,10 @@
      "mx": [
       {
        "exchange": "mx156.hostedmxserver.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -3325,7 +3212,10 @@
      "mx": [
       {
        "exchange": "park-mx.above.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -3369,7 +3259,10 @@
      "mx": [
       {
        "exchange": "park-mx.above.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -3452,7 +3345,10 @@
      "mx": [
       {
        "exchange": "mx156.hostedmxserver.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -3474,7 +3370,7 @@
     },
     {
      "a": [
-      "212.92.105.210"
+      "212.92.105.218"
      ],
      "aaaa": [],
      "ascii": "paypakl.com",
@@ -3496,7 +3392,10 @@
      "mx": [
       {
        "exchange": "mail.h-email.net",
-       "preference": 1
+       "note": null,
+       "preference": 1,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -3515,50 +3414,6 @@
      "technique": "insertion",
      "web": true,
      "why": "Resembles paypal.com (extra 'k' before 'l' (adjacent key)), has MX mail.h-email.net and an SPF record that authorizes senders: it can send email and receive replies."
-    },
-    {
-     "a": [
-      "208.91.196.152"
-     ],
-     "aaaa": [],
-     "ascii": "secure-paypal.com",
-     "defensive": false,
-     "defensive_evidence": null,
-     "detail": "'secure' added before the name",
-     "dmarc": {
-      "error": null,
-      "found": false,
-      "p": null,
-      "record": null
-     },
-     "domain": "secure-paypal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "~",
-       "preference": 300
-      }
-     ],
-     "ns": [
-      "sk.s7.ans1.ns147.klczy.com",
-      "sk.s7.ans2.ns147.klczy.com"
-     ],
-     "null_mx": false,
-     "rank": 115,
-     "resolves": true,
-     "risk": "HIGH",
-     "risk_unmarked": "HIGH",
-     "spf": null,
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "keyword",
-     "web": true,
-     "why": "Resembles paypal.com ('secure' added before the name) and has MX ~: it can receive mail and reply inside a conversation."
     },
     {
      "a": [],
@@ -3582,7 +3437,10 @@
      "mx": [
       {
        "exchange": "mxdm-ap-southeast-1.aliyun.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -3624,7 +3482,10 @@
      "mx": [
       {
        "exchange": "mailpaypal-com01b.mail.protection.outlook.com",
-       "preference": 0
+       "note": null,
+       "preference": 0,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -3727,7 +3588,7 @@
     },
     {
      "a": [
-      "78.157.209.174"
+      "212.7.194.67"
      ],
      "aaaa": [],
      "ascii": "apypal.com",
@@ -3748,8 +3609,8 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.milesmx.com",
-      "ns2.milesmx.com"
+      "ns1.hastydns.com",
+      "ns2.hastydns.com"
      ],
      "null_mx": false,
      "rank": 30,
@@ -3762,11 +3623,58 @@
      "status": "resolves",
      "technique": "transposition",
      "web": true,
-     "why": "Resembles paypal.com ('p' and 'a' swapped) and points to a web server (78.157.209.174) but has no mail setup."
+     "why": "Resembles paypal.com ('p' and 'a' swapped) and points to a web server (212.7.194.67) but has no mail setup."
     },
     {
      "a": [
-      "212.92.105.219"
+      "64.190.63.222"
+     ],
+     "aaaa": [],
+     "ascii": "pyapal.com",
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'a' and 'y' swapped",
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "domain": "pyapal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "localhost",
+       "note": null,
+       "preference": 0,
+       "unusable_reason": "localhost",
+       "usable": false
+      }
+     ],
+     "ns": [
+      "ns1.sedoparking.com",
+      "ns2.sedoparking.com"
+     ],
+     "null_mx": false,
+     "rank": 31,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "transposition",
+     "web": true,
+     "why": "Resembles paypal.com ('a' and 'y' swapped), but its MX (localhost) cannot receive mail. It points to a web server (64.190.63.222)."
+    },
+    {
+     "a": [
+      "212.92.105.210"
      ],
      "aaaa": [],
      "ascii": "payapl.com",
@@ -3801,11 +3709,11 @@
      "status": "resolves",
      "technique": "transposition",
      "web": true,
-     "why": "Resembles paypal.com ('p' and 'a' swapped) and points to a web server (212.92.105.219) but has no mail setup."
+     "why": "Resembles paypal.com ('p' and 'a' swapped) and points to a web server (212.92.105.210) but has no mail setup."
     },
     {
      "a": [
-      "212.7.194.53"
+      "212.7.194.68"
      ],
      "aaaa": [],
      "ascii": "peypal.com",
@@ -3840,7 +3748,7 @@
      "status": "resolves",
      "technique": "vowel_swap",
      "web": true,
-     "why": "Resembles paypal.com ('e' for 'a') and points to a web server (212.7.194.53) but has no mail setup."
+     "why": "Resembles paypal.com ('e' for 'a') and points to a web server (212.7.194.68) but has no mail setup."
     },
     {
      "a": [
@@ -3928,7 +3836,7 @@
     },
     {
      "a": [
-      "78.41.207.24"
+      "78.41.207.27"
      ],
      "aaaa": [],
      "ascii": "paypel.com",
@@ -3963,7 +3871,7 @@
      "status": "resolves",
      "technique": "vowel_swap",
      "web": true,
-     "why": "Resembles paypal.com ('e' for 'a') and points to a web server (78.41.207.24) but has no mail setup."
+     "why": "Resembles paypal.com ('e' for 'a') and points to a web server (78.41.207.27) but has no mail setup."
     },
     {
      "a": [
@@ -4006,7 +3914,7 @@
     },
     {
      "a": [
-      "78.157.209.174"
+      "78.157.209.172"
      ],
      "aaaa": [],
      "ascii": "oaypal.com",
@@ -4041,7 +3949,7 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('o' for 'p' (adjacent key)) and points to a web server (78.157.209.174) but has no mail setup."
+     "why": "Resembles paypal.com ('o' for 'p' (adjacent key)) and points to a web server (78.157.209.172) but has no mail setup."
     },
     {
      "a": [
@@ -4085,7 +3993,7 @@
     },
     {
      "a": [
-      "85.17.5.67"
+      "64.31.3.228"
      ],
      "aaaa": [],
      "ascii": "pwypal.com",
@@ -4120,7 +4028,7 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('w' for 'a' (adjacent key)) and points to a web server (85.17.5.67) but has no mail setup."
+     "why": "Resembles paypal.com ('w' for 'a' (adjacent key)) and points to a web server (64.31.3.228) but has no mail setup."
     },
     {
      "a": [
@@ -4163,7 +4071,54 @@
     },
     {
      "a": [
-      "78.157.209.172"
+      "64.190.63.222"
+     ],
+     "aaaa": [],
+     "ascii": "pzypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'z' for 'a' (adjacent key)",
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "domain": "pzypal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "localhost",
+       "note": null,
+       "preference": 0,
+       "unusable_reason": "localhost",
+       "usable": false
+      }
+     ],
+     "ns": [
+      "ns1.sedoparking.com",
+      "ns2.sedoparking.com"
+     ],
+     "null_mx": false,
+     "rank": 54,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "replacement",
+     "web": true,
+     "why": "Resembles paypal.com ('z' for 'a' (adjacent key)), but its MX (localhost) cannot receive mail. It points to a web server (64.190.63.222)."
+    },
+    {
+     "a": [
+      "23.82.16.53"
      ],
      "aaaa": [],
      "ascii": "patpal.com",
@@ -4184,8 +4139,8 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.domainmx.com",
-      "ns2.domainmx.com"
+      "ns1.milesmx.com",
+      "ns2.milesmx.com"
      ],
      "null_mx": false,
      "rank": 55,
@@ -4198,11 +4153,11 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('t' for 'y' (adjacent key)) and points to a web server (78.157.209.172) but has no mail setup."
+     "why": "Resembles paypal.com ('t' for 'y' (adjacent key)) and points to a web server (23.82.16.53) but has no mail setup."
     },
     {
      "a": [
-      "85.17.5.66"
+      "64.31.3.226"
      ],
      "aaaa": [],
      "ascii": "paupal.com",
@@ -4223,8 +4178,8 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.rentondc.com",
-      "ns2.rentondc.com"
+      "ns1.dingodns.com",
+      "ns2.dingodns.com"
      ],
      "null_mx": false,
      "rank": 56,
@@ -4237,11 +4192,11 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('u' for 'y' (adjacent key)) and points to a web server (85.17.5.66) but has no mail setup."
+     "why": "Resembles paypal.com ('u' for 'y' (adjacent key)) and points to a web server (64.31.3.226) but has no mail setup."
     },
     {
      "a": [
-      "78.41.207.20"
+      "23.92.212.164"
      ],
      "aaaa": [],
      "ascii": "payoal.com",
@@ -4276,11 +4231,11 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('o' for 'p' (adjacent key)) and points to a web server (78.41.207.20) but has no mail setup."
+     "why": "Resembles paypal.com ('o' for 'p' (adjacent key)) and points to a web server (23.92.212.164) but has no mail setup."
     },
     {
      "a": [
-      "64.31.3.229"
+      "64.31.3.230"
      ],
      "aaaa": [],
      "ascii": "paylal.com",
@@ -4315,11 +4270,11 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('l' for 'p' (adjacent key)) and points to a web server (64.31.3.229) but has no mail setup."
+     "why": "Resembles paypal.com ('l' for 'p' (adjacent key)) and points to a web server (64.31.3.230) but has no mail setup."
     },
     {
      "a": [
-      "85.17.5.66"
+      "85.17.5.76"
      ],
      "aaaa": [],
      "ascii": "paypql.com",
@@ -4354,11 +4309,11 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('q' for 'a' (adjacent key)) and points to a web server (85.17.5.66) but has no mail setup."
+     "why": "Resembles paypal.com ('q' for 'a' (adjacent key)) and points to a web server (85.17.5.76) but has no mail setup."
     },
     {
      "a": [
-      "212.92.104.115"
+      "208.115.249.238"
      ],
      "aaaa": [],
      "ascii": "paypwl.com",
@@ -4379,8 +4334,8 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.kirklanddc.com",
-      "ns2.kirklanddc.com"
+      "ns1.magpiedns.com",
+      "ns2.magpiedns.com"
      ],
      "null_mx": false,
      "rank": 62,
@@ -4393,11 +4348,58 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('w' for 'a' (adjacent key)) and points to a web server (212.92.104.115) but has no mail setup."
+     "why": "Resembles paypal.com ('w' for 'a' (adjacent key)) and points to a web server (208.115.249.238) but has no mail setup."
     },
     {
      "a": [
-      "85.17.5.65"
+      "64.190.63.222"
+     ],
+     "aaaa": [],
+     "ascii": "paypsl.com",
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'s' for 'a' (adjacent key)",
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "domain": "paypsl.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "localhost",
+       "note": null,
+       "preference": 0,
+       "unusable_reason": "localhost",
+       "usable": false
+      }
+     ],
+     "ns": [
+      "ns1.sedoparking.com",
+      "ns2.sedoparking.com"
+     ],
+     "null_mx": false,
+     "rank": 63,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "replacement",
+     "web": true,
+     "why": "Resembles paypal.com ('s' for 'a' (adjacent key)), but its MX (localhost) cannot receive mail. It points to a web server (64.190.63.222)."
+    },
+    {
+     "a": [
+      "64.31.3.227"
      ],
      "aaaa": [],
      "ascii": "paypzl.com",
@@ -4418,8 +4420,8 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.rentondc.com",
-      "ns2.rentondc.com"
+      "ns1.dingodns.com",
+      "ns2.dingodns.com"
      ],
      "null_mx": false,
      "rank": 64,
@@ -4432,11 +4434,11 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('z' for 'a' (adjacent key)) and points to a web server (85.17.5.65) but has no mail setup."
+     "why": "Resembles paypal.com ('z' for 'a' (adjacent key)) and points to a web server (64.31.3.227) but has no mail setup."
     },
     {
      "a": [
-      "78.41.207.39"
+      "78.41.207.26"
      ],
      "aaaa": [],
      "ascii": "paypao.com",
@@ -4471,7 +4473,7 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('o' for 'l' (adjacent key)) and points to a web server (78.41.207.39) but has no mail setup."
+     "why": "Resembles paypal.com ('o' for 'l' (adjacent key)) and points to a web server (78.41.207.26) but has no mail setup."
     },
     {
      "a": [
@@ -4553,7 +4555,54 @@
     },
     {
      "a": [
-      "5.79.75.210"
+      "208.91.196.152"
+     ],
+     "aaaa": [],
+     "ascii": "poaypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "extra 'o' after 'p' (adjacent key)",
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "domain": "poaypal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "~",
+       "note": null,
+       "preference": 300,
+       "unusable_reason": "not a valid hostname",
+       "usable": false
+      }
+     ],
+     "ns": [
+      "sk.s7.ans1.ns147.klczy.com",
+      "sk.s7.ans2.ns147.klczy.com"
+     ],
+     "null_mx": false,
+     "rank": 75,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "insertion",
+     "web": true,
+     "why": "Resembles paypal.com (extra 'o' after 'p' (adjacent key)), but its MX (~) cannot receive mail. It points to a web server (208.91.196.152)."
+    },
+    {
+     "a": [
+      "37.48.72.213"
      ],
      "aaaa": [],
      "ascii": "lpaypal.com",
@@ -4588,11 +4637,11 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'l' before 'p' (adjacent key)) and points to a web server (5.79.75.210) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'l' before 'p' (adjacent key)) and points to a web server (37.48.72.213) but has no mail setup."
     },
     {
      "a": [
-      "77.247.182.243"
+      "77.247.182.250"
      ],
      "aaaa": [],
      "ascii": "pqaypal.com",
@@ -4627,11 +4676,11 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'q' before 'a' (adjacent key)) and points to a web server (77.247.182.243) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'q' before 'a' (adjacent key)) and points to a web server (77.247.182.250) but has no mail setup."
     },
     {
      "a": [
-      "23.92.212.164"
+      "78.41.207.24"
      ],
      "aaaa": [],
      "ascii": "paqypal.com",
@@ -4666,7 +4715,7 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'q' after 'a' (adjacent key)) and points to a web server (23.92.212.164) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'q' after 'a' (adjacent key)) and points to a web server (78.41.207.24) but has no mail setup."
     },
     {
      "a": [
@@ -4709,7 +4758,7 @@
     },
     {
      "a": [
-      "77.247.182.251"
+      "77.247.182.247"
      ],
      "aaaa": [],
      "ascii": "pahypal.com",
@@ -4744,11 +4793,11 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'h' before 'y' (adjacent key)) and points to a web server (77.247.182.251) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'h' before 'y' (adjacent key)) and points to a web server (77.247.182.247) but has no mail setup."
     },
     {
      "a": [
-      "78.157.209.172"
+      "78.157.209.171"
      ],
      "aaaa": [],
      "ascii": "payopal.com",
@@ -4783,11 +4832,58 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'o' before 'p' (adjacent key)) and points to a web server (78.157.209.172) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'o' before 'p' (adjacent key)) and points to a web server (78.157.209.171) but has no mail setup."
     },
     {
      "a": [
-      "78.157.209.174"
+      "64.190.63.222"
+     ],
+     "aaaa": [],
+     "ascii": "paypoal.com",
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "extra 'o' after 'p' (adjacent key)",
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "domain": "paypoal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "localhost",
+       "note": null,
+       "preference": 0,
+       "unusable_reason": "localhost",
+       "usable": false
+      }
+     ],
+     "ns": [
+      "ns1.sedoparking.com",
+      "ns2.sedoparking.com"
+     ],
+     "null_mx": false,
+     "rank": 95,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "insertion",
+     "web": true,
+     "why": "Resembles paypal.com (extra 'o' after 'p' (adjacent key)), but its MX (localhost) cannot receive mail. It points to a web server (64.190.63.222)."
+    },
+    {
+     "a": [
+      "78.157.209.173"
      ],
      "aaaa": [],
      "ascii": "paypaql.com",
@@ -4822,7 +4918,7 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'q' after 'a' (adjacent key)) and points to a web server (78.157.209.174) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'q' after 'a' (adjacent key)) and points to a web server (78.157.209.173) but has no mail setup."
     },
     {
      "a": [
@@ -5042,7 +5138,7 @@
     },
     {
      "a": [
-      "78.41.207.19"
+      "78.41.207.21"
      ],
      "aaaa": [],
      "ascii": "paypalk.com",
@@ -5077,7 +5173,54 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'k' after 'l' (adjacent key)) and points to a web server (78.41.207.19) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'k' after 'l' (adjacent key)) and points to a web server (78.41.207.21) but has no mail setup."
+    },
+    {
+     "a": [
+      "208.91.196.152"
+     ],
+     "aaaa": [],
+     "ascii": "secure-paypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'secure' added before the name",
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "domain": "secure-paypal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "~",
+       "note": null,
+       "preference": 300,
+       "unusable_reason": "not a valid hostname",
+       "usable": false
+      }
+     ],
+     "ns": [
+      "sk.s7.ans1.ns147.klczy.com",
+      "sk.s7.ans2.ns147.klczy.com"
+     ],
+     "null_mx": false,
+     "rank": 115,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "keyword",
+     "web": true,
+     "why": "Resembles paypal.com ('secure' added before the name), but its MX (~) cannot receive mail. It points to a web server (208.91.196.152)."
     },
     {
      "a": [
@@ -5308,11 +5451,14 @@
      "likely_yours": false,
      "likely_yours_reason": null,
      "locked_down": false,
-     "mail_ready": true,
+     "mail_ready": false,
      "mx": [
       {
        "exchange": "bh.markmonitor.com",
-       "preference": 1
+       "note": null,
+       "preference": 1,
+       "unusable_reason": "does not resolve",
+       "usable": false
       }
      ],
      "ns": [
@@ -5328,7 +5474,7 @@
      "rank": 7,
      "resolves": true,
      "risk": "LOW",
-     "risk_unmarked": "HIGH",
+     "risk_unmarked": "MEDIUM",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -5361,11 +5507,14 @@
      "likely_yours": false,
      "likely_yours_reason": null,
      "locked_down": false,
-     "mail_ready": true,
+     "mail_ready": false,
      "mx": [
       {
        "exchange": "bh.markmonitor.com",
-       "preference": 1
+       "note": null,
+       "preference": 1,
+       "unusable_reason": "does not resolve",
+       "usable": false
       }
      ],
      "ns": [
@@ -5381,7 +5530,7 @@
      "rank": 9,
      "resolves": true,
      "risk": "LOW",
-     "risk_unmarked": "HIGH",
+     "risk_unmarked": "MEDIUM",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -5414,11 +5563,14 @@
      "likely_yours": false,
      "likely_yours_reason": null,
      "locked_down": false,
-     "mail_ready": true,
+     "mail_ready": false,
      "mx": [
       {
        "exchange": "bh.markmonitor.com",
-       "preference": 1
+       "note": null,
+       "preference": 1,
+       "unusable_reason": "does not resolve",
+       "usable": false
       }
      ],
      "ns": [
@@ -5434,7 +5586,7 @@
      "rank": 10,
      "resolves": true,
      "risk": "LOW",
-     "risk_unmarked": "HIGH",
+     "risk_unmarked": "MEDIUM",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -5469,11 +5621,17 @@
      "mx": [
       {
        "exchange": "mx1.paypalcorp.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       },
       {
        "exchange": "mx2.paypalcorp.com",
-       "preference": 10
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
       }
      ],
      "ns": [
@@ -5691,11 +5849,14 @@
      "likely_yours": false,
      "likely_yours_reason": null,
      "locked_down": false,
-     "mail_ready": true,
+     "mail_ready": false,
      "mx": [
       {
        "exchange": "bh.markmonitor.com",
-       "preference": 1
+       "note": null,
+       "preference": 1,
+       "unusable_reason": "does not resolve",
+       "usable": false
       }
      ],
      "ns": [
@@ -5706,7 +5867,7 @@
      "rank": 18,
      "resolves": true,
      "risk": "LOW",
-     "risk_unmarked": "HIGH",
+     "risk_unmarked": "MEDIUM",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -5739,11 +5900,14 @@
      "likely_yours": false,
      "likely_yours_reason": null,
      "locked_down": false,
-     "mail_ready": true,
+     "mail_ready": false,
      "mx": [
       {
        "exchange": "bh.markmonitor.com",
-       "preference": 1
+       "note": null,
+       "preference": 1,
+       "unusable_reason": "does not resolve",
+       "usable": false
       }
      ],
      "ns": [
@@ -5754,7 +5918,7 @@
      "rank": 19,
      "resolves": true,
      "risk": "LOW",
-     "risk_unmarked": "HIGH",
+     "risk_unmarked": "MEDIUM",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -5791,7 +5955,9 @@
      "mx": [
       {
        "exchange": "",
-       "preference": 0
+       "preference": 0,
+       "unusable_reason": "null MX",
+       "usable": false
       }
      ],
      "ns": [
@@ -5835,11 +6001,14 @@
      "likely_yours": false,
      "likely_yours_reason": null,
      "locked_down": false,
-     "mail_ready": true,
+     "mail_ready": false,
      "mx": [
       {
        "exchange": "bh.markmonitor.com",
-       "preference": 1
+       "note": null,
+       "preference": 1,
+       "unusable_reason": "does not resolve",
+       "usable": false
       }
      ],
      "ns": [
@@ -5855,7 +6024,7 @@
      "rank": 35,
      "resolves": true,
      "risk": "LOW",
-     "risk_unmarked": "HIGH",
+     "risk_unmarked": "MEDIUM",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -5888,11 +6057,14 @@
      "likely_yours": false,
      "likely_yours_reason": null,
      "locked_down": false,
-     "mail_ready": true,
+     "mail_ready": false,
      "mx": [
       {
        "exchange": "bh.markmonitor.com",
-       "preference": 1
+       "note": null,
+       "preference": 1,
+       "unusable_reason": "does not resolve",
+       "usable": false
       }
      ],
      "ns": [
@@ -5908,7 +6080,7 @@
      "rank": 36,
      "resolves": true,
      "risk": "LOW",
-     "risk_unmarked": "HIGH",
+     "risk_unmarked": "MEDIUM",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -5941,11 +6113,14 @@
      "likely_yours": false,
      "likely_yours_reason": null,
      "locked_down": false,
-     "mail_ready": true,
+     "mail_ready": false,
      "mx": [
       {
        "exchange": "bh.markmonitor.com",
-       "preference": 1
+       "note": null,
+       "preference": 1,
+       "unusable_reason": "does not resolve",
+       "usable": false
       }
      ],
      "ns": [
@@ -5961,7 +6136,7 @@
      "rank": 37,
      "resolves": true,
      "risk": "LOW",
-     "risk_unmarked": "HIGH",
+     "risk_unmarked": "MEDIUM",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -5994,11 +6169,14 @@
      "likely_yours": false,
      "likely_yours_reason": null,
      "locked_down": false,
-     "mail_ready": true,
+     "mail_ready": false,
      "mx": [
       {
        "exchange": "bh.markmonitor.com",
-       "preference": 1
+       "note": null,
+       "preference": 1,
+       "unusable_reason": "does not resolve",
+       "usable": false
       }
      ],
      "ns": [
@@ -6014,7 +6192,7 @@
      "rank": 38,
      "resolves": true,
      "risk": "LOW",
-     "risk_unmarked": "HIGH",
+     "risk_unmarked": "MEDIUM",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -6144,7 +6322,9 @@
      "mx": [
       {
        "exchange": "",
-       "preference": 0
+       "preference": 0,
+       "unusable_reason": "null MX",
+       "usable": false
       }
      ],
      "ns": [
@@ -6189,7 +6369,9 @@
      "mx": [
       {
        "exchange": "",
-       "preference": 0
+       "preference": 0,
+       "unusable_reason": "null MX",
+       "usable": false
       }
      ],
      "ns": [
@@ -6234,7 +6416,9 @@
      "mx": [
       {
        "exchange": "",
-       "preference": 0
+       "preference": 0,
+       "unusable_reason": "null MX",
+       "usable": false
       }
      ],
      "ns": [
@@ -6504,7 +6688,9 @@
      "mx": [
       {
        "exchange": "",
-       "preference": 0
+       "preference": 0,
+       "unusable_reason": "null MX",
+       "usable": false
       }
      ],
      "ns": [
@@ -6591,11 +6777,14 @@
      "likely_yours": false,
      "likely_yours_reason": null,
      "locked_down": false,
-     "mail_ready": true,
+     "mail_ready": false,
      "mx": [
       {
        "exchange": "bh.markmonitor.com",
-       "preference": 1
+       "note": null,
+       "preference": 1,
+       "unusable_reason": "does not resolve",
+       "usable": false
       }
      ],
      "ns": [
@@ -6611,7 +6800,7 @@
      "rank": 133,
      "resolves": true,
      "risk": "LOW",
-     "risk_unmarked": "HIGH",
+     "risk_unmarked": "MEDIUM",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -6621,7 +6810,7 @@
      "why": "Resembles paypal.com; its mail servers are at MarkMonitor (bh.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
     }
    ],
-   "scan_ms": 10380,
+   "scan_ms": 12913,
    "unresolved_top": [
     {
      "ascii": "xn--aypal-uye.com",

@@ -105,7 +105,7 @@
                   "likely_yours", "mark", "mx", "spf", "dmarc_p", "web", "why"];
     const rows = (data.results || []).map((r) => [r.domain, r.ascii, r.technique, r.detail, "resolves", r.risk, r.risk_unmarked,
       r.defensive ? "yes" : "no", r.likely_yours ? "yes" : "no", r.mark || "",
-      (r.mx || []).map((h) => h.exchange || ".").join(" "), r.spf || "", r.dmarc && r.dmarc.found ? r.dmarc.p : "",
+      (r.mx || []).map((h) => (h.exchange || ".") + (h.usable === false && h.exchange ? " (unusable: " + h.unusable_reason + ")" : "")).join(" "), r.spf || "", r.dmarc && r.dmarc.found ? r.dmarc.p : "",
       r.web ? "yes" : "no", r.why]);
     (data.not_resolving || []).forEach((r) => rows.push([r.domain, r.ascii, r.technique, r.detail, r.status, "", "", "", "", "",
       "", "", "", "", r.error || ""]));

@@ -232,3 +232,16 @@ def test_embed_mode_hides_the_page_frame():
     (_, html), = call(("GET", f"/lookalike?embed=1&domain={DOMAIN}", None))
     assert "la-embed" in html and '<header class="fs-top' not in html and 'id="la-form"' not in html
     assert "Check lookalikes" in html
+
+def test_junk_mx_is_shown_as_unusable_in_the_table(monkeypatch):
+    from tests.test_lookalike import JUNK_ZONE
+    monkeypatch.setattr(lookalike, "generate", lambda d, limit=300: {
+        "domain": d, "org_domain": DOMAIN, "generated": 2, "error": None,
+        "candidates": [{"domain": n, "ascii": n, "technique": "omission", "detail": "test", "rank": i}
+                       for i, n in enumerate(["northwlnd.example", "northwind.org"])]})
+    result = scan(DOMAIN, resolver=fake_resolver(zone=JUNK_ZONE, timeouts=[]), concurrency=4)
+    db.save_lookalike_scan(DOMAIN, result)
+    (_, html), = call(("GET", f"/lookalike/results?domain={DOMAIN}", None))
+    row = re.search(r'data-ascii="northwlnd.example">.*?</tr>', html, re.S).group(0)
+    assert '<span class="la-junk">unusable</span>' in row and ">localhost</div>" in row and 'title="localhost"' in row
+    assert counter(html, "mail") == 1                       # only northwind.org (public MX)

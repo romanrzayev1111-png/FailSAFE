@@ -64,6 +64,13 @@
     "northwindexample.com": {
       "NS": ["ns1.parking.example."],
       "A": ["203.0.113.9"]
-    }
+    },
+    "mail.northwind.example": {"A": ["185.15.58.10"]},
+    "mail.n0rthwind.example": {"A": ["185.15.58.11"]},
+    "mx.mailhost.example": {"A": ["185.15.58.12"], "AAAA": ["2a00:1450:4001:80b::1a"]},
+    "aspmx.l.google.com": {"A": ["142.250.1.27"]},
+    "alt1.aspmx.l.google.com": {"A": ["142.250.2.27"]},
+    "bh.markmonitor.com": {"A": ["64.124.14.40"]},
+    "mx.markmonitor.com.example": {"A": ["185.15.58.13"]}
   }
 }

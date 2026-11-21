@@ -57,11 +57,13 @@
       <tbody>
       {% for r in r0.results %}
         {% set real_mx = r.mx|selectattr("exchange")|list %}
+        {% set junk_mx = real_mx|selectattr("usable", "sameas", false)|list %}
         <tr class="la-row la-b-{{ la_bucket(r) }}{% if r.mark %} la-marked{% endif %}" data-ascii="{{ r.ascii }}">
           <td class="la-name"><span class="t1">{{ r.domain }}</span>
             {% if r.ascii != r.domain %}<div class="la-puny">{{ r.ascii }}</div>{% endif %}</td>
           <td><div class="t1">{{ la_technique.get(r.technique, r.technique) }}</div><div class="la-detail">{{ r.detail }}</div></td>
-          <td class="la-yn">{% if r.null_mx %}null{% elif real_mx %}yes{% else %}no{% endif %}</td>
+          <td class="la-yn">{% if r.null_mx %}null{% elif real_mx|length > junk_mx|length %}yes{% elif junk_mx %}<span class="la-junk">unusable</span>
+            {% for h in junk_mx[:2] %}<div class="la-detail" title="{{ h.unusable_reason }}">{{ h.exchange }}</div>{% endfor %}{% else %}no{% endif %}</td>
           <td class="la-yn">{% if r.spf_authorizes %}yes{% elif r.spf %}-all{% else %}no{% endif %}</td>
           <td class="la-yn">{% if r.dmarc and r.dmarc.found %}p={{ r.dmarc.p or "?" }}{% else %}no{% endif %}</td>
           <td class="la-yn">{{ "yes" if r.web else "no" }}</td>
