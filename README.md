@@ -392,13 +392,18 @@ ruff.toml            lint config; requirements-dev.txt adds pytest + ruff
 
 ## Team
 
-| GitHub | Name | Role |
+| Name | Role | GitHub |
 |---|---|---|
-| [URLeeo](https://github.com/URLeeo) | Aslan | owner |
-| [RRaul7](https://github.com/RRaul7) | &lt;name&gt; | &lt;role&gt; |
-| [romanrzayev1111-png](https://github.com/romanrzayev1111-png) | Roman Rzayev | &lt;role&gt; |
-| [nuray-guliyeva](https://github.com/nuray-guliyeva) | &lt;name&gt; | &lt;role&gt; |
-| [thedarkmind_90](https://github.com/thedarkmind_90) | &lt;name&gt; | &lt;role&gt; |
+| Roman Rzayev | Team Captain | [romanrzayev1111-png](https://github.com/romanrzayev1111-png) |
+| Aslan Mammadzada | Software Engineer | [URLeeo](https://github.com/URLeeo) (repository owner) |
+| Raul Asgerov | Team Member | [RRaul7](https://github.com/RRaul7) |
+| Nuray Quliyeva | Hackathon lab challenges (extra-credit track) | [nuray-guliyeva](https://github.com/nuray-guliyeva) |
+| Sevinc Haciyeva | Hackathon lab challenges (extra-credit track) | — |
+| Selcan Mamedova | Team Member | — |
+
+## License
+
+No license is granted; all rights reserved by the team.
 
 ## Palette
 
