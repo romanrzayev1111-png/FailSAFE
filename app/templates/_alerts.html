@@ -2,7 +2,7 @@
    Self-contained (own scoped styles and script, no framework classes) so it can be included
    in any version of dashboard.html with a single line. Data comes from GET /api/changes. #}
 <style>
-  .fsm { margin: 16px 0; border: 1px solid #30353c; background: #111316; font: 12.5px/1.45 ui-monospace, Consolas, monospace; color: #e8eaed; }
+  .fsm { margin: 16px var(--gutter, 24px); border: 1px solid #30353c; background: #111316; font: 12.5px/1.45 ui-monospace, Consolas, monospace; color: #e8eaed; }
   .fsm-h { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; padding: 6px 12px; border-bottom: 1px solid #30353c; }
   .fsm-h b { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
   .fsm-h span { color: #8a9099; font-size: 11px; }
@@ -19,6 +19,7 @@
   .fsm-desc { font-family: "Segoe UI", system-ui, sans-serif; font-size: 13px; color: #e8eaed; }
   .fsm-time { color: #6d737c; font-size: 11px; white-space: nowrap; }
   .fsm-seed { margin-left: 6px; padding: 0 5px; border: 1px solid #a38fff; color: #a38fff; font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+  .fsm-acked { opacity: .5; }
   .fsm-empty { padding: 6px 12px; color: #8a9099; }
   .fsm-mark { display: inline-block; margin-left: 8px; padding: 0 5px; border: 1px solid #f2b52e; color: #f2b52e; font: 700 10px ui-monospace, Consolas, monospace; letter-spacing: .06em; text-transform: uppercase; vertical-align: 1px; }
 </style>
@@ -64,14 +65,14 @@
         : "scheduler off" + (mon.reason ? " (" + mon.reason + ")" : "");
       document.getElementById("fsm-meta").textContent = data.count + " recent · " + meta;
       list.replaceChildren(...(data.events.length ? data.events.map((e) => {
-        const row = el("div", "fsm-row");
+        const row = el("div", "fsm-row" + (e.acknowledged_at ? " fsm-acked" : ""));
         row.append(el("span", "fsm-sev fsm-" + e.severity, e.severity));
         const d = el("span", "fsm-dom", e.domain);
         row.append(d);
         const desc = el("span", "fsm-desc", e.description);
         if (e.seeded) { const s = el("span", "fsm-seed", "SEEDED DEMO DATA"); s.title = "Compared against an earlier scan written by scripts/seed_drift.py, not a real past scan"; desc.append(s); }
         row.append(desc);
-        row.append(el("span", "fsm-time", when(e.detected_at)));
+        row.append(el("span", "fsm-time", when(e.detected_at) + (e.acknowledged_at ? " · ack" : "")));
         return row;
       }) : [el("div", "fsm-empty", "No posture changes recorded yet.")]));
       markRows();
@@ -85,6 +86,7 @@
     if (body) new MutationObserver(markRows).observe(body, { childList: true });
     load();
     setInterval(load, 15000);
+    window.addEventListener("fs:events-changed", load);
   }
   // The strip may be included above the table: wait for the whole page before looking for #rows.
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();

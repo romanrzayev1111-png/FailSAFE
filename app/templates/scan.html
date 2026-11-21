@@ -110,9 +110,36 @@
     rep.target = "_blank";
     rep.rel = "noopener";
     meta.append(rep);
+    meta.append(watchButton(r.scanned_domain || r.domain));
     body.append(meta);
     box.append(body);
     return box;
+  }
+
+  // "Watch this domain": a scheduled watch with the 24 h default; shows "Watching" once one exists.
+  function watchButton(domain) {
+    const b = el("button", "fs-btn sm", "Watch this domain");
+    b.type = "button";
+    const watching = () => {
+      b.textContent = "Watching"; b.disabled = true; b.className = "fs-tag";
+      b.style.cssText = "--st:var(--accent);background:none;cursor:default";
+      b.title = "This domain is watched · manage it on Portfolio";
+    };
+    fetch("/api/watches").then((r) => r.json()).then((d) => {
+      if ((d.watches || []).some((w) => w.domain === domain)) watching();
+    }).catch(() => {});
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        const r = await fetch("/api/watches", { method: "POST", headers: { "Content-Type": "application/json" },
+                                                body: JSON.stringify({ domain, interval_seconds: 86400 }) });
+        if (r.ok || r.status === 409) { watching(); return; }
+        const d = await r.json().catch(() => ({}));
+        showError(d.error || ("could not add the watch (HTTP " + r.status + ")"));
+        b.disabled = false;
+      } catch (_) { showError("could not reach the FailSafe server"); b.disabled = false; }
+    });
+    return b;
   }
 
   function renderParked(f) {
