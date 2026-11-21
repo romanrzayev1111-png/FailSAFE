@@ -1,9 +1,14 @@
-.venv/
+# virtual environments (.venv, .venv-test, .venv-deck, ...)
+.venv*/
 __pycache__/
-*.pyc
-*.db
+*.py[cod]
+# tool caches
+.pytest_cache/
+.ruff_cache/
+# local configuration (see .env.example)
 .env
-.venv-test/
+# SQLite databases the app writes (failsafe.db by default)
+*.db
 # local artefacts in the repo folder (teammate bundle, a saved report): keep, never commit
 /FailSafe-1dd1401.zip
 /fixtures/FailSafe report - innoway.az.pdf
