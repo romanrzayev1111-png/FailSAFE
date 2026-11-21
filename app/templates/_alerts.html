@@ -70,7 +70,7 @@
         const d = el("span", "fsm-dom", e.domain);
         row.append(d);
         const desc = el("span", "fsm-desc", e.description);
-        if (e.seeded) { const s = el("span", "fsm-seed", "SEEDED DEMO DATA"); s.title = "Compared against an earlier scan written by scripts/seed_drift.py, not a real past scan"; desc.append(s); }
+        if (e.seeded) { const s = el("span", "fsm-seed", "SEEDED DEMO DATA"); s.title = "Compared against an earlier scan written by a seed script (scripts/seed_drift.py or seed_lookalike.py), not a real past scan"; desc.append(s); }
         row.append(desc);
         row.append(el("span", "fsm-time", when(e.detected_at) + (e.acknowledged_at ? " · ack" : "")));
         return row;

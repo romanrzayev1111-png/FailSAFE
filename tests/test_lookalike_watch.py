@@ -308,3 +308,54 @@ def test_dashboard_tables_have_the_lookalikes_column():
     html = page("/dashboard")
     assert html.count(">Lookalikes</th>") == 2
     assert '"/lookalike?domain=" + encodeURIComponent(d.domain)' in html and '"—"' in html
+
+
+# ---------------------------------------------------------------- step 4: scripts/seed_lookalike.py
+
+import importlib.util  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+
+def seed_module():
+    path = Path(__file__).resolve().parent.parent / "scripts" / "seed_lookalike.py"
+    spec = importlib.util.spec_from_file_location("seed_lookalike", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_seed_refuses_without_a_stored_scan(capsys):
+    assert seed_module().main([ORG]) == 1
+    assert "no real lookalike scan is stored" in capsys.readouterr().out
+
+
+def test_seed_refuses_without_an_eligible_candidate(capsys):
+    db.save_lookalike_scan(ORG, result(
+        cand("brand-web.test"),                                                    # MEDIUM only
+        cand("brabd.test", **MAIL, ns=("ns1.markmonitor.com",)),                   # defensive
+        cand("brandd.test", **MAIL, ns=tuple(ORIGINAL["ns"])),                     # likely yours
+        cand("brnd.test", **MAIL)))                                                # marked below
+    db.set_lookalike_mark(ORG, "brnd.test", "owned", None)
+    before = db.last_stored_lookalike_scan(ORG)["id"]
+    assert seed_module().main([ORG]) == 1
+    assert "no HIGH lookalike" in capsys.readouterr().out
+    assert db.last_stored_lookalike_scan(ORG)["id"] == before                     # nothing written
+    assert db.get_watch(ORG) is None
+
+
+def test_seed_makes_the_next_run_report_the_candidate_as_new(capsys):
+    real = result(cand("bran.test", **MAIL), cand("brand-web.test"),
+                  cand("brabd.test", **MAIL, ns=("ns1.markmonitor.com",)))
+    db.save_lookalike_scan(ORG, real)
+    assert seed_module().main([ORG]) == 0
+    out = capsys.readouterr().out
+    assert "SEEDED DEMO DATA" in out and "bran.test" in out
+    seeded = db.last_stored_lookalike_scan(ORG)
+    assert seeded["seeded"] is True and seeded["result"]["seeded_demo"] is True
+    assert "bran.test" not in [r["ascii"] for r in seeded["result"]["results"]]
+    assert db.latest_lookalike_scan(ORG)["results"] and not db.latest_lookalike_scan(ORG).get("seeded_demo")  # page shows the real scan
+    w = db.get_watch(ORG)
+    assert w["lookalikes_enabled"] and w["lookalike_last_run_at"] is None and w["next_run_at"] is None
+    res = run(mon(LookalikeScan(real)), ORG, NOW)
+    assert types(res["events"]) == [("LOOKALIKE_NEW", "bran.test")]
+    assert db.list_events(ORG)[0]["seeded"] is True                               # labelled as demo data

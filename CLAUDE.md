@@ -60,7 +60,8 @@ app/templates/     scan.html, report.html, senders.html, dashboard.html, lookali
 fixtures/          demo_cache.json (offline DNS cache), lookalike_cache.json
                    (offline lookalike scans) + sample RUA files
 scripts/           cache_demo.py (refresh offline cache), seed_drift.py (demo drift),
-                   cache_lookalike.py (refresh offline lookalike cache)
+                   cache_lookalike.py (refresh offline lookalike cache),
+                   seed_lookalike.py (demo lookalike drift)
 tests/             test_spf.py, test_dmarc.py, test_dkim.py, test_rua.py,
                    test_verdict.py, test_roadmap.py, test_simulator.py,
                    test_collector.py, test_db.py, test_dashboard.py,
