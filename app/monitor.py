@@ -18,6 +18,10 @@
   SCAN_FAILING event and the next success writes SCAN_RECOVERED.
 - Lookalikes: a watch with lookalikes_enabled also runs a lookalike scan (app.lookalike) inside the same
   claim, at most every FAILSAFE_LOOKALIKE_INTERVAL seconds. A failed lookalike scan does not fail the watch.
+  Each such scan is compared with the previously stored lookalike scan of the domain (manual, scheduled or
+  seeded): LOOKALIKE_NEW (a name that did not resolve now resolves, MEDIUM or HIGH) and LOOKALIKE_MAIL_READY
+  (a name gained a usable MX or an SPF record that authorizes senders, now HIGH). Marked, defensive and
+  likely-yours names never produce events; manual lookalike checks never produce events.
 
 Environment:
   FAILSAFE_MONITOR=0               disable the scheduler entirely
@@ -40,7 +44,7 @@ from typing import Callable
 from app import db
 from app.collector import collect, offline_mode
 from app.dmarc import organizational_domain
-from app.lookalike import scan as lookalike_scan
+from app.lookalike import TECHNIQUE_LABELS, _usable_mx, apply_marks, scan as lookalike_scan
 from app.roadmap import build_roadmap
 from app.verdict import VERDICTS, evaluate
 
@@ -224,16 +228,63 @@ def rescan_domain(domain: str, collect_fn: Callable = collect, baseline: dict | 
 
 # ---------------------------------------------------------------- scheduled lookalike scan
 
+def _mail_ready(r: dict) -> bool:
+    """A usable MX (junk such as localhost, "~" or a private IP does not count) or an SPF record that authorizes senders."""
+    return bool(_usable_mx(r)) or bool(r.get("spf_authorizes"))
+
+
+def _lookalike_evidence(r: dict) -> dict:
+    mx = _usable_mx(r)
+    return {"candidate": r.get("domain"), "ascii": r.get("ascii"),
+            "technique": TECHNIQUE_LABELS.get(r.get("technique"), r.get("technique")), "detail": r.get("detail"),
+            "risk": r.get("risk"), "mx": mx[0] if mx else None, "mx_hosts": mx, "spf": r.get("spf"), "why": r.get("why")}
+
+
+def detect_lookalike_changes(domain: str, prev_result: dict, new_result: dict, marks: dict | None = None) -> list[dict]:
+    """Compare two lookalike scans of one domain (pure). Names marked by the owner, defensive registrations
+    and likely-yours names are skipped. Returns change events (empty if nothing changed)."""
+    events: list[dict] = []
+    if not prev_result or not new_result or prev_result.get("error") or new_result.get("error"):
+        return events
+    before = {r.get("ascii"): r for r in prev_result.get("results") or []}
+    for r in apply_marks(new_result, marks).get("results") or []:
+        if r.get("mark") or r.get("defensive") or r.get("likely_yours"):
+            continue
+        old, ev = before.get(r.get("ascii")), _lookalike_evidence(r)
+        if old is None:
+            if r.get("risk") in ("HIGH", "MEDIUM"):
+                what = "can send or receive email" if r["risk"] == "HIGH" else "points to a web server"
+                events.append(_event(domain, "LOOKALIKE_NEW", r["risk"].lower(),
+                                     f"lookalike {r['domain']} now resolves and {what} ({ev['technique']})", None, ev))
+        elif r.get("risk") == "HIGH" and _mail_ready(r) and not _mail_ready(old):
+            how = f"MX {ev['mx']}" if ev["mx"] else f"SPF '{r.get('spf')}'"
+            events.append(_event(domain, "LOOKALIKE_MAIL_READY", "high",
+                                 f"lookalike {r['domain']} can now send or receive email ({how})",
+                                 {"mx_hosts": _usable_mx(old), "spf": old.get("spf")}, ev))
+    events.sort(key=lambda e: SEVERITY_ORDER.get(e["severity"], 9))
+    return events
+
+
 def rescan_lookalikes(domain: str, scan_fn: Callable = lookalike_scan) -> dict:
-    """Lookalike scan of a watched domain, stored under its organizational domain. Never raises."""
+    """Lookalike scan of a watched domain, stored under its organizational domain, compared with the
+    previously stored lookalike scan; events are stored. The first scan has nothing to compare. Never raises."""
     out = {"domain": domain, "lookalike_scan_id": None, "events": [], "error": None}
     try:
         org = organizational_domain(domain)
+        prev = db.last_stored_lookalike_scan(org)
         result = scan_fn(domain)
         if not isinstance(result, dict) or result.get("error"):
             out["error"] = (result or {}).get("error") if isinstance(result, dict) else "lookalike scan returned no data"
             return out
-        out["lookalike_scan_id"] = db.save_lookalike_scan(org, result)
+        sid = db.save_lookalike_scan(org, result)
+        out["lookalike_scan_id"] = sid
+        if prev:
+            events = detect_lookalike_changes(domain, prev["result"], result, db.lookalike_marks(org))
+            for e in events:   # scan_id refers to the scans table, so the lookalike scan ids go in the evidence
+                e["new_value"].update(lookalike_scan_id=sid, prev_lookalike_scan_id=prev["id"])
+                e["seeded"] = prev["seeded"]
+            db.save_events(events)
+            out["events"] = events
     except Exception as exc:
         log.exception("lookalike scan of %s failed", domain)
         out["error"] = f"lookalike scan failed: {exc.__class__.__name__}"

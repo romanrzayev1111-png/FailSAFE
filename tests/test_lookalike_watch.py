@@ -135,3 +135,139 @@ def test_dashboard_has_the_lookalike_option_in_the_form_and_rows():
     html = page("/dashboard")
     assert 'id="watch-lookalikes"' in html and "Also watch lookalikes" in html
     assert "lookalikes_enabled: box.checked" in html
+
+
+# ---------------------------------------------------------------- step 2: lookalike drift events
+
+import json  # noqa: E402
+
+from app.lookalike import assess, spf_authorizes  # noqa: E402
+from app.monitor import detect_lookalike_changes, rescan_lookalikes  # noqa: E402
+from tests.test_lookalike import FORBIDDEN  # noqa: E402
+
+ORG = "brand.test"
+ORIGINAL = {"ascii": ORG, "domain": ORG, "ns": ["ns1.brand-dns.test"], "mx": [{"preference": 10, "exchange": "mx.brand.test"}]}
+
+
+def cand(name, mx=(), spf=None, a=("203.0.113.7",), ns=("ns1.hoster.test",), junk=False, technique="omission"):
+    """A check() record for one resolving candidate. junk=True marks its MX hosts as unable to receive mail."""
+    return {"domain": name, "ascii": name, "technique": technique, "detail": "drops a letter", "rank": 1,
+            "status": "resolves", "resolves": True, "ns": list(ns), "a": list(a), "aaaa": [],
+            "mx": [{"preference": 10, "exchange": h, "usable": not junk,
+                    "unusable_reason": "does not resolve" if junk else None} for h in mx],
+            "null_mx": False, "spf": spf, "spf_authorizes": spf_authorizes(spf), "dmarc": None, "error": None}
+
+
+def result(*cands):
+    res = assess(ORIGINAL, list(cands))
+    assert res["error"] is None
+    return {"domain": ORG, "results": res["results"], "counts": {}, "checked": len(cands), "error": None}
+
+
+def types(events):
+    return sorted((e["type"], e["new_value"]["candidate"]) for e in events)
+
+
+MAIL = dict(mx=("mx.other.test",), spf="v=spf1 include:_spf.other.test ~all")
+
+
+def test_new_resolving_names_create_events_by_risk():
+    prev = result(cand("brnd.test"))
+    new = result(cand("brnd.test"), cand("bran.test", **MAIL), cand("brand-web.test"),
+                 cand("brandd.test", a=()))       # resolves with no web and no mail: LOW, no event
+    ev = detect_lookalike_changes(ORG, prev, new)
+    assert types(ev) == [("LOOKALIKE_NEW", "bran.test"), ("LOOKALIKE_NEW", "brand-web.test")]
+    high = ev[0]
+    assert high["severity"] == "high" and high["new_value"]["candidate"] == "bran.test"
+    assert ev[1]["severity"] == "medium"
+    e = high["new_value"]
+    assert e["technique"] == "Typo" and e["mx"] == "mx.other.test" and e["spf"].startswith("v=spf1")
+    assert e["why"].startswith("Resembles brand.test")
+    assert "bran.test" in high["description"] and "can send or receive email" in high["description"]
+
+
+def test_mail_ready_event_when_a_usable_mx_or_authorizing_spf_appears():
+    prev = result(cand("bran.test"), cand("brnd.test"), cand("brabd.test"))
+    new = result(cand("bran.test", mx=("mx.other.test",)), cand("brnd.test", spf="v=spf1 ip4:198.51.100.1 -all"),
+                 cand("brabd.test", spf="v=spf1 -all"))           # bare -all authorizes no one
+    ev = detect_lookalike_changes(ORG, prev, new)
+    assert types(ev) == [("LOOKALIKE_MAIL_READY", "bran.test"), ("LOOKALIKE_MAIL_READY", "brnd.test")]
+    assert all(e["severity"] == "high" for e in ev)
+    by = {e["new_value"]["candidate"]: e for e in ev}
+    assert "MX mx.other.test" in by["bran.test"]["description"]
+    assert "SPF 'v=spf1 ip4:198.51.100.1 -all'" in by["brnd.test"]["description"]
+    assert by["bran.test"]["old_value"] == {"mx_hosts": [], "spf": None}
+
+
+def test_junk_mx_only_creates_no_event():
+    prev = result(cand("bran.test"), cand("brnd.test", a=()))
+    new = result(cand("bran.test", mx=("localhost",), junk=True), cand("brnd.test", a=(), mx=("~",), junk=True))
+    assert detect_lookalike_changes(ORG, prev, new) == []
+
+
+def test_marked_defensive_and_likely_yours_are_skipped():
+    prev = result(cand("brnd.test"))
+    new = result(cand("brnd.test", **MAIL),                                    # marked below
+                 cand("bran.test", **MAIL, ns=("ns1.markmonitor.com",)),       # defensive registration
+                 cand("brandd.test", **MAIL, ns=tuple(ORIGINAL["ns"])),        # same name servers: likely yours
+                 cand("brabd.test", mx=("mx.brand.test",)))                    # the brand's own mail server
+    marks = {"brnd.test": {"mark": "known", "note": None}}
+    assert detect_lookalike_changes(ORG, prev, new, marks) == []
+    assert types(detect_lookalike_changes(ORG, prev, new)) == [("LOOKALIKE_MAIL_READY", "brnd.test")]
+
+
+def test_no_event_when_nothing_changed():
+    r = result(cand("bran.test", **MAIL), cand("brand-web.test"))
+    assert detect_lookalike_changes(ORG, r, json.loads(json.dumps(r))) == []
+
+
+def test_event_wording_follows_the_lookalike_rule():
+    prev = result(cand("brnd.test"))
+    new = result(cand("brnd.test", **MAIL), cand("bran.test", **MAIL), cand("brand-web.test"))
+    ev = detect_lookalike_changes(ORG, prev, new)
+    assert len(ev) == 3
+    text = json.dumps(ev)
+    assert not FORBIDDEN.search(text) and "registered" not in text
+
+
+def test_first_scheduled_scan_creates_no_events_then_changes_are_stored():
+    db.add_watch(ORG, None, None, lookalikes=True)
+    la = LookalikeScan(result(cand("brnd.test")))
+    m = mon(la, every=30)
+    first = run(m, ORG, NOW)
+    assert first["lookalike"]["error"] is None and first["events"] == []
+    assert db.list_events(ORG) == []
+    la.result = result(cand("brnd.test"), cand("bran.test", **MAIL))
+    second = run(m, ORG, NOW + 30)
+    assert types(second["events"]) == [("LOOKALIKE_NEW", "bran.test")]
+    stored = db.list_events(ORG)
+    assert [e["type"] for e in stored] == ["LOOKALIKE_NEW"] and stored[0]["seeded"] is False
+    ev = stored[0]["new_value"]
+    assert ev["candidate"] == "bran.test" and ev["lookalike_scan_id"] > ev["prev_lookalike_scan_id"]
+    assert stored[0]["scan_id"] is None                     # scan_id belongs to the scans table
+    # it shows up like any other event and can be acknowledged
+    res = api([("GET", "/api/changes", None), ("POST", f"/api/events/{stored[0]['id']}/ack", None)])
+    assert any(e["type"] == "LOOKALIKE_NEW" for e in res[0][1]["events"])
+    assert res[1][0] == 200 and res[1][1]["event"]["acknowledged_at"]
+    third = run(m, ORG, NOW + 60)                            # unchanged: nothing new
+    assert third["events"] == [] and len(db.list_events(ORG)) == 1
+
+
+def test_manual_lookalike_scans_create_no_events_but_serve_as_the_baseline(monkeypatch):
+    from app import main
+    scans = iter([result(cand("brnd.test")), result(cand("brnd.test"), cand("bran.test", **MAIL))])
+    monkeypatch.setattr(main, "lookalike_scan", lambda d: next(scans))
+    res = api([("POST", "/api/lookalike", {"domain": ORG}), ("POST", "/api/lookalike", {"domain": ORG})])
+    assert [c for c, _ in res] == [200, 200]
+    assert db.list_events(ORG) == []                          # manual scans: no events
+    db.add_watch(ORG, None, None, lookalikes=True)
+    la = LookalikeScan(result(cand("brnd.test"), cand("bran.test", **MAIL), cand("brand-web.test")))
+    out = run(mon(la), ORG, NOW)                              # compared with the last manual scan
+    assert types(out["events"]) == [("LOOKALIKE_NEW", "brand-web.test")]
+
+
+def test_rescan_lookalikes_never_raises():
+    def boom(_domain):
+        raise RuntimeError("resolver exploded")
+    out = rescan_lookalikes(ORG, boom)
+    assert out["error"] == "lookalike scan failed: RuntimeError" and out["events"] == []

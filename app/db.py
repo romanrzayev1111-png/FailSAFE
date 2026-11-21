@@ -640,3 +640,17 @@ def lookalike_report(domain: str) -> dict | None:
         log.error("lookalike report block for %s failed: %s", domain, exc)
         return None
 
+
+
+def last_stored_lookalike_scan(domain: str) -> dict | None:
+    """The most recently STORED lookalike scan (highest id, manual, scheduled or seeded), as
+    {"id", "scanned_at", "seeded", "result"}: what a scheduled scan is compared against. A seeded
+    row is back-dated but stored last, so the next scheduled scan compares against it."""
+    r = _execute("SELECT * FROM lookalike_scans WHERE domain = ? ORDER BY id DESC LIMIT 1", (domain,), fetch="one")
+    if not r:
+        return None
+    try:
+        result = json.loads(r["results_json"])
+    except ValueError:
+        return None
+    return {"id": r["id"], "scanned_at": r["scanned_at"], "seeded": bool(r["seeded"]), "result": result}
