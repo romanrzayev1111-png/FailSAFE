@@ -1,12 +1,13 @@
 {
- "captured_at": "2026-11-21T00:25:47Z",
+ "captured_at": "2026-11-21T00:33:30Z",
  "note": "Cached live lookalike scans for FailSafe offline demo mode (FAILSAFE_OFFLINE=1). Regenerate with scripts/cache_lookalike.py.",
  "scans": {
   "innoway.az": {
-   "cached_at": "2026-11-21T00:25:38Z",
+   "cached_at": "2026-11-21T00:33:21Z",
    "checked": 178,
    "counts": {
     "check_failed": 1,
+    "defensive": 0,
     "high": 4,
     "low": 1,
     "marked": 0,
@@ -38,6 +39,8 @@
      ],
      "aaaa": [],
      "ascii": "innoway.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": ".com instead of .az",
      "dmarc": {
       "error": null,
@@ -66,13 +69,14 @@
      "rank": 11,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 include:spf.protection.outlook.com -all",
      "spf_authorizes": true,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "tld_swap",
      "web": true,
-     "why": "Resembles innoway.az (.com instead of .az), has MX innoway-com.mail.protection.outlook.com and an SPF record that authorizes senders: it can send email and receive replies."
+     "why": "Resembles innoway.az (.com instead of .az), has MX innoway-com.mail.protection.outlook.com and an SPF record that authorizes senders: it can send email and receive replies. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
     },
     {
      "a": [
@@ -80,6 +84,8 @@
      ],
      "aaaa": [],
      "ascii": "innoway.net",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": ".net instead of .az",
      "dmarc": {
       "error": null,
@@ -113,13 +119,14 @@
      "rank": 12,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 include:_spf-eu.ionos.com ~all",
      "spf_authorizes": true,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "tld_swap",
      "web": true,
-     "why": "Resembles innoway.az (.net instead of .az), has MX mx01.ionos.de and an SPF record that authorizes senders: it can send email and receive replies."
+     "why": "Resembles innoway.az (.net instead of .az), has MX mx01.ionos.de and an SPF record that authorizes senders: it can send email and receive replies. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
     },
     {
      "a": [
@@ -129,6 +136,8 @@
       "2a0b:7280:300:0:1c00:c7ff:fe00:2326"
      ],
      "ascii": "innoway.org",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": ".org instead of .az",
      "dmarc": {
       "error": null,
@@ -157,13 +166,14 @@
      "rank": 13,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 include:_spf.google.com ~all",
      "spf_authorizes": true,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "tld_swap",
      "web": true,
-     "why": "Resembles innoway.az (.org instead of .az), has MX smtp.google.com and an SPF record that authorizes senders: it can send email and receive replies."
+     "why": "Resembles innoway.az (.org instead of .az), has MX smtp.google.com and an SPF record that authorizes senders: it can send email and receive replies. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
     },
     {
      "a": [
@@ -171,6 +181,8 @@
      ],
      "aaaa": [],
      "ascii": "innoway.biz",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": ".biz instead of .az",
      "dmarc": {
       "error": null,
@@ -200,13 +212,14 @@
      "rank": 17,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "tld_swap",
      "web": true,
-     "why": "Resembles innoway.az (.biz instead of .az) and has MX mxavas.forpsi.com: it can receive mail and reply inside a conversation."
+     "why": "Resembles innoway.az (.biz instead of .az) and has MX mxavas.forpsi.com: it can receive mail and reply inside a conversation. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
     },
     {
      "a": [
@@ -215,6 +228,8 @@
      ],
      "aaaa": [],
      "ascii": "innoway.xyz",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": ".xyz instead of .az",
      "dmarc": {
       "error": null,
@@ -242,16 +257,17 @@
      "rank": 20,
      "resolves": true,
      "risk": "LOW",
+     "risk_unmarked": "LOW",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "tld_swap",
      "web": true,
-     "why": "Resembles innoway.az (.xyz instead of .az) but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, a typical defensive registration."
+     "why": "Resembles innoway.az (.xyz instead of .az) but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, a typical defensive registration. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
     }
    ],
-   "scan_ms": 8202,
+   "scan_ms": 8897,
    "unresolved_top": [
     {
      "ascii": "xn--nnoway-ovf.az",
@@ -326,14 +342,15 @@
    ]
   },
   "paypal.com": {
-   "cached_at": "2026-11-21T00:25:47Z",
+   "cached_at": "2026-11-21T00:33:30Z",
    "checked": 134,
    "counts": {
     "check_failed": 1,
-    "high": 41,
-    "low": 7,
+    "defensive": 22,
+    "high": 31,
+    "low": 29,
     "marked": 0,
-    "medium": 52,
+    "medium": 40,
     "unresolved": 33
    },
    "domain": "paypal.com",
@@ -363,226 +380,6 @@
    "results": [
     {
      "a": [
-      "3.33.139.32"
-     ],
-     "aaaa": [],
-     "ascii": "paypa1.com",
-     "detail": "1 for l",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypa1.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "bh.markmonitor.com",
-       "preference": 1
-      }
-     ],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com",
-      "ns3.markmonitor.com",
-      "ns4.markmonitor.com",
-      "ns5.markmonitor.com",
-      "ns6.markmonitor.com",
-      "ns7.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 7,
-     "resolves": true,
-     "risk": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "ascii_homoglyph",
-     "web": true,
-     "why": "Resembles paypal.com (1 for l) and has MX bh.markmonitor.com: it can receive mail and reply inside a conversation."
-    },
-    {
-     "a": [
-      "3.33.139.32"
-     ],
-     "aaaa": [],
-     "ascii": "paypal.net",
-     "detail": ".net instead of .com",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypal.net",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "bh.markmonitor.com",
-       "preference": 1
-      }
-     ],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com",
-      "ns3.markmonitor.com",
-      "ns4.markmonitor.com",
-      "ns5.markmonitor.com",
-      "ns6.markmonitor.com",
-      "ns7.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 9,
-     "resolves": true,
-     "risk": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "tld_swap",
-     "web": true,
-     "why": "Resembles paypal.com (.net instead of .com) and has MX bh.markmonitor.com: it can receive mail and reply inside a conversation."
-    },
-    {
-     "a": [
-      "3.33.139.32"
-     ],
-     "aaaa": [],
-     "ascii": "paypal.org",
-     "detail": ".org instead of .com",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypal.org",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "bh.markmonitor.com",
-       "preference": 1
-      }
-     ],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com",
-      "ns3.markmonitor.com",
-      "ns4.markmonitor.com",
-      "ns5.markmonitor.com",
-      "ns6.markmonitor.com",
-      "ns7.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 10,
-     "resolves": true,
-     "risk": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "tld_swap",
-     "web": true,
-     "why": "Resembles paypal.com (.org instead of .com) and has MX bh.markmonitor.com: it can receive mail and reply inside a conversation."
-    },
-    {
-     "a": [
-      "3.33.139.32"
-     ],
-     "aaaa": [],
-     "ascii": "paypal.az",
-     "detail": ".az instead of .com",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypal.az",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "bh.markmonitor.com",
-       "preference": 1
-      }
-     ],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns3.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 18,
-     "resolves": true,
-     "risk": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "tld_swap",
-     "web": true,
-     "why": "Resembles paypal.com (.az instead of .com) and has MX bh.markmonitor.com: it can receive mail and reply inside a conversation."
-    },
-    {
-     "a": [
-      "3.33.139.32"
-     ],
-     "aaaa": [],
-     "ascii": "paypal.com.az",
-     "detail": ".com.az instead of .com",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypal.com.az",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "bh.markmonitor.com",
-       "preference": 1
-      }
-     ],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns3.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 19,
-     "resolves": true,
-     "risk": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "tld_swap",
-     "web": true,
-     "why": "Resembles paypal.com (.com.az instead of .com) and has MX bh.markmonitor.com: it can receive mail and reply inside a conversation."
-    },
-    {
-     "a": [
       "104.21.60.56",
       "172.67.192.119"
      ],
@@ -591,6 +388,8 @@
       "2606:4700:3033::ac43:c077"
      ],
      "ascii": "paypalcom.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": ".com folded into the name on .com",
      "dmarc": {
       "error": null,
@@ -626,6 +425,7 @@
      "rank": 22,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 include:mx.ovh.com -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -640,6 +440,8 @@
      ],
      "aaaa": [],
      "ascii": "aypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "missing 'p'",
      "dmarc": {
       "error": null,
@@ -667,6 +469,7 @@
      "rank": 24,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -681,6 +484,8 @@
      ],
      "aaaa": [],
      "ascii": "pypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "missing 'a'",
      "dmarc": {
       "error": null,
@@ -708,6 +513,7 @@
      "rank": 25,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 a -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -723,6 +529,8 @@
      ],
      "aaaa": [],
      "ascii": "payal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "missing 'p'",
      "dmarc": {
       "error": null,
@@ -762,6 +570,7 @@
      "rank": 27,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 include:secureserver.net -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -776,6 +585,8 @@
      ],
      "aaaa": [],
      "ascii": "pyapal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'a' and 'y' swapped",
      "dmarc": {
       "error": null,
@@ -803,6 +614,7 @@
      "rank": 31,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -813,10 +625,12 @@
     },
     {
      "a": [
-      "64.31.3.238"
+      "212.92.104.123"
      ],
      "aaaa": [],
      "ascii": "papyal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'y' and 'p' swapped",
      "dmarc": {
       "error": null,
@@ -844,6 +658,7 @@
      "rank": 32,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fd9c:d030:168c::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -862,6 +677,8 @@
       "2606:4700:3035::6815:534e"
      ],
      "ascii": "paypla.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'a' and 'l' swapped",
      "dmarc": {
       "error": null,
@@ -905,6 +722,7 @@
      "rank": 34,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 include:_spf.google.com -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -915,194 +733,12 @@
     },
     {
      "a": [
-      "3.33.139.32"
-     ],
-     "aaaa": [],
-     "ascii": "ppaypal.com",
-     "detail": "doubled 'p'",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "ppaypal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "bh.markmonitor.com",
-       "preference": 1
-      }
-     ],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com",
-      "ns3.markmonitor.com",
-      "ns4.markmonitor.com",
-      "ns5.markmonitor.com",
-      "ns6.markmonitor.com",
-      "ns7.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 35,
-     "resolves": true,
-     "risk": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "repetition",
-     "web": true,
-     "why": "Resembles paypal.com (doubled 'p') and has MX bh.markmonitor.com: it can receive mail and reply inside a conversation."
-    },
-    {
-     "a": [
-      "3.33.139.32"
-     ],
-     "aaaa": [],
-     "ascii": "paaypal.com",
-     "detail": "doubled 'a'",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paaypal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "bh.markmonitor.com",
-       "preference": 1
-      }
-     ],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com",
-      "ns3.markmonitor.com",
-      "ns4.markmonitor.com",
-      "ns5.markmonitor.com",
-      "ns6.markmonitor.com",
-      "ns7.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 36,
-     "resolves": true,
-     "risk": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "repetition",
-     "web": true,
-     "why": "Resembles paypal.com (doubled 'a') and has MX bh.markmonitor.com: it can receive mail and reply inside a conversation."
-    },
-    {
-     "a": [
-      "3.33.139.32"
-     ],
-     "aaaa": [],
-     "ascii": "payypal.com",
-     "detail": "doubled 'y'",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "payypal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "bh.markmonitor.com",
-       "preference": 1
-      }
-     ],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com",
-      "ns3.markmonitor.com",
-      "ns4.markmonitor.com",
-      "ns5.markmonitor.com",
-      "ns6.markmonitor.com",
-      "ns7.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 37,
-     "resolves": true,
-     "risk": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "repetition",
-     "web": true,
-     "why": "Resembles paypal.com (doubled 'y') and has MX bh.markmonitor.com: it can receive mail and reply inside a conversation."
-    },
-    {
-     "a": [
-      "3.33.139.32"
-     ],
-     "aaaa": [],
-     "ascii": "payppal.com",
-     "detail": "doubled 'p'",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "payppal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "bh.markmonitor.com",
-       "preference": 1
-      }
-     ],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com",
-      "ns3.markmonitor.com",
-      "ns4.markmonitor.com",
-      "ns5.markmonitor.com",
-      "ns6.markmonitor.com",
-      "ns7.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 38,
-     "resolves": true,
-     "risk": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "repetition",
-     "web": true,
-     "why": "Resembles paypal.com (doubled 'p') and has MX bh.markmonitor.com: it can receive mail and reply inside a conversation."
-    },
-    {
-     "a": [
       "103.224.182.245"
      ],
      "aaaa": [],
      "ascii": "paypol.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'o' for 'a'",
      "dmarc": {
       "error": null,
@@ -1130,6 +766,7 @@
      "rank": 47,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1144,6 +781,8 @@
      ],
      "aaaa": [],
      "ascii": "laypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'l' for 'p' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1170,6 +809,7 @@
      "rank": 50,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip4:70.42.254.0/24 ip4:64.74.172.0/24 ~all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1184,6 +824,8 @@
      ],
      "aaaa": [],
      "ascii": "pzypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'z' for 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1211,6 +853,7 @@
      "rank": 54,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -1221,10 +864,12 @@
     },
     {
      "a": [
-      "64.190.63.111"
+      "64.190.63.222"
      ],
      "aaaa": [],
      "ascii": "paypsl.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'s' for 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1252,6 +897,7 @@
      "rank": 63,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -1266,6 +912,8 @@
      ],
      "aaaa": [],
      "ascii": "paypak.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'k' for 'l' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1293,6 +941,7 @@
      "rank": 67,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1307,6 +956,8 @@
      ],
      "aaaa": [],
      "ascii": "payp-al.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "hyphen added: payp-al",
      "dmarc": {
       "error": null,
@@ -1334,6 +985,7 @@
      "rank": 72,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1348,6 +1000,8 @@
      ],
      "aaaa": [],
      "ascii": "poaypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'o' after 'p' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1375,6 +1029,7 @@
      "rank": 75,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -1389,6 +1044,8 @@
      ],
      "aaaa": [],
      "ascii": "psaypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 's' before 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1416,6 +1073,7 @@
      "rank": 82,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1430,6 +1088,8 @@
      ],
      "aaaa": [],
      "ascii": "pasypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 's' after 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1457,6 +1117,7 @@
      "rank": 83,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1471,6 +1132,8 @@
      ],
      "aaaa": [],
      "ascii": "patypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 't' before 'y' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1498,6 +1161,7 @@
      "rank": 86,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1512,6 +1176,8 @@
      ],
      "aaaa": [],
      "ascii": "paytpal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 't' after 'y' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1539,6 +1205,7 @@
      "rank": 87,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1553,6 +1220,8 @@
      ],
      "aaaa": [],
      "ascii": "pauypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'u' before 'y' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1580,6 +1249,7 @@
      "rank": 88,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1594,6 +1264,8 @@
      ],
      "aaaa": [],
      "ascii": "payupal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'u' after 'y' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1621,6 +1293,7 @@
      "rank": 89,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -1635,6 +1308,8 @@
      ],
      "aaaa": [],
      "ascii": "payhpal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'h' after 'y' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1662,6 +1337,7 @@
      "rank": 93,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1672,10 +1348,12 @@
     },
     {
      "a": [
-      "64.190.63.111"
+      "64.190.63.222"
      ],
      "aaaa": [],
      "ascii": "paypoal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'o' after 'p' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1703,6 +1381,7 @@
      "rank": 95,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -1717,6 +1396,8 @@
      ],
      "aaaa": [],
      "ascii": "paylpal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'l' before 'p' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1744,6 +1425,7 @@
      "rank": 96,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -1758,6 +1440,8 @@
      ],
      "aaaa": [],
      "ascii": "payplal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'l' after 'p' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1785,6 +1469,7 @@
      "rank": 97,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1799,6 +1484,8 @@
      ],
      "aaaa": [],
      "ascii": "paypqal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'q' before 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1826,6 +1513,7 @@
      "rank": 98,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1840,6 +1528,8 @@
      ],
      "aaaa": [],
      "ascii": "paypsal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 's' before 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1862,6 +1552,7 @@
      "rank": 102,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1876,6 +1567,8 @@
      ],
      "aaaa": [],
      "ascii": "paypapl.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'p' before 'l' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1903,6 +1596,7 @@
      "rank": 108,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -1913,10 +1607,12 @@
     },
     {
      "a": [
-      "74.63.219.254"
+      "212.92.105.216"
      ],
      "aaaa": [],
      "ascii": "paypakl.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'k' before 'l' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -1944,6 +1640,7 @@
      "rank": 110,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 ip6:fd9c:d030:168c::/48 -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -1958,6 +1655,8 @@
      ],
      "aaaa": [],
      "ascii": "secure-paypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'secure' added before the name",
      "dmarc": {
       "error": null,
@@ -1985,6 +1684,7 @@
      "rank": 115,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -1997,6 +1697,8 @@
      "a": [],
      "aaaa": [],
      "ascii": "pay-paypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'pay' added before the name",
      "dmarc": {
       "error": null,
@@ -2024,6 +1726,7 @@
      "rank": 119,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 include:spfdm-ap-southeast-1.aliyun.com -all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -2036,6 +1739,8 @@
      "a": [],
      "aaaa": [],
      "ascii": "mail-paypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'mail' added before the name",
      "dmarc": {
       "error": null,
@@ -2063,6 +1768,7 @@
      "rank": 125,
      "resolves": true,
      "risk": "HIGH",
+     "risk_unmarked": "HIGH",
      "spf": "v=spf1 include:spf.protection.outlook.com ~all",
      "spf_authorizes": true,
      "spf_multiple": false,
@@ -2073,202 +1779,14 @@
     },
     {
      "a": [
-      "3.33.139.32"
-     ],
-     "aaaa": [],
-     "ascii": "online-paypal.com",
-     "detail": "'online' added before the name",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "online-paypal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": true,
-     "mx": [
-      {
-       "exchange": "bh.markmonitor.com",
-       "preference": 1
-      }
-     ],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com",
-      "ns3.markmonitor.com",
-      "ns4.markmonitor.com",
-      "ns5.markmonitor.com",
-      "ns6.markmonitor.com",
-      "ns7.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 133,
-     "resolves": true,
-     "risk": "HIGH",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "keyword",
-     "web": true,
-     "why": "Resembles paypal.com ('online' added before the name) and has MX bh.markmonitor.com: it can receive mail and reply inside a conversation."
-    },
-    {
-     "a": [
-      "99.83.176.46"
-     ],
-     "aaaa": [],
-     "ascii": "xn--pypal-4ve.com",
-     "detail": "Cyrillic а for a",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "pаypal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": false,
-     "mx": [],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns3.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 1,
-     "resolves": true,
-     "risk": "MEDIUM",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "idn_homoglyph",
-     "web": true,
-     "why": "Resembles paypal.com (Cyrillic а for a) and points to a web server (99.83.176.46) but has no mail setup."
-    },
-    {
-     "a": [
-      "99.83.176.46"
-     ],
-     "aaaa": [],
-     "ascii": "paypal.online",
-     "detail": ".online instead of .com",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypal.online",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": false,
-     "mx": [],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns3.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 15,
-     "resolves": true,
-     "risk": "MEDIUM",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "tld_swap",
-     "web": true,
-     "why": "Resembles paypal.com (.online instead of .com) and points to a web server (99.83.176.46) but has no mail setup."
-    },
-    {
-     "a": [
-      "99.83.176.46"
-     ],
-     "aaaa": [],
-     "ascii": "paypal.site",
-     "detail": ".site instead of .com",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypal.site",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": false,
-     "mx": [],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns3.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 16,
-     "resolves": true,
-     "risk": "MEDIUM",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "tld_swap",
-     "web": true,
-     "why": "Resembles paypal.com (.site instead of .com) and points to a web server (99.83.176.46) but has no mail setup."
-    },
-    {
-     "a": [
-      "99.83.176.46"
-     ],
-     "aaaa": [],
-     "ascii": "paypal.xyz",
-     "detail": ".xyz instead of .com",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypal.xyz",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": false,
-     "mx": [],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns3.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 17,
-     "resolves": true,
-     "risk": "MEDIUM",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "tld_swap",
-     "web": true,
-     "why": "Resembles paypal.com (.xyz instead of .com) and points to a web server (99.83.176.46) but has no mail setup."
-    },
-    {
-     "a": [
       "107.161.23.204",
       "198.251.81.30",
       "209.141.38.71"
      ],
      "aaaa": [],
      "ascii": "paypl.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "missing 'a'",
      "dmarc": {
       "error": null,
@@ -2292,6 +1810,7 @@
      "rank": 28,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -2306,6 +1825,8 @@
      ],
      "aaaa": [],
      "ascii": "paypa.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "missing 'l'",
      "dmarc": {
       "error": null,
@@ -2328,6 +1849,7 @@
      "rank": 29,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -2338,10 +1860,12 @@
     },
     {
      "a": [
-      "212.7.194.53"
+      "23.82.16.54"
      ],
      "aaaa": [],
      "ascii": "apypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'p' and 'a' swapped",
      "dmarc": {
       "error": null,
@@ -2357,27 +1881,30 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.hastydns.com",
-      "ns2.hastydns.com"
+      "ns1.milesmx.com",
+      "ns2.milesmx.com"
      ],
      "null_mx": false,
      "rank": 30,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "transposition",
      "web": true,
-     "why": "Resembles paypal.com ('p' and 'a' swapped) and points to a web server (212.7.194.53) but has no mail setup."
+     "why": "Resembles paypal.com ('p' and 'a' swapped) and points to a web server (23.82.16.54) but has no mail setup."
     },
     {
      "a": [
-      "212.92.105.219"
+      "212.92.105.213"
      ],
      "aaaa": [],
      "ascii": "payapl.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'p' and 'a' swapped",
      "dmarc": {
       "error": null,
@@ -2400,102 +1927,23 @@
      "rank": 33,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "transposition",
      "web": true,
-     "why": "Resembles paypal.com ('p' and 'a' swapped) and points to a web server (212.92.105.219) but has no mail setup."
+     "why": "Resembles paypal.com ('p' and 'a' swapped) and points to a web server (212.92.105.213) but has no mail setup."
     },
     {
      "a": [
-      "99.83.176.46"
-     ],
-     "aaaa": [],
-     "ascii": "paypaal.com",
-     "detail": "doubled 'a'",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypaal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": false,
-     "mx": [],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com",
-      "ns3.markmonitor.com",
-      "ns4.markmonitor.com",
-      "ns5.markmonitor.com",
-      "ns6.markmonitor.com",
-      "ns7.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 39,
-     "resolves": true,
-     "risk": "MEDIUM",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "repetition",
-     "web": true,
-     "why": "Resembles paypal.com (doubled 'a') and points to a web server (99.83.176.46) but has no mail setup."
-    },
-    {
-     "a": [
-      "3.33.139.32"
-     ],
-     "aaaa": [],
-     "ascii": "paypall.com",
-     "detail": "doubled 'l'",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypall.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": false,
-     "mx": [],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com",
-      "ns3.markmonitor.com",
-      "ns4.markmonitor.com",
-      "ns5.markmonitor.com",
-      "ns6.markmonitor.com",
-      "ns7.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 40,
-     "resolves": true,
-     "risk": "MEDIUM",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "repetition",
-     "web": true,
-     "why": "Resembles paypal.com (doubled 'l') and points to a web server (3.33.139.32) but has no mail setup."
-    },
-    {
-     "a": [
-      "23.82.16.57"
+      "212.7.194.71"
      ],
      "aaaa": [],
      "ascii": "peypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'e' for 'a'",
      "dmarc": {
       "error": null,
@@ -2511,20 +1959,21 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.milesmx.com",
-      "ns2.milesmx.com"
+      "ns1.hastydns.com",
+      "ns2.hastydns.com"
      ],
      "null_mx": false,
      "rank": 41,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "vowel_swap",
      "web": true,
-     "why": "Resembles paypal.com ('e' for 'a') and points to a web server (23.82.16.57) but has no mail setup."
+     "why": "Resembles paypal.com ('e' for 'a') and points to a web server (212.7.194.71) but has no mail setup."
     },
     {
      "a": [
@@ -2536,6 +1985,8 @@
       "2a00:18e0:5:3:dfe2:c743:85aa:61bc"
      ],
      "ascii": "poypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'o' for 'a'",
      "dmarc": {
       "error": null,
@@ -2560,6 +2011,7 @@
      "rank": 43,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -2574,6 +2026,8 @@
      ],
      "aaaa": [],
      "ascii": "puypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'u' for 'a'",
      "dmarc": {
       "error": null,
@@ -2596,6 +2050,7 @@
      "rank": 44,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -2606,10 +2061,12 @@
     },
     {
      "a": [
-      "23.92.212.163"
+      "78.41.207.19"
      ],
      "aaaa": [],
      "ascii": "paypel.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'e' for 'a'",
      "dmarc": {
       "error": null,
@@ -2632,20 +2089,23 @@
      "rank": 45,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "vowel_swap",
      "web": true,
-     "why": "Resembles paypal.com ('e' for 'a') and points to a web server (23.92.212.163) but has no mail setup."
+     "why": "Resembles paypal.com ('e' for 'a') and points to a web server (78.41.207.19) but has no mail setup."
     },
     {
      "a": [
-      "78.41.207.23"
+      "78.41.207.24"
      ],
      "aaaa": [],
      "ascii": "paypul.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'u' for 'a'",
      "dmarc": {
       "error": null,
@@ -2668,20 +2128,23 @@
      "rank": 48,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "vowel_swap",
      "web": true,
-     "why": "Resembles paypal.com ('u' for 'a') and points to a web server (78.41.207.23) but has no mail setup."
+     "why": "Resembles paypal.com ('u' for 'a') and points to a web server (78.41.207.24) but has no mail setup."
     },
     {
      "a": [
-      "23.82.16.55"
+      "23.92.212.227"
      ],
      "aaaa": [],
      "ascii": "oaypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'o' for 'p' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -2697,20 +2160,21 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.milesmx.com",
-      "ns2.milesmx.com"
+      "ns1.domainmx.com",
+      "ns2.domainmx.com"
      ],
      "null_mx": false,
      "rank": 49,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('o' for 'p' (adjacent key)) and points to a web server (23.82.16.55) but has no mail setup."
+     "why": "Resembles paypal.com ('o' for 'p' (adjacent key)) and points to a web server (23.92.212.227) but has no mail setup."
     },
     {
      "a": [
@@ -2719,6 +2183,8 @@
      ],
      "aaaa": [],
      "ascii": "pqypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'q' for 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -2741,6 +2207,7 @@
      "rank": 51,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -2751,10 +2218,12 @@
     },
     {
      "a": [
-      "172.98.192.101"
+      "64.31.3.226"
      ],
      "aaaa": [],
      "ascii": "pwypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'w' for 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -2770,20 +2239,21 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.rentondc.com",
-      "ns2.rentondc.com"
+      "ns1.dingodns.com",
+      "ns2.dingodns.com"
      ],
      "null_mx": false,
      "rank": 52,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('w' for 'a' (adjacent key)) and points to a web server (172.98.192.101) but has no mail setup."
+     "why": "Resembles paypal.com ('w' for 'a' (adjacent key)) and points to a web server (64.31.3.226) but has no mail setup."
     },
     {
      "a": [
@@ -2791,6 +2261,8 @@
      ],
      "aaaa": [],
      "ascii": "psypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'s' for 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -2813,6 +2285,7 @@
      "rank": 53,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -2827,6 +2300,8 @@
      ],
      "aaaa": [],
      "ascii": "patpal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'t' for 'y' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -2842,13 +2317,14 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.milesmx.com",
-      "ns2.milesmx.com"
+      "ns1.domainmx.com",
+      "ns2.domainmx.com"
      ],
      "null_mx": false,
      "rank": 55,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -2859,10 +2335,12 @@
     },
     {
      "a": [
-      "85.17.5.66"
+      "172.98.192.102"
      ],
      "aaaa": [],
      "ascii": "paupal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'u' for 'y' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -2878,63 +2356,30 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.dingodns.com",
-      "ns2.dingodns.com"
+      "ns1.rentondc.com",
+      "ns2.rentondc.com"
      ],
      "null_mx": false,
      "rank": 56,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('u' for 'y' (adjacent key)) and points to a web server (85.17.5.66) but has no mail setup."
+     "why": "Resembles paypal.com ('u' for 'y' (adjacent key)) and points to a web server (172.98.192.102) but has no mail setup."
     },
     {
      "a": [
-      "99.83.176.46"
-     ],
-     "aaaa": [],
-     "ascii": "pahpal.com",
-     "detail": "'h' for 'y' (adjacent key)",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "pahpal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": false,
-     "mx": [],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns3.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 58,
-     "resolves": true,
-     "risk": "MEDIUM",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "replacement",
-     "web": true,
-     "why": "Resembles paypal.com ('h' for 'y' (adjacent key)) and points to a web server (99.83.176.46) but has no mail setup."
-    },
-    {
-     "a": [
-      "78.41.207.28"
+      "78.41.207.21"
      ],
      "aaaa": [],
      "ascii": "payoal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'o' for 'p' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -2957,20 +2402,23 @@
      "rank": 59,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('o' for 'p' (adjacent key)) and points to a web server (78.41.207.28) but has no mail setup."
+     "why": "Resembles paypal.com ('o' for 'p' (adjacent key)) and points to a web server (78.41.207.21) but has no mail setup."
     },
     {
      "a": [
-      "172.98.192.100"
+      "85.17.5.66"
      ],
      "aaaa": [],
      "ascii": "paylal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'l' for 'p' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -2986,27 +2434,30 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.rentondc.com",
-      "ns2.rentondc.com"
+      "ns1.dingodns.com",
+      "ns2.dingodns.com"
      ],
      "null_mx": false,
      "rank": 60,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('l' for 'p' (adjacent key)) and points to a web server (172.98.192.100) but has no mail setup."
+     "why": "Resembles paypal.com ('l' for 'p' (adjacent key)) and points to a web server (85.17.5.66) but has no mail setup."
     },
     {
      "a": [
-      "64.31.3.226"
+      "85.17.5.66"
      ],
      "aaaa": [],
      "ascii": "paypql.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'q' for 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3029,20 +2480,23 @@
      "rank": 61,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('q' for 'a' (adjacent key)) and points to a web server (64.31.3.226) but has no mail setup."
+     "why": "Resembles paypal.com ('q' for 'a' (adjacent key)) and points to a web server (85.17.5.66) but has no mail setup."
     },
     {
      "a": [
-      "212.92.104.6"
+      "192.157.56.141"
      ],
      "aaaa": [],
      "ascii": "paypwl.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'w' for 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3065,20 +2519,23 @@
      "rank": 62,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('w' for 'a' (adjacent key)) and points to a web server (212.92.104.6) but has no mail setup."
+     "why": "Resembles paypal.com ('w' for 'a' (adjacent key)) and points to a web server (192.157.56.141) but has no mail setup."
     },
     {
      "a": [
-      "85.17.5.66"
+      "172.98.192.101"
      ],
      "aaaa": [],
      "ascii": "paypzl.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'z' for 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3094,27 +2551,30 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.dingodns.com",
-      "ns2.dingodns.com"
+      "ns1.rentondc.com",
+      "ns2.rentondc.com"
      ],
      "null_mx": false,
      "rank": 64,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('z' for 'a' (adjacent key)) and points to a web server (85.17.5.66) but has no mail setup."
+     "why": "Resembles paypal.com ('z' for 'a' (adjacent key)) and points to a web server (172.98.192.101) but has no mail setup."
     },
     {
      "a": [
-      "78.41.207.25"
+      "23.92.212.166"
      ],
      "aaaa": [],
      "ascii": "paypao.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'o' for 'l' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3137,13 +2597,14 @@
      "rank": 65,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('o' for 'l' (adjacent key)) and points to a web server (78.41.207.25) but has no mail setup."
+     "why": "Resembles paypal.com ('o' for 'l' (adjacent key)) and points to a web server (23.92.212.166) but has no mail setup."
     },
     {
      "a": [
@@ -3151,6 +2612,8 @@
      ],
      "aaaa": [],
      "ascii": "paypap.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'p' for 'l' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3173,6 +2636,7 @@
      "rank": 66,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -3183,46 +2647,12 @@
     },
     {
      "a": [
-      "99.83.176.46"
-     ],
-     "aaaa": [],
-     "ascii": "paypals.com",
-     "detail": "plural 's' added",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypals.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": false,
-     "mx": [],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 68,
-     "resolves": true,
-     "risk": "MEDIUM",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "plural",
-     "web": true,
-     "why": "Resembles paypal.com (plural 's' added) and points to a web server (99.83.176.46) but has no mail setup."
-    },
-    {
-     "a": [
       "216.21.239.197"
      ],
      "aaaa": [],
      "ascii": "pay-pal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "hyphen added: pay-pal",
      "dmarc": {
       "error": null,
@@ -3245,6 +2675,7 @@
      "rank": 71,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -3255,10 +2686,12 @@
     },
     {
      "a": [
-      "37.48.77.81"
+      "37.48.72.213"
      ],
      "aaaa": [],
      "ascii": "lpaypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'l' before 'p' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3274,27 +2707,30 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.koaladns.com",
-      "ns2.koaladns.com"
+      "ns1.magpiedns.com",
+      "ns2.magpiedns.com"
      ],
      "null_mx": false,
      "rank": 76,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'l' before 'p' (adjacent key)) and points to a web server (37.48.77.81) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'l' before 'p' (adjacent key)) and points to a web server (37.48.72.213) but has no mail setup."
     },
     {
      "a": [
-      "216.245.213.75"
+      "77.247.182.246"
      ],
      "aaaa": [],
      "ascii": "pqaypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'q' before 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3317,20 +2753,23 @@
      "rank": 78,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'q' before 'a' (adjacent key)) and points to a web server (216.245.213.75) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'q' before 'a' (adjacent key)) and points to a web server (77.247.182.246) but has no mail setup."
     },
     {
      "a": [
-      "23.92.212.165"
+      "78.41.207.37"
      ],
      "aaaa": [],
      "ascii": "paqypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'q' after 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3353,20 +2792,23 @@
      "rank": 79,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'q' after 'a' (adjacent key)) and points to a web server (23.92.212.165) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'q' after 'a' (adjacent key)) and points to a web server (78.41.207.37) but has no mail setup."
     },
     {
      "a": [
-      "78.157.209.174"
+      "78.157.209.173"
      ],
      "aaaa": [],
      "ascii": "pwaypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'w' before 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3389,20 +2831,23 @@
      "rank": 80,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'w' before 'a' (adjacent key)) and points to a web server (78.157.209.174) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'w' before 'a' (adjacent key)) and points to a web server (78.157.209.173) but has no mail setup."
     },
     {
      "a": [
-      "216.245.213.77"
+      "77.247.182.242"
      ],
      "aaaa": [],
      "ascii": "pahypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'h' before 'y' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3425,20 +2870,23 @@
      "rank": 92,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'h' before 'y' (adjacent key)) and points to a web server (216.245.213.77) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'h' before 'y' (adjacent key)) and points to a web server (77.247.182.242) but has no mail setup."
     },
     {
      "a": [
-      "78.157.209.171"
+      "23.92.212.228"
      ],
      "aaaa": [],
      "ascii": "payopal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'o' before 'p' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3454,27 +2902,30 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.milesmx.com",
-      "ns2.milesmx.com"
+      "ns1.domainmx.com",
+      "ns2.domainmx.com"
      ],
      "null_mx": false,
      "rank": 94,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'o' before 'p' (adjacent key)) and points to a web server (78.157.209.171) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'o' before 'p' (adjacent key)) and points to a web server (23.92.212.228) but has no mail setup."
     },
     {
      "a": [
-      "23.92.212.227"
+      "78.157.209.174"
      ],
      "aaaa": [],
      "ascii": "paypaql.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'q' after 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3497,13 +2948,14 @@
      "rank": 99,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'q' after 'a' (adjacent key)) and points to a web server (23.92.212.227) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'q' after 'a' (adjacent key)) and points to a web server (78.157.209.174) but has no mail setup."
     },
     {
      "a": [
@@ -3515,6 +2967,8 @@
       "2600:1f18:4ae:c606:78d4:4260:db4e:aeee"
      ],
      "ascii": "paypawl.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'w' after 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3537,6 +2991,7 @@
      "rank": 101,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -3561,6 +3016,8 @@
       "2a01:7e01::f03c:95ff:feed:783e"
      ],
      "ascii": "paypasl.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 's' after 'a' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3583,6 +3040,7 @@
      "rank": 103,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -3601,6 +3059,8 @@
       "2600:1f18:4ae:c606:78d4:4260:db4e:aeee"
      ],
      "ascii": "paypaol.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'o' before 'l' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3623,6 +3083,7 @@
      "rank": 106,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -3637,6 +3098,8 @@
      ],
      "aaaa": [],
      "ascii": "paypalo.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'o' after 'l' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3659,6 +3122,7 @@
      "rank": 107,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -3675,6 +3139,8 @@
      ],
      "aaaa": [],
      "ascii": "paypalp.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'p' after 'l' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3698,6 +3164,7 @@
      "rank": 109,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -3708,10 +3175,12 @@
     },
     {
      "a": [
-      "23.92.212.165"
+      "23.92.212.163"
      ],
      "aaaa": [],
      "ascii": "paypalk.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "extra 'k' after 'l' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -3734,95 +3203,14 @@
      "rank": 111,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'k' after 'l' (adjacent key)) and points to a web server (23.92.212.165) but has no mail setup."
-    },
-    {
-     "a": [
-      "99.83.176.46"
-     ],
-     "aaaa": [],
-     "ascii": "paypal-login.com",
-     "detail": "'login' added after the name",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypal-login.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": false,
-     "mx": [],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com",
-      "ns3.markmonitor.com",
-      "ns4.markmonitor.com",
-      "ns5.markmonitor.com",
-      "ns6.markmonitor.com",
-      "ns7.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 112,
-     "resolves": true,
-     "risk": "MEDIUM",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "keyword",
-     "web": true,
-     "why": "Resembles paypal.com ('login' added after the name) and points to a web server (99.83.176.46) but has no mail setup."
-    },
-    {
-     "a": [
-      "99.83.176.46"
-     ],
-     "aaaa": [],
-     "ascii": "login-paypal.com",
-     "detail": "'login' added before the name",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "login-paypal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": false,
-     "mx": [],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com",
-      "ns3.markmonitor.com",
-      "ns4.markmonitor.com",
-      "ns5.markmonitor.com",
-      "ns6.markmonitor.com",
-      "ns7.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 113,
-     "resolves": true,
-     "risk": "MEDIUM",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "keyword",
-     "web": true,
-     "why": "Resembles paypal.com ('login' added before the name) and points to a web server (99.83.176.46) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'k' after 'l' (adjacent key)) and points to a web server (23.92.212.163) but has no mail setup."
     },
     {
      "a": [
@@ -3836,6 +3224,8 @@
       "2a05:d014:803:f30e:ffe5:90d1:736a:fcad"
      ],
      "ascii": "paypal-support.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'support' added after the name",
      "dmarc": {
       "error": null,
@@ -3864,6 +3254,7 @@
      "rank": 116,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -3874,46 +3265,12 @@
     },
     {
      "a": [
-      "99.83.176.46"
-     ],
-     "aaaa": [],
-     "ascii": "paypal-billing.com",
-     "detail": "'billing' added after the name",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypal-billing.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": false,
-     "mx": [],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns2.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 120,
-     "resolves": true,
-     "risk": "MEDIUM",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "keyword",
-     "web": true,
-     "why": "Resembles paypal.com ('billing' added after the name) and points to a web server (99.83.176.46) but has no mail setup."
-    },
-    {
-     "a": [
       "95.85.237.47"
      ],
      "aaaa": [],
      "ascii": "paypal-invoice.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'invoice' added after the name",
      "dmarc": {
       "error": null,
@@ -3936,6 +3293,7 @@
      "rank": 122,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -3950,6 +3308,8 @@
      ],
      "aaaa": [],
      "ascii": "account-paypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'account' added before the name",
      "dmarc": {
       "error": null,
@@ -3969,6 +3329,7 @@
      "rank": 127,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -3979,46 +3340,12 @@
     },
     {
      "a": [
-      "3.33.139.32"
-     ],
-     "aaaa": [],
-     "ascii": "paypal-portal.com",
-     "detail": "'portal' added after the name",
-     "dmarc": {
-      "error": null,
-      "found": true,
-      "p": "reject",
-      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
-     },
-     "domain": "paypal-portal.com",
-     "error": null,
-     "likely_yours": false,
-     "likely_yours_reason": null,
-     "locked_down": false,
-     "mail_ready": false,
-     "mx": [],
-     "ns": [
-      "ns1.markmonitor.com",
-      "ns3.markmonitor.com"
-     ],
-     "null_mx": false,
-     "rank": 130,
-     "resolves": true,
-     "risk": "MEDIUM",
-     "spf": "v=spf1 -all",
-     "spf_authorizes": false,
-     "spf_multiple": false,
-     "status": "resolves",
-     "technique": "keyword",
-     "web": true,
-     "why": "Resembles paypal.com ('portal' added after the name) and points to a web server (3.33.139.32) but has no mail setup."
-    },
-    {
-     "a": [
       "149.28.225.190"
      ],
      "aaaa": [],
      "ascii": "paypal-online.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'online' added after the name",
      "dmarc": {
       "error": null,
@@ -4038,6 +3365,7 @@
      "rank": 132,
      "resolves": true,
      "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
      "spf": null,
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -4048,12 +3376,216 @@
     },
     {
      "a": [
+      "99.83.176.46"
+     ],
+     "aaaa": [],
+     "ascii": "xn--pypal-4ve.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "ns1.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "NS"
+     },
+     "detail": "Cyrillic а for a",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "pаypal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns3.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 1,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "idn_homoglyph",
+     "web": true,
+     "why": "Resembles paypal.com; its name servers are at MarkMonitor (ns1.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
+      "3.33.139.32"
+     ],
+     "aaaa": [],
+     "ascii": "paypa1.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "bh.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "MX"
+     },
+     "detail": "1 for l",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypa1.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "bh.markmonitor.com",
+       "preference": 1
+      }
+     ],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com",
+      "ns3.markmonitor.com",
+      "ns4.markmonitor.com",
+      "ns5.markmonitor.com",
+      "ns6.markmonitor.com",
+      "ns7.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 7,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "HIGH",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "ascii_homoglyph",
+     "web": true,
+     "why": "Resembles paypal.com; its mail servers are at MarkMonitor (bh.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
+      "3.33.139.32"
+     ],
+     "aaaa": [],
+     "ascii": "paypal.net",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "bh.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "MX"
+     },
+     "detail": ".net instead of .com",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypal.net",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "bh.markmonitor.com",
+       "preference": 1
+      }
+     ],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com",
+      "ns3.markmonitor.com",
+      "ns4.markmonitor.com",
+      "ns5.markmonitor.com",
+      "ns6.markmonitor.com",
+      "ns7.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 9,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "HIGH",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "why": "Resembles paypal.com; its mail servers are at MarkMonitor (bh.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "3.33.139.32"
+     ],
+     "aaaa": [],
+     "ascii": "paypal.org",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "bh.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "MX"
+     },
+     "detail": ".org instead of .com",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypal.org",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "bh.markmonitor.com",
+       "preference": 1
+      }
+     ],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com",
+      "ns3.markmonitor.com",
+      "ns4.markmonitor.com",
+      "ns5.markmonitor.com",
+      "ns6.markmonitor.com",
+      "ns7.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 10,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "HIGH",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "why": "Resembles paypal.com; its mail servers are at MarkMonitor (bh.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
       "151.101.3.1",
       "151.101.67.1",
       "162.159.141.96"
      ],
      "aaaa": [],
      "ascii": "paypal.co",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": ".co instead of .com",
      "dmarc": {
       "error": null,
@@ -4087,13 +3619,14 @@
      "rank": 11,
      "resolves": true,
      "risk": "LOW",
+     "risk_unmarked": "LOW",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "tld_swap",
      "web": true,
-     "why": "Resembles paypal.com (.co instead of .com) and uses the same name servers as paypal.com: it is likely registered by the same owner."
+     "why": "Resembles paypal.com (.co instead of .com) and uses the same name servers as paypal.com: it is likely registered by the same owner. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
     },
     {
      "a": [
@@ -4103,6 +3636,8 @@
      ],
      "aaaa": [],
      "ascii": "paypal.biz",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": ".biz instead of .com",
      "dmarc": {
       "error": null,
@@ -4127,13 +3662,239 @@
      "rank": 14,
      "resolves": true,
      "risk": "LOW",
+     "risk_unmarked": "LOW",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
      "status": "resolves",
      "technique": "tld_swap",
      "web": true,
-     "why": "Resembles paypal.com (.biz instead of .com) and uses the same name servers as paypal.com: it is likely registered by the same owner."
+     "why": "Resembles paypal.com (.biz instead of .com) and uses the same name servers as paypal.com: it is likely registered by the same owner. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "99.83.176.46"
+     ],
+     "aaaa": [],
+     "ascii": "paypal.online",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "ns1.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "NS"
+     },
+     "detail": ".online instead of .com",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypal.online",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns3.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 15,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "why": "Resembles paypal.com; its name servers are at MarkMonitor (ns1.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "99.83.176.46"
+     ],
+     "aaaa": [],
+     "ascii": "paypal.site",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "ns1.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "NS"
+     },
+     "detail": ".site instead of .com",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypal.site",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns3.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 16,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "why": "Resembles paypal.com; its name servers are at MarkMonitor (ns1.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "99.83.176.46"
+     ],
+     "aaaa": [],
+     "ascii": "paypal.xyz",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "ns1.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "NS"
+     },
+     "detail": ".xyz instead of .com",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypal.xyz",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns3.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 17,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "why": "Resembles paypal.com; its name servers are at MarkMonitor (ns1.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "3.33.139.32"
+     ],
+     "aaaa": [],
+     "ascii": "paypal.az",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "bh.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "MX"
+     },
+     "detail": ".az instead of .com",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypal.az",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "bh.markmonitor.com",
+       "preference": 1
+      }
+     ],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns3.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 18,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "HIGH",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "why": "Resembles paypal.com; its mail servers are at MarkMonitor (bh.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "3.33.139.32"
+     ],
+     "aaaa": [],
+     "ascii": "paypal.com.az",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "bh.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "MX"
+     },
+     "detail": ".com.az instead of .com",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypal.com.az",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "bh.markmonitor.com",
+       "preference": 1
+      }
+     ],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns3.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 19,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "HIGH",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "why": "Resembles paypal.com; its mail servers are at MarkMonitor (bh.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
     },
     {
      "a": [
@@ -4145,6 +3906,8 @@
       "2600:1f14:ea2:fa01:a651:86d5:4309:e5fe"
      ],
      "ascii": "papal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "missing 'y'",
      "dmarc": {
       "error": null,
@@ -4172,6 +3935,7 @@
      "rank": 26,
      "resolves": true,
      "risk": "LOW",
+     "risk_unmarked": "LOW",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -4182,11 +3946,321 @@
     },
     {
      "a": [
+      "3.33.139.32"
+     ],
+     "aaaa": [],
+     "ascii": "ppaypal.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "bh.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "MX"
+     },
+     "detail": "doubled 'p'",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "ppaypal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "bh.markmonitor.com",
+       "preference": 1
+      }
+     ],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com",
+      "ns3.markmonitor.com",
+      "ns4.markmonitor.com",
+      "ns5.markmonitor.com",
+      "ns6.markmonitor.com",
+      "ns7.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 35,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "HIGH",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "repetition",
+     "web": true,
+     "why": "Resembles paypal.com; its mail servers are at MarkMonitor (bh.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
+      "3.33.139.32"
+     ],
+     "aaaa": [],
+     "ascii": "paaypal.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "bh.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "MX"
+     },
+     "detail": "doubled 'a'",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paaypal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "bh.markmonitor.com",
+       "preference": 1
+      }
+     ],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com",
+      "ns3.markmonitor.com",
+      "ns4.markmonitor.com",
+      "ns5.markmonitor.com",
+      "ns6.markmonitor.com",
+      "ns7.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 36,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "HIGH",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "repetition",
+     "web": true,
+     "why": "Resembles paypal.com; its mail servers are at MarkMonitor (bh.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
+      "3.33.139.32"
+     ],
+     "aaaa": [],
+     "ascii": "payypal.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "bh.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "MX"
+     },
+     "detail": "doubled 'y'",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "payypal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "bh.markmonitor.com",
+       "preference": 1
+      }
+     ],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com",
+      "ns3.markmonitor.com",
+      "ns4.markmonitor.com",
+      "ns5.markmonitor.com",
+      "ns6.markmonitor.com",
+      "ns7.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 37,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "HIGH",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "repetition",
+     "web": true,
+     "why": "Resembles paypal.com; its mail servers are at MarkMonitor (bh.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
+      "3.33.139.32"
+     ],
+     "aaaa": [],
+     "ascii": "payppal.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "bh.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "MX"
+     },
+     "detail": "doubled 'p'",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "payppal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "bh.markmonitor.com",
+       "preference": 1
+      }
+     ],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com",
+      "ns3.markmonitor.com",
+      "ns4.markmonitor.com",
+      "ns5.markmonitor.com",
+      "ns6.markmonitor.com",
+      "ns7.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 38,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "HIGH",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "repetition",
+     "web": true,
+     "why": "Resembles paypal.com; its mail servers are at MarkMonitor (bh.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
+      "99.83.176.46"
+     ],
+     "aaaa": [],
+     "ascii": "paypaal.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "ns1.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "NS"
+     },
+     "detail": "doubled 'a'",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypaal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com",
+      "ns3.markmonitor.com",
+      "ns4.markmonitor.com",
+      "ns5.markmonitor.com",
+      "ns6.markmonitor.com",
+      "ns7.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 39,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "repetition",
+     "web": true,
+     "why": "Resembles paypal.com; its name servers are at MarkMonitor (ns1.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
+      "3.33.139.32"
+     ],
+     "aaaa": [],
+     "ascii": "paypall.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "ns1.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "NS"
+     },
+     "detail": "doubled 'l'",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypall.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com",
+      "ns3.markmonitor.com",
+      "ns4.markmonitor.com",
+      "ns5.markmonitor.com",
+      "ns6.markmonitor.com",
+      "ns7.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 40,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "repetition",
+     "web": true,
+     "why": "Resembles paypal.com; its name servers are at MarkMonitor (ns1.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
       "13.248.169.48",
       "76.223.54.146"
      ],
      "aaaa": [],
      "ascii": "piypal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'i' for 'a'",
      "dmarc": {
       "error": null,
@@ -4214,6 +4288,7 @@
      "rank": 42,
      "resolves": true,
      "risk": "LOW",
+     "risk_unmarked": "LOW",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -4229,6 +4304,8 @@
      ],
      "aaaa": [],
      "ascii": "paypil.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'i' for 'a'",
      "dmarc": {
       "error": null,
@@ -4256,6 +4333,7 @@
      "rank": 46,
      "resolves": true,
      "risk": "LOW",
+     "risk_unmarked": "LOW",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -4271,6 +4349,8 @@
      ],
      "aaaa": [],
      "ascii": "pagpal.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'g' for 'y' (adjacent key)",
      "dmarc": {
       "error": null,
@@ -4298,6 +4378,7 @@
      "rank": 57,
      "resolves": true,
      "risk": "LOW",
+     "risk_unmarked": "LOW",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -4308,11 +4389,238 @@
     },
     {
      "a": [
+      "99.83.176.46"
+     ],
+     "aaaa": [],
+     "ascii": "pahpal.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "ns1.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "NS"
+     },
+     "detail": "'h' for 'y' (adjacent key)",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "pahpal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns3.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 58,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "replacement",
+     "web": true,
+     "why": "Resembles paypal.com; its name servers are at MarkMonitor (ns1.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
+      "99.83.176.46"
+     ],
+     "aaaa": [],
+     "ascii": "paypals.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "ns1.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "NS"
+     },
+     "detail": "plural 's' added",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypals.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 68,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "plural",
+     "web": true,
+     "why": "Resembles paypal.com; its name servers are at MarkMonitor (ns1.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
+      "99.83.176.46"
+     ],
+     "aaaa": [],
+     "ascii": "paypal-login.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "ns1.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "NS"
+     },
+     "detail": "'login' added after the name",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypal-login.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com",
+      "ns3.markmonitor.com",
+      "ns4.markmonitor.com",
+      "ns5.markmonitor.com",
+      "ns6.markmonitor.com",
+      "ns7.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 112,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "keyword",
+     "web": true,
+     "why": "Resembles paypal.com; its name servers are at MarkMonitor (ns1.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
+      "99.83.176.46"
+     ],
+     "aaaa": [],
+     "ascii": "login-paypal.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "ns1.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "NS"
+     },
+     "detail": "'login' added before the name",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "login-paypal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com",
+      "ns3.markmonitor.com",
+      "ns4.markmonitor.com",
+      "ns5.markmonitor.com",
+      "ns6.markmonitor.com",
+      "ns7.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 113,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "keyword",
+     "web": true,
+     "why": "Resembles paypal.com; its name servers are at MarkMonitor (ns1.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
+      "99.83.176.46"
+     ],
+     "aaaa": [],
+     "ascii": "paypal-billing.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "ns1.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "NS"
+     },
+     "detail": "'billing' added after the name",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypal-billing.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 120,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "keyword",
+     "web": true,
+     "why": "Resembles paypal.com; its name servers are at MarkMonitor (ns1.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
       "13.248.169.48",
       "76.223.54.146"
      ],
      "aaaa": [],
      "ascii": "paypal-account.com",
+     "defensive": false,
+     "defensive_evidence": null,
      "detail": "'account' added after the name",
      "dmarc": {
       "error": null,
@@ -4340,6 +4648,7 @@
      "rank": 126,
      "resolves": true,
      "risk": "LOW",
+     "risk_unmarked": "LOW",
      "spf": "v=spf1 -all",
      "spf_authorizes": false,
      "spf_multiple": false,
@@ -4347,9 +4656,105 @@
      "technique": "keyword",
      "web": true,
      "why": "Resembles paypal.com ('account' added after the name) but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, a typical defensive registration."
+    },
+    {
+     "a": [
+      "3.33.139.32"
+     ],
+     "aaaa": [],
+     "ascii": "paypal-portal.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "ns1.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "NS"
+     },
+     "detail": "'portal' added after the name",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "paypal-portal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": false,
+     "mx": [],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns3.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 130,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "MEDIUM",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "keyword",
+     "web": true,
+     "why": "Resembles paypal.com; its name servers are at MarkMonitor (ns1.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
+    },
+    {
+     "a": [
+      "3.33.139.32"
+     ],
+     "aaaa": [],
+     "ascii": "online-paypal.com",
+     "defensive": true,
+     "defensive_evidence": {
+      "host": "bh.markmonitor.com",
+      "provider": "MarkMonitor",
+      "record": "MX"
+     },
+     "detail": "'online' added before the name",
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1; p=reject; rua=mailto:d@rua.agari.com; ruf=mailto:d@ruf.agari.com"
+     },
+     "domain": "online-paypal.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "bh.markmonitor.com",
+       "preference": 1
+      }
+     ],
+     "ns": [
+      "ns1.markmonitor.com",
+      "ns2.markmonitor.com",
+      "ns3.markmonitor.com",
+      "ns4.markmonitor.com",
+      "ns5.markmonitor.com",
+      "ns6.markmonitor.com",
+      "ns7.markmonitor.com"
+     ],
+     "null_mx": false,
+     "rank": 133,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "HIGH",
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "status": "resolves",
+     "technique": "keyword",
+     "web": true,
+     "why": "Resembles paypal.com; its mail servers are at MarkMonitor (bh.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
     }
    ],
-   "scan_ms": 8708,
+   "scan_ms": 9392,
    "unresolved_top": [
     {
      "ascii": "xn--aypal-uye.com",

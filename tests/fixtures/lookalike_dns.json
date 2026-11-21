@@ -48,6 +48,22 @@
     "northwind.org": {
       "NS": ["ns1.otherhost.example."],
       "TXT": ["v=spf1 include:sender.example -all"]
+    },
+    "northwind.info": {
+      "NS": ["ns1.markmonitor.com.", "ns2.markmonitor.com."],
+      "MX": ["10 mx.mailhost.example."]
+    },
+    "northwnd.example": {
+      "NS": ["ns1.otherhost.example."],
+      "MX": ["10 bh.markmonitor.com."]
+    },
+    "northwind.biz": {
+      "NS": ["ns1.notmarkmonitor.com."],
+      "MX": ["10 mx.markmonitor.com.example."]
+    },
+    "northwindexample.com": {
+      "NS": ["ns1.parking.example."],
+      "A": ["203.0.113.9"]
     }
   }
 }

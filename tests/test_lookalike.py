@@ -136,8 +136,14 @@ def cand(name, technique="ascii_homoglyph", detail="test", rank=0):
     return {"domain": name, "ascii": ascii_of(name), "technique": technique, "detail": detail, "rank": rank}
 
 
+GENERATED = {c["ascii"]: c for c in generate("northwind.example", limit=1000)["candidates"]}
+
+
 def checked_by_name(names, **kw):
-    res = check([cand(n, rank=i) for i, n in enumerate(names)], resolver=fake_resolver(**kw), concurrency=4)
+    """Candidates carry their real technique when generate() produces them (e.g. tld_swap)."""
+    items = [dict(cand(n, rank=i), technique=GENERATED.get(ascii_of(n), {}).get("technique", "ascii_homoglyph"))
+             for i, n in enumerate(names)]
+    res = check(items, resolver=fake_resolver(**kw), concurrency=4)
     assert res["error"] is None
     return {r["domain"]: r for r in res["checked"]}
 
@@ -183,7 +189,7 @@ def test_check_never_raises_on_a_broken_resolver():
 
 NAMES = ["n0rthwind.example", "nоrthwind.example", "northwind.com", "northwlnd.example", "northwind-pay.example",
          "nortwind.example", "northwinds.example", "northwind.net", "northwind.org", "nothere.example",
-         "northvvind.example"]
+         "northvvind.example", "northwind.info", "northwnd.example", "northwind.biz", "northwindexample.com"]
 
 
 def assessed():
@@ -197,7 +203,7 @@ def assessed():
 def test_only_resolving_candidates_are_assessed():
     by, _ = assessed()
     assert "nothere.example" not in by and "northvvind.example" not in by
-    assert len(by) == 9
+    assert len(by) == 13
 
 
 def test_likely_yours_same_ns_and_own_mx_but_not_shared_google():
@@ -223,6 +229,10 @@ def test_risk_mapping():
         "northwind-pay.example": "LOW",       # same NS: likely yours
         "nortwind.example": "LOW",            # own MX: likely yours
         "northwind.net": "LOW",               # resolves, nothing else
+        "northwind.info": "LOW",              # MarkMonitor NS: defensive
+        "northwnd.example": "LOW",            # MarkMonitor MX: defensive
+        "northwind.biz": "HIGH",              # look-alike provider names do not count
+        "northwindexample.com": "MEDIUM",     # web only
     }
     assert by["northwlnd.example"]["locked_down"] and not by["northwlnd.example"]["mail_ready"]
     assert by["northwind.com"]["web"] and not by["northwind.com"]["mail_ready"]
@@ -239,19 +249,59 @@ def test_why_sentences_use_the_evidence():
     assert "null MX" in by["northwlnd.example"]["why"]
 
 
+def test_markmonitor_ns_and_mx_are_defensive_low_but_keep_the_evidence_risk():
+    by, _ = assessed()
+    ns, mx = by["northwind.info"], by["northwnd.example"]
+    assert ns["defensive"] and ns["defensive_evidence"] == {"provider": "MarkMonitor", "host": "ns1.markmonitor.com",
+                                                            "record": "NS"}
+    assert mx["defensive"] and mx["defensive_evidence"]["record"] == "MX"
+    for r in (ns, mx):
+        assert r["risk"] == "LOW" and r["risk_unmarked"] == "HIGH" and r["mail_ready"]
+        assert not r["likely_yours"]                                  # a separate flag
+    assert mx["why"] == ("Resembles northwind.example; its mail servers are at MarkMonitor (bh.markmonitor.com), "
+                         "a brand-protection registrar, so this is most likely a defensive registration by the brand owner.")
+    assert "name servers are at MarkMonitor (ns1.markmonitor.com)" in ns["why"]
+
+
+def test_unlisted_and_look_alike_providers_are_not_defensive():
+    by, _ = assessed()
+    biz = by["northwind.biz"]                     # ns1.notmarkmonitor.com, mx.markmonitor.com.example
+    assert not biz["defensive"] and biz["defensive_evidence"] is None and biz["risk"] == "HIGH"
+    assert not by["northwinds.example"]["defensive"]                  # Google MX
+
+
+def test_defensive_excluded_from_high_and_counted():
+    _, res = assessed()
+    counts = apply_marks({"results": res["results"], "counts": {}}, {})["counts"]
+    assert counts["defensive"] == 2 and counts["high"] == 5
+    assert counts["high"] == sum(r["risk_unmarked"] == "HIGH" and not r["defensive"] for r in res["results"])
+    still = apply_marks({"results": res["results"], "counts": {}}, {ascii_of("northwind.info"): None})
+    assert {r["domain"]: r["risk"] for r in still["results"]}["northwind.info"] == "LOW"
+
+
+def test_same_name_note_only_for_an_identical_label_on_another_tld():
+    by, _ = assessed()
+    note = "The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    for d in ("northwind.com", "northwind.org", "northwind.net", "northwind.info", "northwind.biz"):
+        assert by[d]["why"].endswith(" " + note), d
+    for d in ("northwindexample.com", "n0rthwind.example", "northwinds.example", "northwind-pay.example"):
+        assert note not in by[d]["why"], d
+    assert by["northwind.com"]["risk"] == "MEDIUM" and by["northwind.org"]["risk"] == "HIGH"   # risk unchanged
+
+
 def test_marks_stay_listed_flagged_and_do_not_count_as_high():
     by, res = assessed()
     result = {"results": res["results"], "counts": {"unresolved": 1, "check_failed": 1}}
     before = apply_marks(result, {})
-    assert before["counts"]["high"] == 4
+    assert before["counts"]["high"] == 5 and before["counts"]["defensive"] == 2
     marked = apply_marks(result, {ascii_of("n0rthwind.example"): {"mark": "owned", "note": "ours"},
                                   ascii_of("northwinds.example"): {"mark": "known", "note": None}})
     rows = {r["domain"]: r for r in marked["results"]}
-    assert len(rows) == 9
+    assert len(rows) == 13
     assert rows["n0rthwind.example"]["mark"] == "owned" and rows["n0rthwind.example"]["risk"] == "LOW"
     assert rows["n0rthwind.example"]["risk_unmarked"] == "HIGH" and rows["n0rthwind.example"]["mark_note"] == "ours"
-    assert marked["counts"]["high"] == 2 and marked["counts"]["marked"] == 2
-    assert apply_marks(marked, {})["counts"]["high"] == 4            # unmarking restores the computed risk
+    assert marked["counts"]["high"] == 3 and marked["counts"]["marked"] == 2
+    assert apply_marks(marked, {})["counts"]["high"] == 5            # unmarking restores the computed risk
 
 
 def test_wording_rule_over_every_why_and_the_whole_output():
@@ -346,14 +396,14 @@ def test_api_scan_store_mark_and_unmark(fake_scan):
     ])
     (c1, fresh), (c2, mark), (c3, stored), (c4, unmark), (c5, again) = res
     assert c1 == 200 and fresh["error"] is None and fresh["domain"] == "northwind.example"
-    assert fresh["counts"]["high"] == 4
+    assert fresh["counts"]["high"] == 5 and fresh["counts"]["defensive"] == 2
     assert c2 == 200 and mark == {"domain": "northwind.example", "candidate": "n0rthwind.example", "mark": "owned",
                                   "note": "our typo domain", "error": None}
     row = next(r for r in stored["results"] if r["ascii"] == "n0rthwind.example")
-    assert c3 == 200 and row["mark"] == "owned" and row["risk"] == "LOW" and stored["counts"]["high"] == 3
+    assert c3 == 200 and row["mark"] == "owned" and row["risk"] == "LOW" and stored["counts"]["high"] == 4
     assert stored["stored_at"]
     assert c4 == 200 and unmark["mark"] is None
-    assert c5 == 200 and again["counts"]["high"] == 4
+    assert c5 == 200 and again["counts"]["high"] == 5
 
 
 def _write_cache(tmp_path, monkeypatch, scans):

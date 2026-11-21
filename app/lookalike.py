@@ -300,12 +300,38 @@ def _within(host: str, org: str) -> bool:
     return bool(host) and (host == org or host.endswith("." + org))
 
 
+# Brand-protection registrars: a candidate whose NS or MX hosts sit under one of these suffixes is most
+# likely a defensive registration by the brand owner. Only suffixes seen in real DNS answers are listed:
+#   markmonitor.com  NS of walmart.net (ns1-3.markmonitor.com); NS and MX (bh.markmonitor.com) of
+#                    paypal.net, paypal.org, paypa1.com and others (live scan, 2026-11-21)
+#   cscdns.net       NS of bmw.net and mastercard.net (dns1/dns2.cscdns.net, no MX) (live, 2026-11-21)
+BRAND_PROTECTION = {"markmonitor.com": "MarkMonitor", "cscdns.net": "CSC"}
+SAME_NAME_NOTE = (" The same name on another TLD often belongs to an unrelated organization; "
+                  "confirm ownership before acting.")
+
+
+def _defensive(r: dict, real_mx: list[str]):
+    """(True, {"provider", "host", "record"}) if an MX host (checked first) or NS host is at a
+    brand-protection registrar, else (False, None)."""
+    for record, hosts in (("MX", real_mx), ("NS", r.get("ns") or [])):
+        for host in hosts:
+            for suffix, provider in BRAND_PROTECTION.items():
+                if _within(host, suffix):
+                    return True, {"provider": provider, "host": host, "record": record}
+    return False, None
+
+
 def _why(org: str, r: dict) -> str:
     lead = f"Resembles {org} ({r['detail']})"
     real_mx = [h["exchange"] for h in r["mx"] if h["exchange"]]
     if r["locked_down"]:
         return (f"{lead} but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, "
                 "a typical defensive registration.")
+    if r.get("defensive"):
+        ev = r["defensive_evidence"]
+        where = "mail servers are" if ev["record"] == "MX" else "name servers are"
+        return (f"Resembles {org}; its {where} at {ev['provider']} ({ev['host']}), a brand-protection registrar, "
+                "so this is most likely a defensive registration by the brand owner.")
     if r["likely_yours"]:
         return f"{lead} and {r['likely_yours_reason']}: it is likely registered by the same owner."
     if r["mail_ready"]:
@@ -347,15 +373,21 @@ def assess(original_scan: dict, checked) -> dict:
                 if own:
                     reason = f"uses {org}'s own mail server {own[0]}"
             r["likely_yours"], r["likely_yours_reason"] = bool(reason), reason
+            r["defensive"], r["defensive_evidence"] = _defensive(r, real_mx)
             if r["locked_down"] or r["likely_yours"]:
-                r["risk"] = "LOW"
+                r["risk_unmarked"] = "LOW"
             elif r["mail_ready"]:
-                r["risk"] = "HIGH"
+                r["risk_unmarked"] = "HIGH"
             elif r["web"]:
-                r["risk"] = "MEDIUM"
+                r["risk_unmarked"] = "MEDIUM"
             else:
-                r["risk"] = "LOW"
+                r["risk_unmarked"] = "LOW"
+            # risk_unmarked: what the DNS evidence alone says. A defensive registration (or an owner mark,
+            # see apply_marks) lowers the shown risk to LOW but keeps that value.
+            r["risk"] = "LOW" if r["defensive"] else r["risk_unmarked"]
             r["why"] = _why(org, r)
+            if r["technique"] == "tld_swap" and r["ascii"].split(".")[0] == org.split(".")[0]:
+                r["why"] += SAME_NAME_NOTE
             out["results"].append(r)
         out["results"].sort(key=lambda r: (RISK_ORDER[r["risk"]], r.get("rank", 0)))
     except Exception as exc:
@@ -367,7 +399,8 @@ def _counts(results: list[dict], unresolved: int, failed: int) -> dict:
     counted = [r for r in results if not r.get("mark")]
     return {"high": sum(r["risk"] == "HIGH" for r in counted),
             "medium": sum(r["risk"] == "MEDIUM" for r in counted),
-            "low": sum(r["risk"] == "LOW" for r in counted),
+            "low": sum(r["risk"] == "LOW" for r in counted),      # includes the defensive ones
+            "defensive": sum(bool(r.get("defensive")) for r in counted),
             "marked": len(results) - len(counted), "unresolved": unresolved, "check_failed": failed}
 
 
@@ -380,7 +413,7 @@ def apply_marks(result: dict, marks: dict | None) -> dict:
         for r in out.get("results") or []:
             m = marks.get(r.get("ascii"))
             r["risk_unmarked"] = r.get("risk_unmarked") or r.get("risk")
-            r["risk"] = "LOW" if m else r["risk_unmarked"]
+            r["risk"] = "LOW" if m or r.get("defensive") else r["risk_unmarked"]
             r["mark"] = m["mark"] if m else None
             r["mark_note"] = m.get("note") if m else None
         if "results" in out:
@@ -424,7 +457,8 @@ def _load_cache() -> dict:
 
 def _empty(domain) -> dict:
     return {"domain": domain, "input": domain, "generated": 0, "checked": 0, "results": [], "unresolved_top": [],
-            "counts": {"high": 0, "medium": 0, "low": 0, "marked": 0, "unresolved": 0, "check_failed": 0},
+            "counts": {"high": 0, "medium": 0, "low": 0, "defensive": 0, "marked": 0, "unresolved": 0,
+                       "check_failed": 0},
             "scan_ms": 0, "offline": offline_mode(), "cached_at": None, "error": None}
 
 
