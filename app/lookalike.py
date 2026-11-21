@@ -1,0 +1,501 @@
+"""Lookalike domains: names that resemble a domain, which of them resolve, and which can handle email.
+
+DMARC protects only the exact domain. A different name that resembles it (inn0way.az, innoway-az.com)
+can publish its own SPF/DKIM, and its mail then passes authentication. This module:
+
+  generate(domain)   candidate names, ranked by how deceptive they look
+  check(candidates)  two-phase DNS check through the pinned resolver in app.collector
+                     (phase 1: NS, A/AAAA, MX for all; phase 2: MX hosts, SPF, _dmarc for resolving ones)
+  assess(orig, chk)  mail_ready / web / locked_down / likely_yours -> risk HIGH / MEDIUM / LOW + one-sentence why
+  scan(domain)       all of the above, or the offline cache when FAILSAFE_OFFLINE=1
+  apply_marks(r, m)  flag candidates the owner marked 'owned' / 'known'; they never count as HIGH
+
+Wording: a name "resolves" or "does not resolve" (a registered name can have no DNS). Output says a name
+resembles the domain and can send or receive email; it never guesses at intent.
+
+Every public function returns a dict with an `error` field and never raises.
+
+Usage: python -m app.lookalike <domain>   (prints JSON)
+"""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from pathlib import Path
+from typing import Callable
+
+import dns.exception
+import dns.resolver
+
+from app import collector
+from app.collector import normalize_domain, offline_mode
+from app.dmarc import analyze_dmarc, organizational_domain
+from app.spf import is_spf_record, parse_spf_record
+
+DEFAULT_LIMIT = 300
+DEFAULT_CONCURRENCY = 20
+DEFAULT_TIMEOUT = 2.0
+
+# ---------------------------------------------------------------- generation tables
+
+QWERTY = {
+    "q": "wa", "w": "qeas", "e": "wrsd", "r": "etdf", "t": "ryfg", "y": "tugh", "u": "yihj", "i": "uojk",
+    "o": "ipkl", "p": "ol", "a": "qwsz", "s": "weadzx", "d": "erfsxc", "f": "rtgdcv", "g": "tyhfvb",
+    "h": "yujgbn", "j": "uikhnm", "k": "iolmj", "l": "opk", "z": "asx", "x": "zsdc", "c": "xdfv",
+    "v": "cfgb", "b": "vghn", "n": "bhjm", "m": "njk",
+}
+VOWELS = "aeiou"
+ASCII_HOMOGLYPHS = [("o", "0"), ("0", "o"), ("l", "1"), ("l", "i"), ("i", "1"), ("i", "l"), ("1", "l"),
+                    ("rn", "m"), ("m", "rn"), ("vv", "w"), ("w", "vv"), ("cl", "d"), ("d", "cl")]
+CYRILLIC = {"a": "а", "e": "е", "o": "о", "p": "р", "c": "с", "x": "х",
+            "y": "у", "i": "і"}
+AZERBAIJANI = [("i", "ı"), ("s", "ş"), ("c", "ç"), ("g", "ğ"), ("o", "ö"),
+               ("u", "ü"), ("e", "ə"), ("a", "ə")]
+SWAP_TLDS = ("com", "net", "org", "co", "io", "info", "biz", "online", "site", "xyz", "az",
+             "com.az", "net.az", "org.az")
+KEYWORDS = ("login", "secure", "support", "pay", "billing", "invoice", "mail", "account", "verify",
+            "portal", "online")
+
+# Lower = more deceptive. Typos and hyphenation share a tier; the second number orders them inside it.
+RANK = {"idn_homoglyph": (0, 0), "ascii_homoglyph": (1, 0), "tld_swap": (2, 0),
+        "omission": (3, 0), "transposition": (3, 1), "repetition": (3, 2), "vowel_swap": (3, 3),
+        "replacement": (3, 4), "plural": (3, 5), "hyphenation": (3, 6), "insertion": (3, 7),
+        "keyword": (4, 0)}
+RISK_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
+MARKS = ("owned", "known")
+
+
+def _split(org: str) -> tuple[str, str]:
+    brand, _, suffix = org.partition(".")
+    return brand, suffix
+
+
+def _brand_variants(brand: str):
+    """(technique, new_label, detail) for every single-edit variant of the brand label."""
+    n = len(brand)
+    for i, ch in enumerate(brand):
+        if n > 1:
+            yield "omission", brand[:i] + brand[i + 1:], f"missing '{ch}'"
+        yield "repetition", brand[:i] + ch + brand[i:], f"doubled '{ch}'"
+        if i < n - 1 and brand[i + 1] != ch:
+            yield "transposition", brand[:i] + brand[i + 1] + ch + brand[i + 2:], f"'{ch}' and '{brand[i + 1]}' swapped"
+        for k in QWERTY.get(ch, ""):
+            yield "replacement", brand[:i] + k + brand[i + 1:], f"'{k}' for '{ch}' (adjacent key)"
+            yield "insertion", brand[:i] + k + brand[i:], f"extra '{k}' before '{ch}' (adjacent key)"
+            yield "insertion", brand[:i + 1] + k + brand[i + 1:], f"extra '{k}' after '{ch}' (adjacent key)"
+        if ch in VOWELS:
+            for v in VOWELS:
+                if v != ch:
+                    yield "vowel_swap", brand[:i] + v + brand[i + 1:], f"'{v}' for '{ch}'"
+        if 0 < i and brand[i - 1] != "-" and ch != "-":
+            yield "hyphenation", brand[:i] + "-" + brand[i:], f"hyphen added: {brand[:i]}-{brand[i:]}"
+    if not brand.endswith("s"):
+        yield "plural", brand + "s", "plural 's' added"
+    for old, new in ASCII_HOMOGLYPHS:
+        start = brand.find(old)
+        while start != -1:
+            yield "ascii_homoglyph", brand[:start] + new + brand[start + len(old):], f"{new} for {old}"
+            start = brand.find(old, start + 1)
+    for i, ch in enumerate(brand):
+        if ch in CYRILLIC:
+            yield "idn_homoglyph", brand[:i] + CYRILLIC[ch] + brand[i + 1:], f"Cyrillic {CYRILLIC[ch]} for {ch}"
+        for latin, az in AZERBAIJANI:
+            if ch == latin:
+                yield "idn_homoglyph", brand[:i] + az + brand[i + 1:], f"Azerbaijani {az} for {ch}"
+
+
+def generate(domain, limit: int = DEFAULT_LIMIT) -> dict:
+    """Candidate lookalike names for the organizational domain of `domain`, most deceptive first."""
+    out = {"domain": None, "org_domain": None, "candidates": [], "generated": 0, "error": None}
+    try:
+        name, err = normalize_domain(domain)
+        if err:
+            out["error"] = f"'{str(domain)[:80]}' is not a valid domain name"
+            return out
+        org = organizational_domain(name)
+        out.update(domain=name, org_domain=org)
+        brand, suffix = _split(org)
+        raw = []   # (technique, unicode domain, detail)
+        for tech, label, detail in _brand_variants(brand):
+            raw.append((tech, f"{label}.{suffix}", detail))
+        for tld in SWAP_TLDS:
+            if tld != suffix:
+                raw.append(("tld_swap", f"{brand}.{tld}", f".{tld} instead of .{suffix}"))
+        flat = suffix.replace(".", "")
+        raw.append(("tld_swap", f"{brand}{flat}.com", f".{suffix} folded into the name on .com"))
+        raw.append(("tld_swap", f"{brand}-{flat}.com", f".{suffix} hyphenated into the name on .com"))
+        for kw in KEYWORDS:
+            for tld in dict.fromkeys((suffix, "com")):
+                raw.append(("keyword", f"{brand}-{kw}.{tld}", f"'{kw}' added after the name"))
+                raw.append(("keyword", f"{kw}-{brand}.{tld}", f"'{kw}' added before the name"))
+
+        seen = {org, name}
+        cands = []
+        for order, (tech, uni, detail) in enumerate(raw):
+            ascii_name, bad = normalize_domain(uni)
+            if bad or ascii_name in seen:
+                continue
+            try:   # the stdlib idna codec must round-trip, or the name is not a usable IDN
+                if ascii_name.encode("ascii").decode("idna") != uni:
+                    continue
+            except (UnicodeError, ValueError):
+                continue
+            seen.add(ascii_name)
+            cands.append({"domain": uni, "ascii": ascii_name, "technique": tech, "detail": detail,
+                          "_order": (*RANK[tech], order)})
+        cands.sort(key=lambda c: c["_order"])
+        out["generated"] = len(cands)
+        cut = cands[:max(0, int(limit))]
+        for rank, c in enumerate(cut):
+            c.pop("_order")
+            c["rank"] = rank
+        out["candidates"] = cut
+    except Exception as exc:
+        out["error"] = f"generation failed: {exc.__class__.__name__}"
+    return out
+
+
+# ---------------------------------------------------------------- DNS
+
+Resolver = Callable[[str, str], "tuple[list[str], str]"]
+
+
+def dns_resolver(timeout: float = DEFAULT_TIMEOUT) -> Resolver:
+    """resolver(name, rtype) -> (records as text, status) through app.collector's pinned resolver."""
+    def resolve(name: str, rtype: str):
+        if offline_mode():
+            return [], "error: offline mode (no DNS)"
+        try:
+            answer = collector._resolver.resolve(name, rtype, lifetime=timeout)
+            if rtype == "TXT":
+                return [b"".join(r.strings).decode("utf-8", "replace") for r in answer], "ok"
+            return [r.to_text() for r in answer], "ok"
+        except dns.resolver.NXDOMAIN:
+            return [], "nxdomain"
+        except dns.resolver.NoAnswer:
+            return [], "nodata"
+        except dns.exception.Timeout:
+            return [], "timeout"
+        except dns.resolver.NoNameservers:
+            return [], "servfail"
+        except Exception as exc:
+            return [], f"error: {exc.__class__.__name__}"
+    return resolve
+
+
+def _mx_hosts(records: list[str]) -> list[dict]:
+    hosts = []
+    for r in records:
+        parts = r.split()
+        try:
+            pref = int(parts[0])
+            host = parts[1].rstrip(".").lower() if len(parts) > 1 else ""
+        except (ValueError, IndexError):
+            continue
+        hosts.append({"preference": pref, "exchange": host})
+    return sorted(hosts, key=lambda h: h["preference"])
+
+
+def spf_authorizes(record: str | None) -> bool:
+    """True if an SPF record lets any server send: everything except a bare 'v=spf1 -all'."""
+    if not record:
+        return False
+    parsed = parse_spf_record(record)
+    if parsed["error"]:
+        return False
+    if parsed["modifiers"].get("redirect"):
+        return True
+    return any(m["name"] != "all" or m["qualifier"] != "-" for m in parsed["mechanisms"])
+
+
+def _phase1(c: dict, resolve: Resolver) -> dict:
+    r = dict(c, status=None, resolves=False, ns=[], a=[], aaaa=[], mx=[], null_mx=False,
+             spf=None, spf_authorizes=False, dmarc=None, error=None)
+    statuses = {}
+    recs, statuses["NS"] = resolve(r["ascii"], "NS")
+    r["ns"] = sorted(x.rstrip(".").lower() for x in recs)
+    if statuses["NS"] != "nxdomain":       # NXDOMAIN on NS: the name does not exist, skip the rest
+        for rtype in ("A", "AAAA", "MX"):
+            recs, statuses[rtype] = resolve(r["ascii"], rtype)
+            if rtype == "MX":
+                r["mx"] = _mx_hosts(recs)
+            else:
+                r[rtype.lower()] = sorted(recs)
+    r["null_mx"] = len(r["mx"]) == 1 and r["mx"][0]["exchange"] in ("", ".")
+    r["resolves"] = bool(r["ns"] or r["a"] or r["aaaa"] or r["mx"])
+    failed = [f"{t} {s}" for t, s in statuses.items() if s not in ("ok", "nxdomain", "nodata")]
+    if r["resolves"]:
+        r["status"] = "resolves"
+    elif failed:
+        r["status"], r["error"] = "check_failed", "; ".join(failed)
+    else:
+        r["status"] = "does not resolve"
+    return r
+
+
+def _phase2(r: dict, resolve: Resolver) -> dict:
+    txt, status = resolve(r["ascii"], "TXT")
+    spf = [t for t in txt if is_spf_record(t)]
+    r["spf"] = spf[0] if spf else None
+    r["spf_multiple"] = len(spf) > 1
+    r["spf_authorizes"] = spf_authorizes(r["spf"])
+    dm = analyze_dmarc(r["ascii"], lambda name: resolve(name, "TXT"))
+    r["dmarc"] = {"found": bool(dm.get("found")), "p": dm.get("p"), "record": dm.get("record"),
+                  "error": dm.get("error")}
+    return r
+
+
+def _pool_map(fn, items, concurrency, wall):
+    """Run fn over items; an item that exceeds `wall` seconds yields None (its thread is abandoned)."""
+    pool = ThreadPoolExecutor(max_workers=max(1, concurrency), thread_name_prefix="failsafe-lookalike")
+    try:
+        futures = [pool.submit(fn, it) for it in items]
+        out = []
+        for f in futures:
+            try:
+                out.append(f.result(timeout=wall))
+            except FutureTimeout:
+                out.append(None)
+            except Exception:
+                out.append(None)
+        return out
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+def check(candidates, resolver: Resolver | None = None, concurrency: int = DEFAULT_CONCURRENCY,
+          timeout: float = DEFAULT_TIMEOUT) -> dict:
+    """Two-phase DNS check. A candidate whose lookups time out is marked check_failed; the check succeeds."""
+    out = {"checked": [], "error": None}
+    try:
+        resolve = resolver or dns_resolver(timeout)
+        items = [c for c in (candidates or []) if isinstance(c, dict) and c.get("ascii")]
+        wall = timeout * 6 + 1          # 4 phase-1 queries at most, plus slack
+        first = _pool_map(lambda c: _phase1(c, resolve), items, concurrency, wall)
+        checked = []
+        for c, r in zip(items, first):
+            if r is None:
+                r = dict(c, status="check_failed", resolves=False, ns=[], a=[], aaaa=[], mx=[], null_mx=False,
+                         spf=None, spf_authorizes=False, dmarc=None, error=f"timed out after {wall:g}s")
+            checked.append(r)
+        live = [r for r in checked if r["resolves"]]
+        second = _pool_map(lambda r: _phase2(r, resolve), live, concurrency, timeout * 4 + 1)
+        for r, done in zip(live, second):
+            if done is None:
+                r["error"] = "SPF/DMARC lookup timed out"
+        out["checked"] = checked
+    except Exception as exc:
+        out["error"] = f"check failed: {exc.__class__.__name__}"
+    return out
+
+
+# ---------------------------------------------------------------- assessment
+
+def _within(host: str, org: str) -> bool:
+    return bool(host) and (host == org or host.endswith("." + org))
+
+
+def _why(org: str, r: dict) -> str:
+    lead = f"Resembles {org} ({r['detail']})"
+    real_mx = [h["exchange"] for h in r["mx"] if h["exchange"]]
+    if r["locked_down"]:
+        return (f"{lead} but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, "
+                "a typical defensive registration.")
+    if r["likely_yours"]:
+        return f"{lead} and {r['likely_yours_reason']}: it is likely registered by the same owner."
+    if r["mail_ready"]:
+        if real_mx and r["spf_authorizes"]:
+            return (f"{lead}, has MX {real_mx[0]} and an SPF record that authorizes senders: "
+                    "it can send email and receive replies.")
+        if real_mx:
+            return f"{lead} and has MX {real_mx[0]}: it can receive mail and reply inside a conversation."
+        return f"{lead} and publishes SPF '{r['spf']}': it can send email that passes SPF."
+    if r["web"]:
+        addr = (r["a"] or r["aaaa"])[0]
+        return f"{lead} and points to a web server ({addr}) but has no mail setup."
+    return f"{lead} and resolves in DNS, but has no website or mail records."
+
+
+def assess(original_scan: dict, checked) -> dict:
+    """Risk for every resolving candidate. original_scan is the check() record of the original domain
+    (its NS set and MX hosts decide likely_yours)."""
+    out = {"results": [], "error": None}
+    try:
+        orig = original_scan or {}
+        org = organizational_domain(orig.get("ascii") or orig.get("domain") or "")
+        orig_ns = set(orig.get("ns") or [])
+        for c in checked or []:
+            if not c.get("resolves"):
+                continue
+            r = dict(c)
+            real_mx = [h["exchange"] for h in r["mx"] if h["exchange"]]
+            r["web"] = bool(r["a"] or r["aaaa"])
+            r["mail_ready"] = (bool(real_mx) and not r["null_mx"]) or r["spf_authorizes"]
+            mech = parse_spf_record(r["spf"])["mechanisms"] if r["spf"] else []
+            bare_reject = not r["spf_authorizes"] and [(m["qualifier"], m["name"]) for m in mech] == [("-", "all")]
+            r["locked_down"] = r["null_mx"] and bare_reject
+            reason = None
+            if orig_ns and set(r["ns"]) == orig_ns:
+                reason = f"uses the same name servers as {org}"
+            else:
+                own = [h for h in real_mx if _within(h, org)]
+                if own:
+                    reason = f"uses {org}'s own mail server {own[0]}"
+            r["likely_yours"], r["likely_yours_reason"] = bool(reason), reason
+            if r["locked_down"] or r["likely_yours"]:
+                r["risk"] = "LOW"
+            elif r["mail_ready"]:
+                r["risk"] = "HIGH"
+            elif r["web"]:
+                r["risk"] = "MEDIUM"
+            else:
+                r["risk"] = "LOW"
+            r["why"] = _why(org, r)
+            out["results"].append(r)
+        out["results"].sort(key=lambda r: (RISK_ORDER[r["risk"]], r.get("rank", 0)))
+    except Exception as exc:
+        out["error"] = f"assessment failed: {exc.__class__.__name__}"
+    return out
+
+
+def _counts(results: list[dict], unresolved: int, failed: int) -> dict:
+    counted = [r for r in results if not r.get("mark")]
+    return {"high": sum(r["risk"] == "HIGH" for r in counted),
+            "medium": sum(r["risk"] == "MEDIUM" for r in counted),
+            "low": sum(r["risk"] == "LOW" for r in counted),
+            "marked": len(results) - len(counted), "unresolved": unresolved, "check_failed": failed}
+
+
+def apply_marks(result: dict, marks: dict | None) -> dict:
+    """Copy of a scan result with owner marks applied. A marked candidate stays listed, flagged,
+    and its risk drops to LOW (risk_unmarked keeps the computed one); counts exclude it from HIGH."""
+    out = copy.deepcopy(result or {})
+    try:
+        marks = marks or {}
+        for r in out.get("results") or []:
+            m = marks.get(r.get("ascii"))
+            r["risk_unmarked"] = r.get("risk_unmarked") or r.get("risk")
+            r["risk"] = "LOW" if m else r["risk_unmarked"]
+            r["mark"] = m["mark"] if m else None
+            r["mark_note"] = m.get("note") if m else None
+        if "results" in out:
+            out["results"].sort(key=lambda r: (RISK_ORDER[r["risk"]], r.get("rank", 0)))
+            c = out.get("counts") or {}
+            out["counts"] = _counts(out["results"], c.get("unresolved", 0), c.get("check_failed", 0))
+    except Exception as exc:
+        out["error"] = out.get("error") or f"could not apply marks: {exc.__class__.__name__}"
+    return out
+
+
+# ---------------------------------------------------------------- scan + offline cache
+
+LOOKALIKE_CACHE_ENV = "FAILSAFE_LOOKALIKE_CACHE"
+DEFAULT_LOOKALIKE_CACHE = Path(__file__).resolve().parent.parent / "fixtures" / "lookalike_cache.json"
+_cache = {"key": None, "data": None}
+_cache_lock = threading.Lock()
+
+
+def lookalike_cache_path() -> Path:
+    return Path(os.environ.get(LOOKALIKE_CACHE_ENV) or DEFAULT_LOOKALIKE_CACHE)
+
+
+def _load_cache() -> dict:
+    path = lookalike_cache_path()
+    try:
+        key = (str(path), path.stat().st_mtime_ns)
+    except OSError:
+        return {"error": f"offline lookalike cache not found at {path}; run scripts/cache_lookalike.py while online"}
+    with _cache_lock:
+        if _cache["key"] != key:
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict) or not isinstance(data.get("scans"), dict):
+                    raise ValueError("missing 'scans'")
+            except (OSError, ValueError) as exc:
+                return {"error": f"offline lookalike cache at {path} is unreadable: {exc}"}
+            _cache.update(key=key, data=data)
+        return _cache["data"]
+
+
+def _empty(domain) -> dict:
+    return {"domain": domain, "input": domain, "generated": 0, "checked": 0, "results": [], "unresolved_top": [],
+            "counts": {"high": 0, "medium": 0, "low": 0, "marked": 0, "unresolved": 0, "check_failed": 0},
+            "scan_ms": 0, "offline": offline_mode(), "cached_at": None, "error": None}
+
+
+def _scan_offline(org: str, raw) -> dict:
+    out = _empty(org)
+    out["input"] = str(raw)[:300]
+    c = _load_cache()
+    if c.get("error"):
+        out["error"] = c["error"]
+        return out
+    hit = c["scans"].get(org)
+    if not hit:
+        known = ", ".join(sorted(c["scans"])) or "none"
+        out["error"] = f"{org} is not in the offline lookalike cache (cached: {known})"
+        return out
+    out.update(copy.deepcopy(hit))
+    out.update(input=str(raw)[:300], offline=True, cached_at=hit.get("cached_at") or c.get("captured_at"), error=None)
+    return out
+
+
+def scan(domain, limit: int = DEFAULT_LIMIT, resolver: Resolver | None = None,
+         concurrency: int = DEFAULT_CONCURRENCY, timeout: float = DEFAULT_TIMEOUT) -> dict:
+    """Generate, check and assess lookalikes of a domain. Offline mode serves the cache file instead."""
+    started = time.monotonic()
+    out = _empty(domain)
+    try:
+        name, err = normalize_domain(domain)
+        if err:
+            out["error"] = f"'{str(domain)[:80]}' is not a valid domain name"
+            return out
+        org = organizational_domain(name)
+        if offline_mode() and resolver is None:
+            return _scan_offline(org, domain)
+        out.update(domain=org, input=str(domain).strip()[:300])
+        gen = generate(org, limit)
+        if gen["error"]:
+            out["error"] = gen["error"]
+            return out
+        orig_chk = check([{"domain": org, "ascii": org, "technique": "original", "detail": "original", "rank": -1}],
+                         resolver, 1, timeout)
+        chk = check(gen["candidates"], resolver, concurrency, timeout)
+        if chk["error"] or orig_chk["error"]:
+            out["error"] = chk["error"] or orig_chk["error"]
+            return out
+        original = orig_chk["checked"][0] if orig_chk["checked"] else {"ascii": org}
+        res = assess(original, chk["checked"])
+        if res["error"]:
+            out["error"] = res["error"]
+            return out
+        down = [c for c in chk["checked"] if c["status"] == "does not resolve"]
+        failed = [c for c in chk["checked"] if c["status"] == "check_failed"]
+        out.update(generated=gen["generated"], checked=len(chk["checked"]), results=res["results"],
+                   unresolved_top=[{k: c[k] for k in ("domain", "ascii", "technique", "detail", "rank")}
+                                   for c in sorted(down, key=lambda c: c["rank"])[:10]],
+                   original={k: original.get(k) for k in ("ns", "mx", "status")},
+                   counts=_counts(res["results"], len(down), len(failed)))
+    except Exception as exc:
+        out["error"] = f"lookalike scan failed: {exc.__class__.__name__}"
+    out["scan_ms"] = int((time.monotonic() - started) * 1000)
+    return out
+
+
+def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if len(argv) != 1:
+        print("usage: python -m app.lookalike <domain>", file=sys.stderr)
+        return 2
+    result = scan(argv[0])
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 1 if result.get("error") else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
