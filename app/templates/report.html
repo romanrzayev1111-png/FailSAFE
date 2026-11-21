@@ -71,6 +71,9 @@
       .fs-readout { padding: 1mm 2mm !important; border-top-width: 1px !important; }
       .fs-readout .v { font-size: 12pt !important; }
       .fs-foot { margin-top: 5mm !important; font-size: 7pt !important; }
+      /* Lookalike section: same content, print-sized so the report stays on 2 pages. */
+      .rp-la td, .rp-la td * { font-size: 7.5pt !important; line-height: 1.3 !important; }
+      .rp-la .fs-readouts { margin-top: 1.5mm !important; }
     }
   </style>
 </head>
@@ -216,7 +219,7 @@
 
   {% if lookalike %}
   <!-- 5. Lookalike exposure (only with a stored lookalike check at most 7 days old) -->
-  <section class="keep-together">
+  <section class="keep-together rp-la">
     <div class="fs-h">Lookalike exposure <span class="r">{{ lookalike.checked }} names checked {{ lookalike.stored_at|replace("T", " ")|replace("Z", " UTC") }}{% if lookalike.offline %} · cached data captured {{ lookalike.cached_at }}{% endif %}</span></div>
     <div class="rp-summary"><p>DMARC protects only {{ lookalike.domain }}. These counts are names that resemble it and exist in DNS.</p></div>
     <div class="fs-readouts avoid-break" style="margin-top:8px">
