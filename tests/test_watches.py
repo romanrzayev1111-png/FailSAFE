@@ -230,3 +230,103 @@ def test_watch_runs_create_drift_events_but_manual_saves_do_not():
     weak = make_scan(with_dns(dmarc_x__test="v=DMARC1; p=none"))
     db.save_scan("x.test", weak, evaluate(weak))                  # what a manual scan does
     assert db.list_events(domain="x.test") == []
+
+
+# ---------------------------------------------------------------- API
+
+from httpx import ASGITransport, AsyncClient  # noqa: E402
+
+
+def api(calls, monitor_obj=None):
+    """Run (method, path, json) calls against the app without the lifespan (no background task)."""
+    from app import main
+
+    async def go():
+        prev = main.monitor
+        main.monitor = monitor_obj
+        try:
+            async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+                out = []
+                for method, path, body in calls:
+                    r = await client.request(method, path, json=body)
+                    out.append((r.status_code, r.json()))
+                return out
+        finally:
+            main.monitor = prev
+    return asyncio.run(go())
+
+
+def test_watch_validation_bad_domain_unknown_interval_duplicate():
+    res = api([
+        ("POST", "/api/watches", {"domain": "not a domain!", "interval_seconds": 3600}),
+        ("POST", "/api/watches", {"domain": "a.test", "interval_seconds": 1234}),
+        ("POST", "/api/watches", {"domain": "a.test", "label": "x" * 61}),
+        ("POST", "/api/watches", {"domain": "A.test", "label": " Finance ", "interval_seconds": 86400}),
+        ("POST", "/api/watches", {"domain": "a.test", "interval_seconds": 3600}),
+        ("PATCH", "/api/watches/a.test", {"interval_seconds": 5}),
+        ("PATCH", "/api/watches/nope.test", {"enabled": False}),
+    ])
+    codes = [c for c, _ in res]
+    assert codes == [400, 400, 400, 201, 409, 400, 404]
+    assert all(body["error"] for c, body in res if c != 201)
+    assert "900, 3600, 21600, 86400, 604800" in res[1][1]["error"]
+    created = res[3][1]
+    assert created["domain"] == "a.test" and created["label"] == "Finance" and created["interval_seconds"] == 86400
+    assert created["status"] == "pending" and created["error"] is None
+
+
+def test_env_default_interval_is_offered_and_accepted(monkeypatch):
+    monkeypatch.setenv("FAILSAFE_MONITOR_INTERVAL", "10")
+    (c1, listing), (c2, made) = api([("GET", "/api/watches", None),
+                                     ("POST", "/api/watches", {"domain": "a.test", "interval_seconds": 10})])
+    assert listing["intervals"][0] == {"seconds": 10, "label": "env default (10 s)", "env_default": True}
+    assert c2 == 201 and made["uses_default_interval"] and made["interval_seconds"] == 10
+
+
+def test_watch_crud_pause_resume_remove_keeps_history():
+    from app.verdict import evaluate
+    db.save_scan("a.test", make_scan(domain="a.test"), evaluate(make_scan(domain="a.test")))
+    res = api([
+        ("POST", "/api/watches", {"domain": "a.test", "label": "Client A", "interval_seconds": 900}),
+        ("PATCH", "/api/watches/a.test", {"enabled": False, "label": "Client B"}),
+        ("GET", "/api/watches", None),
+        ("PATCH", "/api/watches/a.test", {"enabled": True}),
+        ("DELETE", "/api/watches/a.test", None),
+        ("GET", "/api/watches/a.test/history", None),
+    ])
+    paused = res[1][1]
+    assert paused["status"] == "paused" and paused["label"] == "Client B" and paused["next_in_seconds"] is None
+    row = res[2][1]["watches"][0]
+    assert row["verdict"] == "ENFORCED" and 75 <= row["score"] <= 100
+    assert res[3][1]["enabled"] is True and res[3][1]["next_in_seconds"] == 0
+    assert res[4][1]["removed"] and db.get_watch("a.test") is None
+    hist = res[5][1]
+    assert not hist["watched"] and len(hist["scans"]) == 1 and hist["scans"][0]["score"] == row["score"]
+
+
+def test_run_now_goes_through_the_claim():
+    c = Collect()
+    db.add_watch("a.test", None, 900)
+    m = mon(c)
+    db.claim_watch("a.test", __import__("time").time(), 60)          # someone else is running it
+    (busy, body), = api([("POST", "/api/watches/a.test/run", None)], monitor_obj=m)
+    assert busy == 409 and "already" in body["error"] and c.calls == {}
+    db.finish_watch("a.test", now=NOW, ok=True, error=None, next_run_at=NOW + 10**9, consecutive_failures=0)
+    (ok, row), = api([("POST", "/api/watches/a.test/run", None)], monitor_obj=m)
+    assert ok == 200 and c.calls == {"a.test": 1} and row["status"] == "ok"   # forced even though not due
+    (off, body), = api([("POST", "/api/watches/a.test/run", None)], monitor_obj=None)
+    assert off == 409 and "FAILSAFE_MONITOR=0" in body["error"]
+
+
+def test_ack_endpoint_and_unacknowledged_sort_first():
+    for sev in ("critical", "info"):
+        db.save_events([{"domain": "a.test", "type": "verdict_changed", "severity": sev, "description": sev,
+                         "old_value": None, "new_value": None}])
+    crit = next(e["id"] for e in db.list_events(domain="a.test") if e["severity"] == "critical")
+    res = api([("POST", f"/api/events/{crit}/ack", None), ("POST", f"/api/events/{crit}/ack", None),
+               ("POST", "/api/events/99999/ack", None), ("GET", "/api/changes", None)])
+    (c1, first), (c2, again), (c3, missing), (_, changes) = res
+    assert c1 == 200 and first["event"]["acknowledged_at"]
+    assert again["event"]["acknowledged_at"] == first["event"]["acknowledged_at"]   # first ack time is kept
+    assert c3 == 404 and missing["error"]
+    assert [e["severity"] for e in changes["events"]] == ["info", "critical"]       # unacknowledged first

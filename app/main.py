@@ -14,6 +14,13 @@ GET  /api/changes    change events (drift) ?domain=&severity=critical,high&since
 GET  /api/monitor    monitored domains + scheduler status
 POST /api/monitor    {"domain": "...", "action": "add" | "remove"}
 GET  /api/posture    periodic posture report ?period=<seconds, default 86400>
+GET  /api/watches    scheduled watches (domain + interval + label) with verdict, score, last/next run, status
+POST /api/watches    {"domain", "label", "interval_seconds"} -> new watch (interval null = env default)
+PATCH  /api/watches/{domain}          any of label, interval_seconds, enabled
+DELETE /api/watches/{domain}          stop watching (scan history is kept)
+POST /api/watches/{domain}/run        run now, through the same claim as scheduled runs
+GET  /api/watches/{domain}/history    scans (time, verdict, score, policy) + that domain's change events
+POST /api/events/{id}/ack             acknowledge a change event
 
 Every scan is saved to SQLite (app/db.py). FAILSAFE_OFFLINE=1 serves cached DNS data
 (see app/collector.py) and every page shows a "cached data" marker.
@@ -40,7 +47,8 @@ from app import db
 from app.collector import (collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info,
                            offline_mode)
 from app.dashboard import mount_dashboard
-from app.monitor import Monitor, monitor_enabled, posture_report
+from app.monitor import (ALLOWED_INTERVALS, Monitor, interval_label, interval_options, monitor_enabled,
+                         monitor_interval, posture_report)
 from app.roadmap import build_roadmap, executive_summary, inventory_matches
 from app.rua import MAX_UPLOAD_BYTES, analyze_files
 from app.simulator import simulate
@@ -450,7 +458,8 @@ async def api_changes(domain: str = "", severity: str = "", since: str = "", unt
     if err1 or err2:
         return JSONResponse({"error": err1 or err2}, status_code=400)
     events = await run_in_threadpool(db.list_events, name, sevs or None, since_iso, until_iso, max(1, min(limit, 1000)))
-    events.sort(key=lambda e: (SEVERITIES.index(e["severity"]) if e["severity"] in SEVERITIES else 9,
+    events.sort(key=lambda e: (1 if e.get("acknowledged_at") else 0,          # unacknowledged first
+                               SEVERITIES.index(e["severity"]) if e["severity"] in SEVERITIES else 9,
                                -int(datetime.strptime(e["detected_at"], "%Y-%m-%dT%H:%M:%SZ").timestamp())))
     # Row marker: posture changed within this window. (Changed *at the latest scan* would vanish at the next
     # routine re-scan, which with a short demo interval is seconds later.)
@@ -493,6 +502,195 @@ async def api_posture(period: int = 86400):
     report = await run_in_threadpool(posture_report, max(60, min(period, 90 * 86400)))
     report["monitor"] = _monitor_status()
     return report
+
+
+# ---------------------------------------------------------------- watches (scheduled monitoring per domain)
+
+LABEL_MAX = 60
+
+
+def _iso_ts(ts: float | None) -> str | None:
+    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if ts else None
+
+
+def _watch_row(w: dict, now: float) -> dict:
+    default = monitor_interval()
+    interval = w["interval_seconds"] or default
+    latest = db.latest_scan(w["domain"])
+    if not w["enabled"]:
+        status = "paused"
+    elif w["consecutive_failures"]:
+        status = "failing"
+    elif w["last_status"] == "ok":
+        status = "ok"
+    else:
+        status = "pending"
+    return {"domain": w["domain"], "label": w["label"], "added_at": w["added_at"],
+            "interval_seconds": interval, "uses_default_interval": w["interval_seconds"] is None,
+            "interval_label": ("env default (" + interval_label(interval) + ")") if w["interval_seconds"] is None
+            and int(interval) not in ALLOWED_INTERVALS else interval_label(interval),
+            "enabled": w["enabled"], "status": status, "consecutive_failures": w["consecutive_failures"],
+            "last_error": w["last_error"], "running": bool(w["claimed_until"] and w["claimed_until"] > now),
+            "last_run_at": _iso_ts(w["last_run_at"]), "next_run_at": _iso_ts(w["next_run_at"]),
+            "next_in_seconds": None if not w["enabled"] else
+            (0 if w["next_run_at"] is None else max(0, round(w["next_run_at"] - now))),
+            "verdict": latest["verdict"] if latest else None, "score": latest["score"] if latest else None,
+            "policy": latest["policy"] if latest else None, "scanned_at": latest["scanned_at"] if latest else None,
+            "error": None}
+
+
+def _watch_interval(body: dict):
+    """-> (stored value, error). None means "use FAILSAFE_MONITOR_INTERVAL"."""
+    if "interval_seconds" not in body or body["interval_seconds"] in (None, ""):
+        return None, None
+    try:
+        value = int(body["interval_seconds"])
+    except (TypeError, ValueError):
+        value = -1
+    if value in ALLOWED_INTERVALS:
+        return value, None
+    if value == int(monitor_interval()):
+        return None, None
+    allowed = ", ".join(str(o["seconds"]) for o in interval_options())
+    return None, f"interval_seconds must be one of {allowed}"
+
+
+def _watch_label(body: dict):
+    label = body.get("label")
+    if label is None:
+        return None, None
+    if not isinstance(label, str):
+        return None, "label must be text"
+    label = label.strip()
+    if len(label) > LABEL_MAX:
+        return None, f"label is longer than {LABEL_MAX} characters"
+    return label or None, None
+
+
+async def _json_object(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    return body if isinstance(body, dict) else None
+
+
+async def _watch_or_404(domain: str):
+    name, err = _domain_input(domain, "watch")
+    if err:
+        return None, None, JSONResponse({"error": err}, status_code=400)
+    watch = await run_in_threadpool(db.get_watch, name)
+    if not watch:
+        return name, None, JSONResponse({"error": f"{name} is not watched"}, status_code=404)
+    return name, watch, None
+
+
+@app.get("/api/watches")
+async def api_watches():
+    now = time.time()
+    watches = await run_in_threadpool(db.list_watches)
+    rows = [await run_in_threadpool(_watch_row, w, now) for w in watches]
+    return {"watches": rows, "intervals": interval_options(), "default_interval_seconds": monitor_interval(),
+            "now": _iso_ts(now), "monitor": _monitor_status(), "error": None}
+
+
+@app.post("/api/watches")
+async def api_watch_add(request: Request):
+    body = await _json_object(request)
+    if body is None:
+        return JSONResponse({"error": 'send JSON like {"domain": "example.com", "label": "Finance", '
+                                      '"interval_seconds": 86400}'}, status_code=400)
+    domain, err = _domain_input(body.get("domain"), "watch")
+    interval, err2 = _watch_interval(body)
+    label, err3 = _watch_label(body)
+    if err or err2 or err3:
+        return JSONResponse({"error": err or err2 or err3}, status_code=400)
+    if await run_in_threadpool(db.get_watch, domain):
+        return JSONResponse({"error": f"{domain} is already watched"}, status_code=409)
+    if not await run_in_threadpool(db.add_watch, domain, label, interval):
+        return JSONResponse({"error": "could not save the watch"}, status_code=500)
+    watch = await run_in_threadpool(db.get_watch, domain)
+    return JSONResponse(await run_in_threadpool(_watch_row, watch, time.time()), status_code=201)
+
+
+@app.patch("/api/watches/{domain}")
+async def api_watch_update(domain: str, request: Request):
+    name, watch, bad = await _watch_or_404(domain)
+    if bad:
+        return bad
+    body = await _json_object(request)
+    if body is None:
+        return JSONResponse({"error": 'send JSON with any of "label", "interval_seconds", "enabled"'}, status_code=400)
+    fields, now = {}, time.time()
+    if "label" in body:
+        fields["label"], err = _watch_label(body)
+        if err:
+            return JSONResponse({"error": err}, status_code=400)
+    if "interval_seconds" in body:
+        fields["interval_seconds"], err = _watch_interval(body)
+        if err:
+            return JSONResponse({"error": err}, status_code=400)
+        new_interval = fields["interval_seconds"] or monitor_interval()
+        if watch["next_run_at"] and watch["next_run_at"] > now + new_interval:   # a shorter interval applies now
+            fields["next_run_at"] = now + new_interval
+    if "enabled" in body:
+        if not isinstance(body["enabled"], bool):
+            return JSONResponse({"error": "enabled must be true or false"}, status_code=400)
+        fields["enabled"] = body["enabled"]
+        if body["enabled"] and not watch["enabled"]:
+            fields["next_run_at"] = now                                          # resume: run at the next tick
+    if not await run_in_threadpool(lambda: db.update_watch(name, **fields)):
+        return JSONResponse({"error": "could not update the watch"}, status_code=500)
+    return await run_in_threadpool(_watch_row, await run_in_threadpool(db.get_watch, name), time.time())
+
+
+@app.delete("/api/watches/{domain}")
+async def api_watch_delete(domain: str):
+    name, _watch, bad = await _watch_or_404(domain)
+    if bad:
+        return bad
+    if not await run_in_threadpool(db.remove_monitored, name):
+        return JSONResponse({"error": "could not remove the watch"}, status_code=500)
+    return {"domain": name, "removed": True, "scan_history_kept": True, "error": None}
+
+
+@app.post("/api/watches/{domain}/run")
+async def api_watch_run(domain: str):
+    name, _watch, bad = await _watch_or_404(domain)
+    if bad:
+        return bad
+    if monitor is None:
+        return JSONResponse({"error": "monitoring is off (FAILSAFE_MONITOR=0); use the scan page instead"},
+                            status_code=409)
+    result = await monitor.run_watch(name, force=True)          # same claim as scheduled runs
+    if result.get("skipped"):
+        return JSONResponse({"error": f"{name} is already being scanned"}, status_code=409)
+    row = await run_in_threadpool(_watch_row, await run_in_threadpool(db.get_watch, name), time.time())
+    row.update(run_error=result.get("error"), events=len(result.get("events") or []))
+    return row
+
+
+@app.get("/api/watches/{domain}/history")
+async def api_watch_history(domain: str, limit: int = 200):
+    name, err = _domain_input(domain, "show")
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    limit = max(1, min(limit, 1000))
+    scans = await run_in_threadpool(db.scan_history, name, limit)
+    events = await run_in_threadpool(db.list_events, name, None, None, None, limit)
+    return {"domain": name, "watched": bool(await run_in_threadpool(db.get_watch, name)),
+            "scans": [{"id": s["id"], "scanned_at": s["scanned_at"], "verdict": s["verdict"], "score": s["score"],
+                       "policy": s["policy"], "error": s["error"], "seeded": s["seeded"], "offline": s["offline"]}
+                      for s in reversed(scans)],                 # oldest -> newest, ready to chart
+            "events": events, "error": None}
+
+
+@app.post("/api/events/{event_id}/ack")
+async def api_event_ack(event_id: int):
+    event = await run_in_threadpool(db.ack_event, event_id)
+    if not event:
+        return JSONResponse({"error": f"no change event {event_id}"}, status_code=404)
+    return {"event": event, "error": None}
 
 
 # Mount the NiceGUI app last: its catch-all at / must not shadow the routes above.
