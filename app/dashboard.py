@@ -35,7 +35,7 @@ VERDICTS = ("SPOOFABLE", "MONITORED_ONLY", "PARTIALLY_PROTECTED", "ENFORCED")
 BUCKET_MARKS = {"AUTHORIZED": "#05723d", "FORWARDER": "#3a80e4", "UNAUTHORIZED": "#f0546b", "UNKNOWN": "#a67e00"}
 SEVERITIES = ("critical", "high", "medium", "low", "info")
 WATCH_DEFAULT_INTERVAL = 86400   # "Watch this domain" schedules a daily re-scan
-ROW_FIELDS = (("source", "Source IP"), ("ptr", "Reverse DNS"), ("count", "Messages"),
+ROW_FIELDS = (("source", "Source IP"), ("ptr", "Reverse DNS"), ("provider", "Provider"), ("count", "Messages"),
               ("category", "Classification"), ("reason", "Reason"))
 
 
@@ -448,6 +448,7 @@ class Dashboard:
                                 "classes": "col-prose" if key == "reason" else ("" if key == "ptr" else "col-nowrap")}
                                for key, label in ROW_FIELDS]
                     rows = [{"source": sender["source_ip"] or "—", "ptr": sender["rdns"] or "—",
+                             "provider": sender.get("provider") or "unrecognised",
                              "count": sender["volume"], "category": sender["bucket"], "reason": sender["reason"]}
                             for sender in result["senders"]]
                     table = ui.table(columns=columns, rows=rows, row_key="source", pagination=12) \

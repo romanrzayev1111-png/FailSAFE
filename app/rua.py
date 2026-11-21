@@ -20,6 +20,7 @@ from defusedxml import DefusedXmlException
 from defusedxml import ElementTree as DET
 
 from app.dmarc import organizational_domain
+from app.vendors import identify_sender
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024     # one uploaded file, compressed
 MAX_XML_BYTES = 25 * 1024 * 1024        # one decompressed report
@@ -365,6 +366,8 @@ def analyze_files(files, rdns: RdnsLookup | None = None) -> dict:
             bucket = max(by_bucket, key=lambda b: (by_bucket[b], _BUCKET_RISK[b]))
             lead = max((r for r in recs if r["bucket"] == bucket), key=lambda r: r["count"])
             volume = sum(r["count"] for r in recs)
+            # Who operates the server (a label only: it never changes the bucket).
+            provider = identify_sender(names.get(ip), lead["spf_domain"], lead["spf_result"])
             senders.append({
                 "source_ip": None if ip == "unknown" else ip,
                 "rdns": names.get(ip),
@@ -379,6 +382,10 @@ def analyze_files(files, rdns: RdnsLookup | None = None) -> dict:
                 "dispositions": dict(disp),
                 "bucket_volumes": dict(by_bucket),
                 "records": len(recs),
+                "provider": provider["name"] if provider else None,
+                "provider_category": provider["category"] if provider else None,
+                "provider_match": ({"by": provider["matched_by"], "value": provider["matched_value"],
+                                    "pattern": provider["pattern"]} if provider else None),
             })
         senders.sort(key=lambda s: (-s["volume"], s["source_ip"] or ""))
 

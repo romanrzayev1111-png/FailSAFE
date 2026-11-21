@@ -57,15 +57,33 @@ def _blockers(inventory):
     for s in inventory.get("senders", []):
         if s.get("bucket") not in BLOCKING_BUCKETS or not s.get("volume"):
             continue
-        if s["bucket"] == "UNAUTHORIZED":
-            action = ("If this is a service you use, authorize it (add it to SPF and turn on DKIM for your domain); "
-                      "if not, it is spoofing and enforcement will block it.")
+        provider = s.get("provider")
+        if provider:
+            # A recognised provider is still unauthorised: the label says who runs the server, not that it is allowed.
+            auth = ("not authorised in SPF" if s.get("spf_result") != "pass"
+                    else f"SPF passes only for {s.get('spf_domain') or 'another domain'}, not yours")
+            auth += "; no aligned DKIM" if not s.get("dkim_aligned") else ""
+            if s["bucket"] == "UNAUTHORIZED":
+                action = (f"If your organisation uses {provider}, authorize it (add {provider}'s SPF include and turn on "
+                          f"DKIM for your domain in {provider}); if nobody does, this is spoofing from {provider}'s "
+                          "infrastructure and enforcement will block it.")
+            else:
+                action = f"Find out who in your organisation sends through {provider} before enforcing."
+            n = s.get("volume")
+            text = (f"{provider} — {n} message{'' if n == 1 else 's'} — {auth} "
+                    f"({s['bucket']}, {_sender_label(s)}). {action}")
         else:
-            action = "Identify who operates this sender before enforcing; it may be a vendor you forgot."
+            if s["bucket"] == "UNAUTHORIZED":
+                action = ("If this is a service you use, authorize it (add it to SPF and turn on DKIM for your domain); "
+                          "if not, it is spoofing and enforcement will block it.")
+            else:
+                action = "Identify who operates this sender before enforcing; it may be a vendor you forgot."
+            text = f"{s['bucket']} {_sender_label(s)}: {s.get('volume')} message(s). {action}"
         out.append({
             "kind": "sender", "bucket": s["bucket"], "source_ip": s.get("source_ip"),
             "rdns": s.get("rdns"), "volume": s.get("volume"), "reason": s.get("reason"), "action": action,
-            "text": f"{s['bucket']} {_sender_label(s)}: {s.get('volume')} message(s). {action}",
+            "provider": provider, "provider_category": s.get("provider_category"),
+            "text": text,
         })
     return out
 

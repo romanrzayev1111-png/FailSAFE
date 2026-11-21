@@ -60,6 +60,7 @@ from app.monitor import (ALLOWED_INTERVALS, Monitor, interval_label, interval_op
 from app.roadmap import build_roadmap, executive_summary, inventory_matches
 from app.rua import MAX_UPLOAD_BYTES, analyze_files
 from app.simulator import simulate
+from app.vendors import dkim_selector_hint, spf_includes
 from app.verdict import VERDICTS, evaluate
 
 log = logging.getLogger("failsafe")
@@ -238,6 +239,10 @@ async def _record_scan(domain: str, raw: str, session_id: str):
     result["input"] = raw.strip()[:MAX_DOMAIN_INPUT]
     result["records"] = {k: scan.get(k) for k in RAW_SECTIONS}
     result.update(_offline_fields(scan))
+    # Provider labels (static table, offline-safe). Labels only: they never change the verdict.
+    result["spf_includes"] = spf_includes(scan.get("spf"))
+    result["dkim_hints"] = {k["selector"]: h["name"] for k in ((scan.get("dkim") or {}).get("found") or [])
+                            if (h := dkim_selector_hint(k.get("selector")))}
     entry = await run_in_threadpool(history.save, session_id, "scan", domain, result["verdict"] or "ERROR", result)
     return result, 502 if result["error"] else 200, entry
 
