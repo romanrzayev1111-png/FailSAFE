@@ -223,6 +223,8 @@ def test_nicegui_tab_embeds_the_page_for_the_scanned_domain(monkeypatch):
             return before, after
     before, after = asyncio.run(go())
     assert "Lookalike Domains" in before and "Scan a domain on the DNS tab first" in before
+    assert re.search(r'"tag":"nicegui-link","text":"Lookalikes","class":\["nicegui-link"\],"props":\{"href":"/lookalike"',
+                     before)                                                   # top menu link
     assert "fs-la-frame" in after and f"/lookalike?embed=1&domain={DOMAIN}" in after.replace("&amp;", "&")
 
 

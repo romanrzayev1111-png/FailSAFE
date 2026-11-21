@@ -143,10 +143,11 @@
     } catch (_) { netError("could not reach the FailSafe server"); }
   });
 
-  // Embedded in the NiceGUI tab: tell the parent page how tall the content is.
+  // Embedded in the NiceGUI tab: tell the parent page how tall the content is. Measured from the body, not
+  // documentElement.scrollHeight, which never drops below the current frame height (the frame could only grow).
   function postHeight() {
     if (window.parent !== window) {
-      window.parent.postMessage({ fsLookalikeHeight: document.documentElement.scrollHeight }, location.origin);
+      window.parent.postMessage({ fsLookalikeHeight: Math.ceil(document.body.getBoundingClientRect().height) }, location.origin);
     }
   }
   if (window.ResizeObserver) new ResizeObserver(postHeight).observe(document.body);

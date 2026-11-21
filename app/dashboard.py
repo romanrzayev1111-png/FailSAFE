@@ -127,6 +127,7 @@ def _frame() -> None:
             ui.link("Scan", "/scan")
             ui.link("Portfolio", "/dashboard")
             ui.link("Senders", "/senders")
+            ui.link("Lookalikes", "/lookalike")
         ui.label("offline demo" if offline_mode() else "live dns").classes("fs-top-meta")
     info = offline_info()
     if info:

@@ -231,7 +231,10 @@ details.fs-details[open] > summary::before { content: "- "; }
 .fs-drop .k { font: 600 13px var(--mono); color: var(--tx); text-transform: uppercase; letter-spacing: .06em; }
 
 /* ---------------------------------------------------------------- lookalike domains */
-.la-embed .fs-shell { padding-top: 4px; }
+/* Embedded in the NiceGUI tab: the tab panel already provides the page gutter, and the frame is sized to the
+   content by postMessage, so the frame itself never scrolls (no second scrollbar next to the page's). */
+.la-embed .fs-shell { padding: 4px 0 8px; max-width: none; }
+html:has(> body.la-embed) { overflow-y: hidden; }
 .la-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; }
 .la-form .fs-in { flex: 0 1 360px; }
 .la-form .prose { flex: 1 1 320px; }
@@ -252,8 +255,8 @@ details.fs-details[open] > summary::before { content: "- "; }
 .la-risk .fs-tag { margin: 0 4px 4px 0; }
 .la-was { font: 11px var(--mono); color: var(--tx-3); margin-right: 4px; }
 .la-def, .la-mark { --st: var(--accent); }
-.la-why { font: 13px/1.45 var(--sans); color: var(--tx); min-width: 320px; max-width: 640px; }
-.la-actions { white-space: nowrap; }
+.la-why { font: 13px/1.45 var(--sans); color: var(--tx); min-width: 260px; max-width: 640px; }
+.la-actions { width: 1%; }             /* shrink to the widest button; buttons stack instead of widening the table */
 .la-actions .fs-btn { margin: 0 4px 4px 0; }
 .la-marked td { background: var(--bg-1); }
 .la-nr { display: none; }
