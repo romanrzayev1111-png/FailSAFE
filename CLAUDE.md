@@ -19,8 +19,10 @@ cryptography (DKIM key length), aiosmtpd (loopback SMTP demo), tzdata.
   local copy offline. NiceGUI serves its own Vue/Quasar assets locally.
 
 ## Hard rules
-- NEVER add: React, npm, any build step, Docker, SQLAlchemy, Alembic,
+- NEVER add: React, npm, any build step, SQLAlchemy, Alembic,
   Celery, Redis, auth/login, cloud deploy config.
+- Docker is allowed only as the documented optional deployment path in
+  docs/DEPLOYMENT.md; the app must still run without it.
 - NEVER add a new CDN. Every asset must work with the network unplugged
   (FAILSAFE_OFFLINE=1): serve it locally or vendor it in app/static/vendor/.
 - The product never sends real email. The simulator builds messages in memory;
