@@ -22,12 +22,13 @@ from __future__ import annotations
 import copy
 import ipaddress
 import json
-import re
 import os
+import re
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 from typing import Callable
 

@@ -5,7 +5,13 @@ from types import SimpleNamespace
 import pytest
 
 from app.smtp_demo import (
-    DEMO_ENVELOPE, DEMO_FROM, DEMO_RECIPIENT, _DemoCapture, create_challenge, demo_preview, verify_challenge,
+    DEMO_ENVELOPE,
+    DEMO_FROM,
+    DEMO_RECIPIENT,
+    _DemoCapture,
+    create_challenge,
+    demo_preview,
+    verify_challenge,
 )
 
 

@@ -123,6 +123,7 @@ def test_api_add_and_toggle_lookalikes():
 
 def page(path):
     from httpx import ASGITransport, AsyncClient
+
     from app import main
 
     async def go():

@@ -48,15 +48,16 @@ from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
 from app import db
-from app.collector import (collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info,
-                           offline_mode)
+from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
 from app.dashboard import mount_dashboard
 from app.dmarc import organizational_domain
-from app.lookalike import (MARKS as LOOKALIKE_MARKS, TECHNIQUE_LABELS, apply_marks as apply_lookalike_marks,
-                           bucket as lookalike_bucket, panel_counts as lookalike_panel_counts,
-                           report_section as lookalike_report_section, scan as lookalike_scan)
-from app.monitor import (ALLOWED_INTERVALS, Monitor, interval_label, interval_options, monitor_enabled,
-                         monitor_interval, posture_report)
+from app.lookalike import MARKS as LOOKALIKE_MARKS
+from app.lookalike import TECHNIQUE_LABELS
+from app.lookalike import apply_marks as apply_lookalike_marks
+from app.lookalike import bucket as lookalike_bucket
+from app.lookalike import panel_counts as lookalike_panel_counts
+from app.lookalike import scan as lookalike_scan
+from app.monitor import ALLOWED_INTERVALS, Monitor, interval_label, interval_options, monitor_enabled, monitor_interval, posture_report
 from app.roadmap import build_roadmap, executive_summary, inventory_matches
 from app.rua import MAX_UPLOAD_BYTES, analyze_files
 from app.simulator import simulate

@@ -6,8 +6,7 @@ from pathlib import Path
 import pytest
 
 from app import rua
-from app.rua import (AUTHORIZED, FORWARDER, UNAUTHORIZED, UNKNOWN, analyze_file, analyze_files,
-                     extract_documents, parse_report_xml)
+from app.rua import AUTHORIZED, FORWARDER, UNAUTHORIZED, UNKNOWN, analyze_file, analyze_files, extract_documents, parse_report_xml
 
 DEMO = Path(__file__).resolve().parent.parent / "fixtures"
 D = "brand.test"

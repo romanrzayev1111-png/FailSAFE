@@ -6,8 +6,7 @@ import pytest
 from app.dkim import probe_selectors
 from app.dmarc import analyze_dmarc
 from app.spf import analyze_spf
-from app.verdict import (ENFORCED, MONITORED_ONLY, PARTIALLY_PROTECTED, SEVERITY_ORDER,
-                         SPOOFABLE, evaluate)
+from app.verdict import ENFORCED, MONITORED_ONLY, PARTIALLY_PROTECTED, SEVERITY_ORDER, SPOOFABLE, evaluate
 
 FIX = json.loads((Path(__file__).parent / "fixtures" / "verdict_dns.json").read_text())
 
