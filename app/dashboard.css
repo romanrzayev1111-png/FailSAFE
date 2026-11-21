@@ -27,8 +27,8 @@ body.body--dark, body.fs { background: var(--bg); color: var(--tx); font: 14px/1
 .fs-app .q-btn.fs-btn .q-btn__content { font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .07em; }
 .fs-app .q-btn.fs-btn.primary { background: var(--accent) !important; color: var(--ink) !important; }
 .fs-app .q-btn.fs-btn:not(.primary) { background: transparent !important; color: var(--tx) !important; border: 1px solid var(--line-2); }
-.fs-app .q-btn.fs-btn.sm { min-height: 26px; padding: 0 10px; }
-.fs-app .q-btn.fs-btn.sm .q-btn__content { font-size: 11px; }
+.fs-app .q-btn.fs-btn.fs-sm { min-height: 26px; padding: 0 10px; }
+.fs-app .q-btn.fs-btn.fs-sm .q-btn__content { font-size: 11px; }
 .fs-app .q-btn:before { box-shadow: none !important; }
 
 /* inputs and selects */
