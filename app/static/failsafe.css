@@ -48,6 +48,8 @@ body.fs { margin: 0; font: 14px/1.45 var(--sans); -webkit-font-smoothing: antial
   border-bottom: 1px solid var(--line); background: var(--bg);
 }
 .fs-brand { display: flex; align-items: center; gap: 10px; font: 700 13px var(--mono); letter-spacing: .14em; color: var(--tx); text-decoration: none; }
+.fs-brand-mark { height: 22px; width: auto; }
+.fs-brand-word { height: 14px; width: auto; margin-left: -2px; }
 .fs-brand span { font-weight: 400; letter-spacing: .04em; color: var(--tx-3); }
 .fs-nav { display: flex; align-items: stretch; gap: 22px; }
 .fs-nav a {

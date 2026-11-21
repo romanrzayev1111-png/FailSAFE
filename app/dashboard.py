@@ -123,7 +123,8 @@ def _frame() -> None:
     ui.query("body").classes("fs")
     with _el("header", "fs-top"):
         with ui.link(target="/").classes("fs-brand"):
-            _t("span", "FAILSAFE").style("color:var(--tx)")
+            _el("img", "fs-brand-mark").props('src=/static/brand/header-mark.png alt=""')
+            _el("img", "fs-brand-word").props('src=/static/brand/header-wordmark.png alt=FailSafe')
             _t("span", "email auth audit")
         with _el("nav", "fs-nav"):
             ui.link("Audit", "/").classes("on")
@@ -662,5 +663,5 @@ def mount_dashboard(app: FastAPI, history: History, scan_domain, analyze_rua) ->
         await page.load()
         page.render()
 
-    ui.run_with(app, title="FailSafe · Email Security Audit", favicon="🛡️", dark=True,
+    ui.run_with(app, title="FailSafe · Email Security Audit", favicon=Path(__file__).parent / "static" / "brand" / "favicon.ico", dark=True,
                 language="en-US", show_welcome_message=False)

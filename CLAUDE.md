@@ -55,8 +55,10 @@ app/smtp_demo.py   TXT ownership challenge + loopback-only SMTP demo
 app/lookalike.py   lookalike domains: generate, two-phase DNS check, risk assessment
                    (python -m app.lookalike <domain>)
 app/static/        failsafe.css (design system), vendor/ (Chart.js, Tailwind)
+app/static/brand/  logo + wordmark, favicons (favicon.ico 16/32/48), header mark and wordmark
 app/templates/     scan.html, report.html, senders.html, dashboard.html, lookalike.html,
                    _top.html, _offline.html, _alerts.html, _lookalike_results.html (partials)
+docs/              brand/ (README banner, verdict/bucket badges, palette), screenshots/
 fixtures/          demo_cache.json (offline DNS cache), lookalike_cache.json
                    (offline lookalike scans) + sample RUA files
 scripts/           cache_demo.py (refresh offline cache), seed_drift.py (demo drift),
