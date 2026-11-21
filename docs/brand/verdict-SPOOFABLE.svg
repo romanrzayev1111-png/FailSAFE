@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="155" height="24" viewBox="0 0 155 24" role="img" aria-label="verdict: SPOOFABLE">
+<title>verdict: SPOOFABLE</title>
+<rect width="70" height="24" fill="#111316"/><rect x="70" width="85" height="24" fill="#FF4F5E"/>
+<g font-family="DejaVu Sans Mono,Menlo,Consolas,monospace" font-size="12" font-weight="bold">
+<text x="35.0" y="16" fill="#C9CDD3" text-anchor="middle">verdict</text>
+<text x="112.5" y="16" fill="#0B0C0E" text-anchor="middle">SPOOFABLE</text></g></svg>
