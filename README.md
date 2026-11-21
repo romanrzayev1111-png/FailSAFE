@@ -241,6 +241,7 @@ Run every command from the repository root.
    .\.venv\Scripts\Activate.ps1
    # if PowerShell refuses to run the activation script, first run:
    #   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+   # if "python" is not found, use the launcher: py -3 -m venv .venv
    ```
 
    ```bash
@@ -248,6 +249,8 @@ Run every command from the repository root.
    python3 -m venv .venv
    source .venv/bin/activate
    ```
+
+   Keep the name `.venv` in the repository root: `scripts\demo.ps1` runs `.venv\Scripts\python.exe`.
 
 3. **Install the dependencies**
 
@@ -271,6 +274,8 @@ Run every command from the repository root.
 
    Open `http://127.0.0.1:8000/`. The Jinja pages are `/scan`, `/senders`, `/report?domain=example.com`,
    `/dashboard` and `/lookalike`. The database is `failsafe.db` in the current folder. Stop with Ctrl+C.
+   Live lookups use UDP/TCP port 53 to `1.1.1.1`, `8.8.8.8` and `9.9.9.9`; if your network blocks
+   that, set `FAILSAFE_NAMESERVERS=system` to use the operating system's resolver.
 
 6. **Run the offline demo** (no network, seeded data, port 8765)
 
@@ -281,7 +286,8 @@ Run every command from the repository root.
    ```
 
    On Linux/macOS, run the commands in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#a-local-offline-demo).
-   Open `http://127.0.0.1:8765/`. `demo.ps1` rebuilds `demo.db` on every run, seeds posture drift and a
+   Open `http://127.0.0.1:8765/`. The server runs in that window until you press Ctrl+C.
+   `demo.ps1` first stops whatever is already listening on port 8765, then rebuilds `demo.db` on every run, seeds posture drift and a
    lookalike check, prefills the portfolio from the offline cache, and starts the server.
    `render_report.ps1` prints the executive report to `demo-out\` without browser headers.
 
