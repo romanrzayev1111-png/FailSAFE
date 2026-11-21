@@ -134,11 +134,11 @@
   window.fsLookalikeCell = (d) => {
     const td = el("td", "r");
     const n = d.lookalikes_mail_ready;
-    const a = el("a", n ? "st-tx st-SPOOFABLE" : "t3", n == null ? "—" : n);
+    const a = el("a", n == null ? "t3" : "");
+    a.append(n ? el("b", "st-tx st-SPOOFABLE", n) : document.createTextNode(n == null ? "—" : n));   // same look as Score
     a.href = "/lookalike?domain=" + encodeURIComponent(d.domain);
     a.title = n == null ? "Lookalikes never checked: open the lookalike page"
       : n + " mail-ready lookalike" + (n === 1 ? "" : "s") + " · checked " + when(d.lookalikes_checked_at);
-    if (n) a.style.fontWeight = "600";
     a.addEventListener("click", (ev) => ev.stopPropagation());
     td.append(a);
     return td;
