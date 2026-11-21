@@ -118,14 +118,14 @@ def _readout(label: str, value: str, sub: str | None = None, classes: str = ""):
 
 def _frame() -> None:
     """Top bar + cached-data marker, identical to the Jinja pages (_top.html / _offline.html)."""
-    ui.add_head_html('<link rel="stylesheet" href="/static/failsafe.css">')
+    ui.add_head_html('<link rel="stylesheet" href="/static/failsafe.css?v=2">'
+                     '<link rel="icon" href="/static/brand/favicon.ico?v=2" sizes="16x16 32x32 48x48">')
     ui.add_css(STYLE)
     ui.query("body").classes("fs")
     with _el("header", "fs-top"):
         with ui.link(target="/").classes("fs-brand"):
             _el("img", "fs-brand-mark").props('src=/static/brand/header-mark.png alt=""')
             _el("img", "fs-brand-word").props('src=/static/brand/header-wordmark.png alt=FailSafe')
-            _t("span", "email auth audit")
         with _el("nav", "fs-nav"):
             ui.link("Audit", "/").classes("on")
             ui.link("Scan", "/scan")

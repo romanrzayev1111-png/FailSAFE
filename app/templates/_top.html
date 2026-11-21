@@ -1,7 +1,7 @@
 {# Shared frame for the Jinja pages: brand, navigation, and the cached-data marker. Set `active` before including. #}
 <header class="fs-top no-print">
   {# /report (active == "") keeps the plain text brand so its print layout stays unchanged #}
-  <a class="fs-brand" href="/">{% if active %}<img class="fs-brand-mark" src="/static/brand/header-mark.png" alt=""><img class="fs-brand-word" src="/static/brand/header-wordmark.png" alt="FailSafe">{% else %}FAILSAFE{% endif %} <span>email auth audit</span></a>
+  <a class="fs-brand" href="/">{% if active %}<img class="fs-brand-mark" src="/static/brand/header-mark.png" alt=""><img class="fs-brand-word" src="/static/brand/header-wordmark.png" alt="FailSafe">{% else %}FAILSAFE{% endif %}</a>
   <nav class="fs-nav">
     <a href="/" class="{{ 'on' if active == 'audit' }}">Audit</a>
     <a href="/scan" class="{{ 'on' if active == 'scan' }}">Scan</a>
