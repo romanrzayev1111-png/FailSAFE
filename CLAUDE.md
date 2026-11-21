@@ -38,6 +38,7 @@ app/__init__.py    package marker (enables python -m app.collector)
 app/main.py        FastAPI routes
 app/dashboard.py   NiceGUI app mounted at / (tabs: DNS, RUA, red team, roadmap)
 app/dashboard.css  Quasar overrides on top of failsafe.css
+app/lookalike_ui.py  NiceGUI "Lookalike Domains" tab (embeds /lookalike?embed=1)
 app/db.py          sqlite3 schema + queries (scans, inventories, history, change events)
 app/collector.py   DNS lookups: SPF, DKIM, DMARC, MX, MTA-STS
 app/spf.py         SPF parser: recursion, 10-lookup limit, qualifiers, ptr
@@ -51,24 +52,35 @@ app/monitor.py     scheduled watches (per-domain interval, claim lock, backoff),
                    drift detection, posture report
 app/pdf_report.py  downloadable PDF audit report (fpdf2)
 app/smtp_demo.py   TXT ownership challenge + loopback-only SMTP demo
+app/lookalike.py   lookalike domains: generate, two-phase DNS check, risk assessment
+                   (python -m app.lookalike <domain>)
 app/static/        failsafe.css (design system), vendor/ (Chart.js, Tailwind)
-app/templates/     scan.html, report.html, senders.html, dashboard.html,
-                   _top.html, _offline.html, _alerts.html (partials)
-fixtures/          demo_cache.json (offline DNS cache) + sample RUA files
-scripts/           cache_demo.py (refresh offline cache), seed_drift.py (demo drift)
+app/templates/     scan.html, report.html, senders.html, dashboard.html, lookalike.html,
+                   _top.html, _offline.html, _alerts.html, _lookalike_results.html (partials)
+fixtures/          demo_cache.json (offline DNS cache), lookalike_cache.json
+                   (offline lookalike scans) + sample RUA files
+scripts/           cache_demo.py (refresh offline cache), seed_drift.py (demo drift),
+                   cache_lookalike.py (refresh offline lookalike cache)
 tests/             test_spf.py, test_dmarc.py, test_dkim.py, test_rua.py,
                    test_verdict.py, test_roadmap.py, test_simulator.py,
                    test_collector.py, test_db.py, test_dashboard.py,
                    test_nicegui_dashboard.py, test_smtp_demo.py, test_monitor.py,
-                   test_watches.py
+                   test_watches.py, test_lookalike.py (fake DNS in
+                   tests/fixtures/lookalike_dns.json), test_lookalike_ui.py
 pytest.ini         pytest config (testpaths, pythonpath)
 
 ## Environment
-FAILSAFE_OFFLINE=1            serve cached DNS from fixtures/demo_cache.json
+FAILSAFE_OFFLINE=1            serve cached data (demo_cache.json, lookalike_cache.json); no DNS
 FAILSAFE_DB_PATH / FAILSAFE_DB  SQLite file (default ./failsafe.db)
 FAILSAFE_MONITOR=0            disable the monitoring scheduler
 FAILSAFE_MONITOR_INTERVAL     default seconds between runs of a watch (3600; demo uses 10)
 FAILSAFE_MONITOR_TICK         seconds between checks for due watches (15)
+FAILSAFE_LOOKALIKE_CACHE      path of the offline lookalike cache (default fixtures/lookalike_cache.json)
+
+## Lookalike wording
+Say a name "resolves" / "does not resolve", never "registered". Say it resembles the
+domain and can send or receive email. Never "phishing", "malicious", "attacker" or
+"fraud" in output (tests/test_lookalike.py enforces this).
 
 ## Build order - do not skip ahead
 1. collector.py + spf.py + dmarc.py + dkim.py  (+ tests)

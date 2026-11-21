@@ -19,6 +19,7 @@ from nicegui.elements.mixins.text_element import TextElement
 from app import db
 from app.collector import offline_info, offline_mode
 from app.db import History
+from app.lookalike_ui import lookalike_panel
 from app.pdf_report import build_pdf
 from app.roadmap import build_roadmap, dated_roadmap
 from app.rua import BUCKETS, MAX_UPLOAD_BYTES
@@ -128,6 +129,7 @@ def _frame() -> None:
             ui.link("Scan", "/scan")
             ui.link("Portfolio", "/dashboard")
             ui.link("Senders", "/senders")
+            ui.link("Lookalikes", "/lookalike")
         ui.label("offline demo" if offline_mode() else "live dns").classes("fs-top-meta")
     info = offline_info()
     if info:
@@ -167,6 +169,7 @@ class Dashboard:
                 ui.tab("rua", label="DMARC RUA Analyzer")
                 ui.tab("redteam", label="Controlled Red Team Spoof Proof")
                 ui.tab("roadmap", label="Remediation Roadmap & Export")
+                ui.tab("lookalike", label="Lookalike Domains")
             with ui.tab_panels(tabs, value="dns", keep_alive=True).props("animated=false").classes("fs-panels") as self.panels:
                 with ui.tab_panel("dns"):
                     self.dns_panel()
@@ -177,6 +180,8 @@ class Dashboard:
                 with ui.tab_panel("roadmap"):
                     self.roadmap_view()
                     self.history_view()
+                with ui.tab_panel("lookalike"):
+                    lookalike_panel(self)
 
     # ---------------------------------------------------------------- DNS
     def dns_panel(self) -> None:

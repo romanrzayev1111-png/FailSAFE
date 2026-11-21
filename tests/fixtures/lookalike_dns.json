@@ -1,0 +1,76 @@
+{
+  "_note": "Fictional DNS for lookalike tests. northwind.example is on the reserved .example TLD; every record here is made up.",
+  "_timeout": ["northvvind.example"],
+  "zone": {
+    "northwind.example": {
+      "NS": ["ns1.dnshost.example.", "ns2.dnshost.example."],
+      "A": ["192.0.2.10"],
+      "MX": ["10 mail.northwind.example."],
+      "TXT": ["v=spf1 mx -all"],
+      "_dmarc": "v=DMARC1; p=reject; rua=mailto:dmarc@northwind.example"
+    },
+    "n0rthwind.example": {
+      "NS": ["ns1.cheaphost.example."],
+      "A": ["198.51.100.7"],
+      "MX": ["10 mail.n0rthwind.example."],
+      "TXT": ["v=spf1 mx -all"]
+    },
+    "nоrthwind.example": {
+      "NS": ["ns1.cheaphost.example."],
+      "MX": ["10 mx.mailhost.example."],
+      "TXT": ["v=spf1 include:_spf.mailhost.example ~all"]
+    },
+    "northwind.com": {
+      "NS": ["ns1.parking.example."],
+      "A": ["203.0.113.5"]
+    },
+    "northwlnd.example": {
+      "NS": ["ns1.cheaphost.example."],
+      "MX": ["0 ."],
+      "TXT": ["v=spf1 -all"]
+    },
+    "northwind-pay.example": {
+      "NS": ["ns2.dnshost.example.", "ns1.dnshost.example."],
+      "MX": ["10 mx.mailhost.example."],
+      "TXT": ["v=spf1 include:_spf.mailhost.example -all"]
+    },
+    "nortwind.example": {
+      "NS": ["ns1.otherhost.example."],
+      "MX": ["10 mail.northwind.example."]
+    },
+    "northwinds.example": {
+      "NS": ["ns1.otherhost.example."],
+      "MX": ["1 aspmx.l.google.com.", "5 alt1.aspmx.l.google.com."]
+    },
+    "northwind.net": {
+      "NS": ["ns1.parking.example."]
+    },
+    "northwind.org": {
+      "NS": ["ns1.otherhost.example."],
+      "TXT": ["v=spf1 include:sender.example -all"]
+    },
+    "northwind.info": {
+      "NS": ["ns1.markmonitor.com.", "ns2.markmonitor.com."],
+      "MX": ["10 mx.mailhost.example."]
+    },
+    "northwnd.example": {
+      "NS": ["ns1.otherhost.example."],
+      "MX": ["10 bh.markmonitor.com."]
+    },
+    "northwind.biz": {
+      "NS": ["ns1.notmarkmonitor.com."],
+      "MX": ["10 mx.markmonitor.com.example."]
+    },
+    "northwindexample.com": {
+      "NS": ["ns1.parking.example."],
+      "A": ["203.0.113.9"]
+    },
+    "mail.northwind.example": {"A": ["185.15.58.10"]},
+    "mail.n0rthwind.example": {"A": ["185.15.58.11"]},
+    "mx.mailhost.example": {"A": ["185.15.58.12"], "AAAA": ["2a00:1450:4001:80b::1a"]},
+    "aspmx.l.google.com": {"A": ["142.250.1.27"]},
+    "alt1.aspmx.l.google.com": {"A": ["142.250.2.27"]},
+    "bh.markmonitor.com": {"A": ["64.124.14.40"]},
+    "mx.markmonitor.com.example": {"A": ["185.15.58.13"]}
+  }
+}

@@ -3,6 +3,7 @@ from datetime import date
 
 from fpdf import FPDF
 
+from app import db
 from app.roadmap import dated_roadmap, executive_summary
 from app.rua import BUCKETS
 
@@ -78,6 +79,20 @@ def build_pdf(verdict: dict, roadmap: dict, start: date, inventory: dict | None 
         for bucket in BUCKETS:
             stats = inventory["buckets"][bucket]
             pdf.paragraph(f"{bucket.title()}: {stats['volume']:,} messages from {stats['senders']:,} sources")
+
+    lookalike = db.lookalike_report(verdict["domain"])   # None unless a check at most 7 days old is stored
+    if lookalike:
+        p, c = lookalike["panel"], lookalike["counts"]
+        pdf.heading("Lookalike exposure")
+        pdf.paragraph(f"DMARC protects only {lookalike['domain']}. {lookalike['checked']} names that resemble it "
+                      f"were checked on {lookalike['stored_at']}"
+                      + (f" (cached data captured {lookalike['cached_at']})" if lookalike["offline"] else "") + ".")
+        pdf.paragraph(f"Mail-ready: {p['mail']}  |  Website only: {p['web']}  |  Defensive or yours: {p['yours']} "
+                      f"({c.get('defensive', 0)} defensive, {c.get('marked', 0)} marked)  |  Locked down: {p['locked']}  |  "
+                      f"Do not resolve: {c.get('unresolved', 0)}")
+        for h in lookalike["high"]:
+            pdf.heading(h["ascii"] if h["ascii"] == h["domain"] else f"{h['ascii']} ({h['domain']})", 11)
+            pdf.paragraph(h["why"])
 
     pdf.heading("Dated remediation roadmap")
     pdf.paragraph("Dates are earliest estimates. Follow the observation periods and resolve sender blockers before enforcement.")

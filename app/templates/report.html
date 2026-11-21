@@ -214,6 +214,36 @@
   </section>
   {% endif %}
 
+  {% if lookalike %}
+  <!-- 5. Lookalike exposure (only with a stored lookalike check at most 7 days old) -->
+  <section class="keep-together">
+    <div class="fs-h">Lookalike exposure <span class="r">{{ lookalike.checked }} names checked {{ lookalike.stored_at|replace("T", " ")|replace("Z", " UTC") }}{% if lookalike.offline %} · cached data captured {{ lookalike.cached_at }}{% endif %}</span></div>
+    <div class="rp-summary"><p>DMARC protects only {{ lookalike.domain }}. These counts are names that resemble it and exist in DNS.</p></div>
+    <div class="fs-readouts avoid-break" style="margin-top:8px">
+      <div class="fs-readout st-SPOOFABLE"><div class="k">Mail-ready</div><div class="v">{{ lookalike.panel.mail }}</div></div>
+      <div class="fs-readout"><div class="k">Website only</div><div class="v">{{ lookalike.panel.web }}</div></div>
+      <div class="fs-readout"><div class="k">Defensive or yours</div><div class="v">{{ lookalike.panel.yours }}</div>
+        <div class="s">{{ lookalike.counts.defensive or 0 }} defensive · {{ lookalike.counts.marked or 0 }} marked</div></div>
+      <div class="fs-readout"><div class="k">Locked down</div><div class="v">{{ lookalike.panel.locked }}</div></div>
+      <div class="fs-readout"><div class="k">Do not resolve</div><div class="v">{{ lookalike.counts.unresolved or 0 }}</div></div>
+    </div>
+    {% if lookalike.high %}
+    <table class="fs-table" style="margin-top:6px;table-layout:fixed">
+      <colgroup><col style="width:26%"><col style="width:74%"></colgroup>
+      <thead><tr><th>Mail-ready name{% if lookalike.high_total > lookalike.high|length %} (top {{ lookalike.high|length }} of {{ lookalike.high_total }}){% endif %}</th><th>Why</th></tr></thead>
+      <tbody>
+      {% for h in lookalike.high %}
+        <tr class="avoid-break"><td>{{ h.domain }}{% if h.ascii != h.domain %}<div class="t3" style="font-size:11px">{{ h.ascii }}</div>{% endif %}</td>
+          <td style="font:13px/1.45 var(--sans)">{{ h.why }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="prose">No mail-ready lookalikes: none of the names that resolve is set up for email, apart from defensive or marked ones.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
   <div class="fs-foot">
     {{ product }} · {{ domain }} · {{ generated }} ·
     {% if offline %}Findings reflect cached DNS records captured {{ cached_at }} (offline demo mode), not a live scan.{% else %}Findings reflect DNS records published at the time of the scan.{% endif %}
