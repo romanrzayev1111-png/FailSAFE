@@ -1,4 +1,4 @@
-﻿"""Scheduled watches: migration, posture score, scheduler, API. No network: collect is injected."""
+"""Scheduled watches: migration, posture score, scheduler, API. No network: collect is injected."""
 import asyncio
 import sqlite3
 
