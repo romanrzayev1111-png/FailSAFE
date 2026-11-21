@@ -29,6 +29,7 @@
       <table class="fs-table fs-watch-table">
         <thead>
           <tr><th>Domain</th><th>Label</th><th>Interval</th><th>Verdict</th><th class="r">Score</th>
+              <th class="r" title="Mail-ready lookalike domains in the latest lookalike check (HIGH; marked, defensive and likely-yours names excluded)">Lookalikes</th>
               <th>Last run</th><th>Next run</th><th>Status</th><th>Actions</th></tr>
         </thead>
         <tbody id="watch-rows"></tbody>
@@ -98,6 +99,7 @@
           <th data-key="policy">DMARC policy</th>
           <th data-key="spf_state">SPF</th>
           <th data-key="dkim_state">DKIM</th>
+          <th data-key="lookalikes_mail_ready" class="r" title="Mail-ready lookalike domains in the latest lookalike check (HIGH; marked, defensive and likely-yours names excluded)">Lookalikes</th>
           <th data-key="scanned_at">Scanned</th>
           <th data-key="scan_count">History</th>
         </tr>
@@ -127,6 +129,20 @@
     return n;
   }
   const when = (iso) => iso ? iso.replace("T", " ").replace("Z", " UTC") : "";
+
+  // Shared with the watches table below: MAIL-READY lookalike count, or "—" if never checked; links to /lookalike.
+  window.fsLookalikeCell = (d) => {
+    const td = el("td", "r");
+    const n = d.lookalikes_mail_ready;
+    const a = el("a", n ? "st-tx st-SPOOFABLE" : "t3", n == null ? "—" : n);
+    a.href = "/lookalike?domain=" + encodeURIComponent(d.domain);
+    a.title = n == null ? "Lookalikes never checked: open the lookalike page"
+      : n + " mail-ready lookalike" + (n === 1 ? "" : "s") + " · checked " + when(d.lookalikes_checked_at);
+    if (n) a.style.fontWeight = "600";
+    a.addEventListener("click", (ev) => ev.stopPropagation());
+    td.append(a);
+    return td;
+  };
 
   function tile(label, value, cls, filterValue) {
     const t = el("button", "fs-readout " + (cls || ""));
@@ -210,6 +226,7 @@
       tr.append(el("td", "", d.policy || ""));
       tr.append(el("td", "t2", d.spf_state || ""));
       tr.append(el("td", "t2", d.dkim_state || ""));
+      tr.append(window.fsLookalikeCell(d));
       const t = el("td", "t2", when(d.scanned_at));
       t.style.whiteSpace = "nowrap";
       if (d.offline) {
@@ -372,6 +389,7 @@
       const sc = el("td", "r");
       if (w.score != null) sc.append(el("b", "st-tx st-" + w.verdict, w.score));
       tr.append(sc);
+      tr.append(window.fsLookalikeCell(w));
       const last = el("td", "t2", w.last_run_at ? rel(Date.parse(w.last_run_at) - serverNow()) : "never");
       last.title = when(w.last_run_at);
       tr.append(last);

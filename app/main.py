@@ -5,7 +5,7 @@ GET  /scan           classic scan page (?domain=... runs a scan on load)
 POST /api/scan       {"domain": "..."} -> verdict JSON + raw records
 POST /api/scan/batch {"domains": [...]} or {"text": "one per line"} -> one row per domain
 GET  /dashboard      portfolio view of every scanned domain
-GET  /api/dashboard  latest scan + history per domain
+GET  /api/dashboard  latest scan + history per domain (+ MAIL-READY lookalike count)
 GET  /senders        RUA upload / sender inventory page
 POST /api/rua        multipart upload (field "file", repeatable) -> sender inventory JSON
 GET  /report         ?domain=...[&inventory=any] printable executive report (+ this session's inventory)
@@ -334,6 +334,8 @@ async def dashboard(request: Request):
 @app.get("/api/dashboard")
 async def api_dashboard():
     domains = await run_in_threadpool(db.portfolio)
+    for d in domains:
+        d.update(_lookalike_cols(await run_in_threadpool(db.lookalike_mail_ready, d["domain"])))
     counts = {v: sum(1 for d in domains if d["verdict"] == v) for v in VERDICTS}
     return {"domains": domains, "counts": counts, "errors": sum(1 for d in domains if d["error"]),
             "offline": offline_info()}
@@ -524,6 +526,12 @@ def _iso_ts(ts: float | None) -> str | None:
     return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if ts else None
 
 
+def _lookalike_cols(la: dict | None) -> dict:
+    """/dashboard "Lookalikes" columns: MAIL-READY count of the latest lookalike scan, None if never checked."""
+    return {"lookalikes_mail_ready": la["mail_ready"] if la else None,
+            "lookalikes_checked_at": la["checked_at"] if la else None}
+
+
 def _watch_row(w: dict, now: float) -> dict:
     default = monitor_interval()
     interval = w["interval_seconds"] or default
@@ -548,7 +556,7 @@ def _watch_row(w: dict, now: float) -> dict:
             (0 if w["next_run_at"] is None else max(0, round(w["next_run_at"] - now))),
             "verdict": latest["verdict"] if latest else None, "score": latest["score"] if latest else None,
             "policy": latest["policy"] if latest else None, "scanned_at": latest["scanned_at"] if latest else None,
-            "error": None}
+            **_lookalike_cols(db.lookalike_mail_ready(w["domain"])), "error": None}
 
 
 def _watch_interval(body: dict):

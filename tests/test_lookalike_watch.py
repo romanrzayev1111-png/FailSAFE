@@ -271,3 +271,40 @@ def test_rescan_lookalikes_never_raises():
         raise RuntimeError("resolver exploded")
     out = rescan_lookalikes(ORG, boom)
     assert out["error"] == "lookalike scan failed: RuntimeError" and out["events"] == []
+
+
+# ---------------------------------------------------------------- step 3: /dashboard "Lookalikes" columns
+
+def test_mail_ready_count_excludes_marked_defensive_and_likely_yours():
+    assert db.lookalike_mail_ready(ORG) is None                                   # never checked
+    db.save_lookalike_scan(ORG, result(
+        cand("bran.test", **MAIL), cand("brnd.test", **MAIL),                      # 2 HIGH
+        cand("brand-web.test"),                                                   # MEDIUM: not mail-ready
+        cand("brabd.test", **MAIL, ns=("ns1.markmonitor.com",)),                  # defensive
+        cand("brandd.test", **MAIL, ns=tuple(ORIGINAL["ns"]))))                   # likely yours
+    assert db.lookalike_mail_ready(ORG)["mail_ready"] == 2
+    db.set_lookalike_mark(ORG, "brnd.test", "owned", None)
+    got = db.lookalike_mail_ready("www." + ORG)                                   # organizational domain is used
+    assert got["mail_ready"] == 1 and got["checked_at"]
+
+
+def test_dashboard_apis_carry_the_lookalike_count():
+    from app.verdict import evaluate
+    from tests.test_monitor import make_scan
+    for d in (ORG, "other.test"):
+        s = make_scan(domain=d)
+        db.save_scan(d, s, evaluate(s))
+        db.add_watch(d, None, None)
+    db.save_lookalike_scan(ORG, result(cand("bran.test", **MAIL), cand("brand-web.test")))
+    res = api([("GET", "/api/dashboard", None), ("GET", "/api/watches", None)])
+    portfolio = {d["domain"]: d for d in res[0][1]["domains"]}
+    watches = {w["domain"]: w for w in res[1][1]["watches"]}
+    for rows in (portfolio, watches):
+        assert rows[ORG]["lookalikes_mail_ready"] == 1 and rows[ORG]["lookalikes_checked_at"]
+        assert rows["other.test"]["lookalikes_mail_ready"] is None                 # shown as "—"
+
+
+def test_dashboard_tables_have_the_lookalikes_column():
+    html = page("/dashboard")
+    assert html.count(">Lookalikes</th>") == 2
+    assert '"/lookalike?domain=" + encodeURIComponent(d.domain)' in html and '"—"' in html

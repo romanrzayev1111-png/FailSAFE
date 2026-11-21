@@ -654,3 +654,20 @@ def last_stored_lookalike_scan(domain: str) -> dict | None:
     except ValueError:
         return None
     return {"id": r["id"], "scanned_at": r["scanned_at"], "seeded": bool(r["seeded"]), "result": result}
+
+
+def lookalike_mail_ready(domain: str) -> dict | None:
+    """MAIL-READY count of the latest stored lookalike scan (HIGH only; marked, defensive and likely-yours
+    names excluded), for the /dashboard tables. None if the domain was never checked."""
+    from app.dmarc import organizational_domain
+    from app.lookalike import apply_marks, panel_counts
+    try:
+        org = organizational_domain(domain)
+        stored = latest_lookalike_scan(org)
+        if not stored:
+            return None
+        return {"mail_ready": panel_counts(apply_marks(stored, lookalike_marks(org)))["mail"],
+                "checked_at": stored.get("stored_at")}
+    except Exception as exc:
+        log.error("lookalike count for %s failed: %s", domain, exc)
+        return None
