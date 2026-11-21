@@ -19,8 +19,8 @@ GET  /api/lookalike/{domain}   latest stored lookalike scan, with current marks
 POST /api/lookalike/mark       {"domain", "candidate", "mark": "owned" | "known", "note"}
 DELETE /api/lookalike/mark     {"domain", "candidate"}
 GET  /api/watches    scheduled watches (domain + interval + label) with verdict, score, last/next run, status
-POST /api/watches    {"domain", "label", "interval_seconds"} -> new watch (interval null = env default)
-PATCH  /api/watches/{domain}          any of label, interval_seconds, enabled
+POST /api/watches    {"domain", "label", "interval_seconds", "lookalikes_enabled"} -> new watch (interval null = env default)
+PATCH  /api/watches/{domain}          any of label, interval_seconds, enabled, lookalikes_enabled
 DELETE /api/watches/{domain}          stop watching (scan history is kept)
 POST /api/watches/{domain}/run        run now, through the same claim as scheduled runs
 GET  /api/watches/{domain}/history    scans (time, verdict, score, policy) + that domain's change events
@@ -540,7 +540,8 @@ def _watch_row(w: dict, now: float) -> dict:
             "interval_seconds": interval, "uses_default_interval": w["interval_seconds"] is None,
             "interval_label": ("env default (" + interval_label(interval) + ")") if w["interval_seconds"] is None
             and int(interval) not in ALLOWED_INTERVALS else interval_label(interval),
-            "enabled": w["enabled"], "status": status, "consecutive_failures": w["consecutive_failures"],
+            "enabled": w["enabled"], "lookalikes_enabled": w["lookalikes_enabled"],
+            "lookalike_last_run_at": _iso_ts(w["lookalike_last_run_at"]), "status": status, "consecutive_failures": w["consecutive_failures"],
             "last_error": w["last_error"], "running": bool(w["claimed_until"] and w["claimed_until"] > now),
             "last_run_at": _iso_ts(w["last_run_at"]), "next_run_at": _iso_ts(w["next_run_at"]),
             "next_in_seconds": None if not w["enabled"] else
@@ -614,11 +615,13 @@ async def api_watch_add(request: Request):
     domain, err = _domain_input(body.get("domain"), "watch")
     interval, err2 = _watch_interval(body)
     label, err3 = _watch_label(body)
-    if err or err2 or err3:
-        return JSONResponse({"error": err or err2 or err3}, status_code=400)
+    lookalikes = body.get("lookalikes_enabled", False)
+    err4 = None if isinstance(lookalikes, bool) else "lookalikes_enabled must be true or false"
+    if err or err2 or err3 or err4:
+        return JSONResponse({"error": err or err2 or err3 or err4}, status_code=400)
     if await run_in_threadpool(db.get_watch, domain):
         return JSONResponse({"error": f"{domain} is already watched"}, status_code=409)
-    if not await run_in_threadpool(db.add_watch, domain, label, interval):
+    if not await run_in_threadpool(db.add_watch, domain, label, interval, lookalikes):
         return JSONResponse({"error": "could not save the watch"}, status_code=500)
     watch = await run_in_threadpool(db.get_watch, domain)
     return JSONResponse(await run_in_threadpool(_watch_row, watch, time.time()), status_code=201)
@@ -631,7 +634,8 @@ async def api_watch_update(domain: str, request: Request):
         return bad
     body = await _json_object(request)
     if body is None:
-        return JSONResponse({"error": 'send JSON with any of "label", "interval_seconds", "enabled"'}, status_code=400)
+        return JSONResponse({"error": 'send JSON with any of "label", "interval_seconds", "enabled", '
+                                      '"lookalikes_enabled"'}, status_code=400)
     fields, now = {}, time.time()
     if "label" in body:
         fields["label"], err = _watch_label(body)
@@ -650,6 +654,10 @@ async def api_watch_update(domain: str, request: Request):
         fields["enabled"] = body["enabled"]
         if body["enabled"] and not watch["enabled"]:
             fields["next_run_at"] = now                                          # resume: run at the next tick
+    if "lookalikes_enabled" in body:
+        if not isinstance(body["lookalikes_enabled"], bool):
+            return JSONResponse({"error": "lookalikes_enabled must be true or false"}, status_code=400)
+        fields["lookalikes_enabled"] = body["lookalikes_enabled"]
     if not await run_in_threadpool(lambda: db.update_watch(name, **fields)):
         return JSONResponse({"error": "could not update the watch"}, status_code=500)
     return await run_in_threadpool(_watch_row, await run_in_threadpool(db.get_watch, name), time.time())

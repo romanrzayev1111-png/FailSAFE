@@ -248,6 +248,9 @@ details.fs-details[open] > summary::before { content: "- "; }
 .fs-watch-ev { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .fs-watch-ev .fs-sev { min-width: 76px; font-size: 10px; padding: 1px 6px; }
 .fs-watch-ev.acked { opacity: .5; }
+.fs-check { display: inline-flex; gap: 6px; align-items: center; font: 12px var(--mono); color: var(--tx-2); cursor: pointer; white-space: nowrap; }
+.fs-check input { accent-color: var(--accent); margin: 0; width: 14px; height: 14px; }
+.fs-check.sm { font-size: 11px; }
 
 /* ---------------------------------------------------------------- lookalike domains */
 /* Embedded in the NiceGUI tab: the tab panel already provides the page gutter, and the frame is sized to the

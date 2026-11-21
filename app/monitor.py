@@ -16,11 +16,14 @@
   Success: next run = now + interval +/- 5% jitter. Failure: retry after
   min(interval, 60 s * 2^(failures-1)), i.e. 60, 120, 240 ... s; the 3rd consecutive failure writes one
   SCAN_FAILING event and the next success writes SCAN_RECOVERED.
+- Lookalikes: a watch with lookalikes_enabled also runs a lookalike scan (app.lookalike) inside the same
+  claim, at most every FAILSAFE_LOOKALIKE_INTERVAL seconds. A failed lookalike scan does not fail the watch.
 
 Environment:
   FAILSAFE_MONITOR=0               disable the scheduler entirely
   FAILSAFE_MONITOR_INTERVAL=3600   default seconds between runs of a watch (a short value such as 10 works for a demo)
   FAILSAFE_MONITOR_TICK=15         seconds between checks for due watches
+  FAILSAFE_LOOKALIKE_INTERVAL=86400  minimum seconds between scheduled lookalike scans of a watch
   FAILSAFE_OFFLINE=1               cycles read the offline cache via app.collector; no DNS is queried
 """
 from __future__ import annotations
@@ -36,6 +39,8 @@ from typing import Callable
 
 from app import db
 from app.collector import collect, offline_mode
+from app.dmarc import organizational_domain
+from app.lookalike import scan as lookalike_scan
 from app.roadmap import build_roadmap
 from app.verdict import VERDICTS, evaluate
 
@@ -217,6 +222,24 @@ def rescan_domain(domain: str, collect_fn: Callable = collect, baseline: dict | 
     return out
 
 
+# ---------------------------------------------------------------- scheduled lookalike scan
+
+def rescan_lookalikes(domain: str, scan_fn: Callable = lookalike_scan) -> dict:
+    """Lookalike scan of a watched domain, stored under its organizational domain. Never raises."""
+    out = {"domain": domain, "lookalike_scan_id": None, "events": [], "error": None}
+    try:
+        org = organizational_domain(domain)
+        result = scan_fn(domain)
+        if not isinstance(result, dict) or result.get("error"):
+            out["error"] = (result or {}).get("error") if isinstance(result, dict) else "lookalike scan returned no data"
+            return out
+        out["lookalike_scan_id"] = db.save_lookalike_scan(org, result)
+    except Exception as exc:
+        log.exception("lookalike scan of %s failed", domain)
+        out["error"] = f"lookalike scan failed: {exc.__class__.__name__}"
+    return out
+
+
 # ---------------------------------------------------------------- scheduler
 
 def monitor_enabled() -> bool:
@@ -238,6 +261,8 @@ def monitor_interval() -> float:
 
 
 DEFAULT_TICK = 15
+DEFAULT_LOOKALIKE_INTERVAL = 86400
+LOOKALIKE_TIMEOUT_SECONDS = 180
 STARTUP_SPREAD_SECONDS = 60
 JITTER = 0.05
 BACKOFF_BASE_SECONDS = 60
@@ -255,6 +280,18 @@ def monitor_tick() -> float:
     except ValueError:
         log.warning("FAILSAFE_MONITOR_TICK=%r is not a positive number; using %s", raw, DEFAULT_TICK)
         return float(DEFAULT_TICK)
+
+
+def lookalike_interval() -> float:
+    raw = os.environ.get("FAILSAFE_LOOKALIKE_INTERVAL", "").strip()
+    try:
+        value = float(raw) if raw else float(DEFAULT_LOOKALIKE_INTERVAL)
+        if value <= 0:
+            raise ValueError
+        return value
+    except ValueError:
+        log.warning("FAILSAFE_LOOKALIKE_INTERVAL=%r is not a positive number; using %s", raw, DEFAULT_LOOKALIKE_INTERVAL)
+        return float(DEFAULT_LOOKALIKE_INTERVAL)
 
 
 def interval_label(seconds: float) -> str:
@@ -287,13 +324,18 @@ def backoff_delay(failures: int, interval: float) -> float:
 class Monitor:
     def __init__(self, interval: float | None = None, collect_fn: Callable = collect,
                  concurrency: int = MONITOR_CONCURRENCY, scan_timeout: float = SCAN_TIMEOUT_SECONDS,
-                 tick: float | None = None, rand: Callable[[], float] = random.random):
+                 tick: float | None = None, rand: Callable[[], float] = random.random,
+                 lookalike_fn: Callable = lookalike_scan, lookalike_every: float | None = None,
+                 lookalike_timeout: float = LOOKALIKE_TIMEOUT_SECONDS):
         self.interval = interval if interval is not None else monitor_interval()
         # Never tick slower than the default interval (a 10 s demo interval needs ticks at least that often).
         self.tick_seconds = tick if tick is not None else min(monitor_tick(), self.interval)
         self.rand = rand
         self.collect_fn = collect_fn
         self.scan_timeout = scan_timeout
+        self.lookalike_fn = lookalike_fn
+        self.lookalike_every = lookalike_every if lookalike_every is not None else lookalike_interval()
+        self.lookalike_timeout = lookalike_timeout
         self.task: asyncio.Task | None = None
         # Its own small pool: background scans never queue behind or ahead of interactive requests.
         self.pool = ThreadPoolExecutor(max_workers=max(1, concurrency), thread_name_prefix="failsafe-monitor")
@@ -306,7 +348,7 @@ class Monitor:
 
     def status(self) -> dict:
         return {"enabled": self.task is not None and not self.task.done(), "interval_seconds": self.interval,
-                "tick_seconds": self.tick_seconds,
+                "tick_seconds": self.tick_seconds, "lookalike_interval_seconds": self.lookalike_every,
                 "offline": offline_mode(), "cycles": self.cycles, "last_cycle_at": self.last_cycle_at,
                 "last_cycle_seconds": self.last_cycle_seconds, "last_events": self.last_events,
                 "last_error": self.last_error}
@@ -375,8 +417,11 @@ class Monitor:
         force=True as for "Run now", when the watch is no longer due)."""
         loop = asyncio.get_running_loop()
         started = time.time() if now is None else now
-        claimed = await loop.run_in_executor(self.pool, db.claim_watch, domain, started, self.scan_timeout + 5,
-                                             not force)
+        watch = await loop.run_in_executor(self.pool, db.get_watch, domain)
+        lookalikes_due = bool(watch and watch["lookalikes_enabled"] and (
+            watch["lookalike_last_run_at"] is None or started - watch["lookalike_last_run_at"] >= self.lookalike_every))
+        hold = self.scan_timeout + 5 + (self.lookalike_timeout if lookalikes_due else 0)
+        claimed = await loop.run_in_executor(self.pool, db.claim_watch, domain, started, hold, not force)
         if not claimed:
             return {"domain": domain, "events": [], "skipped": True, "error": None}
         try:
@@ -388,6 +433,23 @@ class Monitor:
         except Exception as exc:
             log.exception("monitor: %s failed", domain)
             result = {"domain": domain, "events": [], "error": exc.__class__.__name__}
+        if lookalikes_due:   # still inside the claim; its outcome never fails the watch
+            try:
+                la = await asyncio.wait_for(
+                    loop.run_in_executor(self.pool, rescan_lookalikes, domain, self.lookalike_fn),
+                    self.lookalike_timeout)
+            except asyncio.TimeoutError:
+                la = {"events": [], "error": f"lookalike scan timed out after {self.lookalike_timeout}s"}
+            except Exception as exc:
+                la = {"events": [], "error": exc.__class__.__name__}
+            if la.get("error"):
+                log.warning("monitor: lookalike scan of %s: %s", domain, la["error"])
+            result["lookalike"] = {"scan_id": la.get("lookalike_scan_id"), "error": la.get("error")}
+            result["events"] = list(result.get("events") or []) + list(la.get("events") or [])
+            try:
+                await loop.run_in_executor(self.pool, lambda: db.update_watch(domain, lookalike_last_run_at=started))
+            except Exception:
+                log.exception("monitor: could not record the lookalike run of %s", domain)
         done = time.time() if now is None else now
         try:
             await loop.run_in_executor(self.pool, self._finish, domain, result, done)

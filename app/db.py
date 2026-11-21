@@ -82,9 +82,13 @@ MIGRATIONS = {
         ("last_error", "TEXT"),
         ("consecutive_failures", "INTEGER NOT NULL DEFAULT 0"),
         ("claimed_until", "REAL"),                # run lock; see claim_watch()
+        ("lookalikes_enabled", "INTEGER NOT NULL DEFAULT 0"),   # also run lookalike scans for this watch
+        ("lookalike_last_run_at", "REAL"),        # last scheduled lookalike scan; NULL = due with the next run
     ),
     "scans": (("score", "INTEGER"),),             # verdict.posture_score(), NULL for failed scans
     "change_events": (("acknowledged_at", "TEXT"),),
+    # 1 = written by scripts/seed_lookalike.py (demo data, not a real scan)
+    "lookalike_scans": (("seeded", "INTEGER NOT NULL DEFAULT 0"),),
 }
 
 
@@ -379,22 +383,25 @@ def list_monitored() -> list[str]:
 # ---------------------------------------------------------------- watches (monitored domains with a schedule)
 
 WATCH_FIELDS = ("domain", "added_at", "label", "interval_seconds", "enabled", "next_run_at", "last_run_at",
-                "last_status", "last_error", "consecutive_failures", "claimed_until")
+                "last_status", "last_error", "consecutive_failures", "claimed_until", "lookalikes_enabled",
+                "lookalike_last_run_at")
 
 
 def _watch(r) -> dict:
     d = {k: r[k] for k in WATCH_FIELDS}
     d["enabled"] = bool(d["enabled"])
+    d["lookalikes_enabled"] = bool(d["lookalikes_enabled"])
     d["consecutive_failures"] = d["consecutive_failures"] or 0
     return d
 
 
-def add_watch(domain: str, label: str | None, interval_seconds: int | None) -> bool:
+def add_watch(domain: str, label: str | None, interval_seconds: int | None, lookalikes: bool = False) -> bool:
     """Insert a new watch. False if it already exists or the write failed."""
     if get_watch(domain):
         return False
-    return _execute("INSERT INTO monitored_domains (domain, added_at, label, interval_seconds, enabled) "
-                    "VALUES (?, ?, ?, ?, 1)", (domain, _now(), label, interval_seconds)) is not None
+    return _execute("INSERT INTO monitored_domains (domain, added_at, label, interval_seconds, enabled, "
+                    "lookalikes_enabled) VALUES (?, ?, ?, ?, 1, ?)",
+                    (domain, _now(), label, interval_seconds, int(bool(lookalikes)))) is not None
 
 
 def get_watch(domain: str) -> dict | None:
@@ -408,8 +415,9 @@ def list_watches() -> list[dict]:
 
 
 def update_watch(domain: str, **fields) -> bool:
-    """Set any of label, interval_seconds, enabled, next_run_at."""
-    allowed = {k: v for k, v in fields.items() if k in ("label", "interval_seconds", "enabled", "next_run_at")}
+    """Set any of label, interval_seconds, enabled, next_run_at, lookalikes_enabled, lookalike_last_run_at."""
+    allowed = {k: v for k, v in fields.items() if k in ("label", "interval_seconds", "enabled", "next_run_at",
+                                                        "lookalikes_enabled", "lookalike_last_run_at")}
     if not allowed:
         return True
     sets = ", ".join(f"{k} = ?" for k in allowed)
@@ -572,20 +580,22 @@ CREATE TABLE IF NOT EXISTS lookalike_marks (
 """
 
 
-def save_lookalike_scan(domain: str, result: dict) -> int | None:
+def save_lookalike_scan(domain: str, result: dict, *, seeded: bool = False, scanned_at: str | None = None) -> int | None:
+    """seeded/scanned_at are only used by scripts/seed_lookalike.py to write marked demo history."""
     try:
         payload = json.dumps(result, default=str, ensure_ascii=False)
         counts = json.dumps(result.get("counts") or {})
     except (TypeError, ValueError) as exc:
         log.error("could not serialise lookalike scan of %s: %s", domain, exc)
         return None
-    return _execute("INSERT INTO lookalike_scans (domain, scanned_at, counts, results_json) VALUES (?,?,?,?)",
-                    (domain, _now(), counts, payload))
+    return _execute("INSERT INTO lookalike_scans (domain, scanned_at, counts, results_json, seeded) VALUES (?,?,?,?,?)",
+                    (domain, scanned_at or _now(), counts, payload, 1 if seeded else 0))
 
 
-def latest_lookalike_scan(domain: str) -> dict | None:
-    r = _execute("SELECT * FROM lookalike_scans WHERE domain = ? ORDER BY scanned_at DESC, id DESC LIMIT 1",
-                 (domain,), fetch="one")
+def latest_lookalike_scan(domain: str, real_only: bool = False) -> dict | None:
+    """Newest by scan time. real_only skips rows written by scripts/seed_lookalike.py."""
+    r = _execute("SELECT * FROM lookalike_scans WHERE domain = ?" + (" AND seeded = 0" if real_only else "") +
+                 " ORDER BY scanned_at DESC, id DESC LIMIT 1", (domain,), fetch="one")
     if not r:
         return None
     try:
@@ -629,3 +639,4 @@ def lookalike_report(domain: str) -> dict | None:
     except Exception as exc:   # a report must render even if this block cannot
         log.error("lookalike report block for %s failed: %s", domain, exc)
         return None
+

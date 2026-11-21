@@ -66,7 +66,8 @@ tests/             test_spf.py, test_dmarc.py, test_dkim.py, test_rua.py,
                    test_collector.py, test_db.py, test_dashboard.py,
                    test_nicegui_dashboard.py, test_smtp_demo.py, test_monitor.py,
                    test_watches.py, test_lookalike.py (fake DNS in
-                   tests/fixtures/lookalike_dns.json), test_lookalike_ui.py
+                   tests/fixtures/lookalike_dns.json), test_lookalike_ui.py,
+                   test_lookalike_watch.py
 pytest.ini         pytest config (testpaths, pythonpath)
 
 ## Environment
@@ -75,6 +76,7 @@ FAILSAFE_DB_PATH / FAILSAFE_DB  SQLite file (default ./failsafe.db)
 FAILSAFE_MONITOR=0            disable the monitoring scheduler
 FAILSAFE_MONITOR_INTERVAL     default seconds between runs of a watch (3600; demo uses 10)
 FAILSAFE_MONITOR_TICK         seconds between checks for due watches (15)
+FAILSAFE_LOOKALIKE_INTERVAL   min seconds between scheduled lookalike scans of a watch (86400)
 FAILSAFE_LOOKALIKE_CACHE      path of the offline lookalike cache (default fixtures/lookalike_cache.json)
 
 ## Lookalike wording

@@ -21,6 +21,7 @@
       <input id="watch-label" class="fs-in" placeholder="label (optional): Finance, client name" maxlength="60">
       <label for="watch-interval" class="hidden">Interval</label>
       <select id="watch-interval" class="fs-in"></select>
+      <label class="fs-check" title="Also run a lookalike-domain check for this watch (at most once per lookalike interval)"><input id="watch-lookalikes" type="checkbox"> Also watch lookalikes</label>
       <button id="watch-add" type="submit" class="fs-btn primary">Add watch</button>
     </form>
     <div id="watch-error" class="fs-error hidden"></div>
@@ -389,6 +390,19 @@
         if (selected === w.domain) openDetail(w.domain);
       }));
       act.append(actionButton(w.enabled ? "Pause" : "Resume", () => call("PATCH", path, { enabled: !w.enabled })));
+      const lk = el("label", "fs-check sm");
+      lk.title = "Also watch lookalike domains of " + w.domain;
+      const box = el("input");
+      box.type = "checkbox"; box.checked = !!w.lookalikes_enabled;
+      lk.addEventListener("click", (ev) => ev.stopPropagation());
+      box.addEventListener("change", async () => {
+        box.disabled = true;
+        try { await call("PATCH", path, { lookalikes_enabled: box.checked }); showError(""); }
+        catch (e) { showError(e.message); }
+        finally { box.disabled = false; await load(); }
+      });
+      lk.append(box, document.createTextNode(" lookalikes"));
+      act.append(lk);
       act.append(actionButton("Remove", async () => {
         if (!window.confirm("Stop watching " + w.domain + "? Its scan history is kept.")) return;
         await call("DELETE", path);
@@ -444,8 +458,9 @@
     if (!domain) return;
     $("watch-add").disabled = true;
     try {
-      await call("POST", "/api/watches", { domain, label: $("watch-label").value, interval_seconds: Number($("watch-interval").value) });
-      $("watch-domain").value = ""; $("watch-label").value = "";
+      await call("POST", "/api/watches", { domain, label: $("watch-label").value, interval_seconds: Number($("watch-interval").value),
+                                           lookalikes_enabled: $("watch-lookalikes").checked });
+      $("watch-domain").value = ""; $("watch-label").value = ""; $("watch-lookalikes").checked = false;
       showError("");
     } catch (e) { showError(e.message); }
     finally { $("watch-add").disabled = false; await load(); }
