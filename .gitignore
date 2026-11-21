@@ -7,3 +7,6 @@ __pycache__/
 # local artefacts in the repo folder (teammate bundle, a saved report): keep, never commit
 /FailSafe-1dd1401.zip
 /fixtures/FailSafe report - innoway.az.pdf
+# sqlite side files (WAL mode) next to any database
+*.db-wal
+*.db-shm
