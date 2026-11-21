@@ -175,9 +175,11 @@ def test_report_section_only_with_a_fresh_scan():
 
 def _pdf_text(blob: bytes) -> str:
     out = []
-    for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", blob, re.S):
+    # Keep every byte up to "endstream": compressed data can itself end in \r, and trimming that byte
+    # made decompression fail now and then. decompressobj ignores the trailing end-of-line.
+    for m in re.finditer(rb"stream\r?\n(.*?)endstream", blob, re.S):
         try:
-            out.append(zlib.decompress(m.group(1)).decode("latin-1"))
+            out.append(zlib.decompressobj().decompress(m.group(1)).decode("latin-1"))
         except zlib.error:
             out.append(m.group(1).decode("latin-1"))
     return "".join(out)
