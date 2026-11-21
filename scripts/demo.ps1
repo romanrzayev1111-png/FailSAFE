@@ -90,17 +90,49 @@ print("lookalike check stored for %s: %s names checked (cached data)" % (org, r.
 $lookalike | & $Py -
 if ($LASTEXITCODE -ne 0) { Write-Host "lookalike seed failed" -ForegroundColor Red; exit 1 }
 
-# 6. URLs in demo order
+# 6. Prefill the portfolio: every other domain in the offline cache, through the same batch scan
+#    and storage path the Portfolio page uses (app.main.batch_scan -> collect -> evaluate -> db.save_scan).
+#    innoway.az is skipped: its latest scan must stay the one the seeded drift events point at.
+$prefill = @'
+import asyncio, sys
+from app import db
+from app.collector import offline_info
+from app.main import batch_scan
+db.init_db()
+info = offline_info() or {}
+if info.get("error") or not info.get("domains"):
+    print("offline cache unavailable:", info.get("error")); sys.exit(1)
+have = {r["domain"] for r in db.portfolio()}
+todo = [d for d in info["domains"] if d not in have]
+res = asyncio.run(batch_scan(todo))
+rows = res.get("rows") or res.get("results") or []
+bad = [r for r in rows if r.get("error")]
+for r in bad:
+    print("  scan error:", r.get("domain"), r.get("error"))
+print("portfolio prefilled: %d scanned now, %d already present, %d domains in the portfolio"
+      % (len(todo), len(have), len({r["domain"] for r in db.portfolio()})))
+sys.exit(1 if bad else 0)
+'@
+$prefill | & $Py -
+if ($LASTEXITCODE -ne 0) { Write-Host "portfolio prefill failed" -ForegroundColor Red; exit 1 }
+
+# 7. Pre-stage checklist and URLs
 Write-Host ""
-Write-Host "Open in this order:" -ForegroundColor Cyan
-Write-Host "  1. $Base/                              audit app: scan innoway.az, RUA, red team, roadmap + PDF, lookalikes"
-Write-Host "  2. $Base/scan?domain=innoway.az        verdict, reason chain, spoofing simulator"
-Write-Host "  3. $Base/senders                       upload fixtures\google.com!northwind.example!*.zip"
-Write-Host "  4. $Base/dashboard                     posture changes strip, monitored domains, batch scan"
-Write-Host "  5. $Base/lookalike?domain=innoway.az    lookalike domains"
-Write-Host "  6. $Base/report?domain=innoway.az      executive report (print to 2 pages)"
+Write-Host "Before you go on stage:" -ForegroundColor Cyan
+Write-Host "  [ ] in a second window: powershell -ExecutionPolicy Bypass -File scripts\render_report.ps1"
+Write-Host "      then open demo-out\FailSafe-innoway.az.pdf in a browser tab"
+Write-Host "  [ ] browser zoom 90-100%"
+Write-Host "  [ ] open these tabs in this order:"
+Write-Host "        1. $Base/scan?domain=innoway.az"
+Write-Host "        2. $Base/"
+Write-Host "        3. $Base/senders"
+Write-Host "        4. $Base/lookalike?domain=innoway.az"
+Write-Host "        5. $Base/dashboard"
+Write-Host "        6. the PDF (demo-out\FailSafe-innoway.az.pdf)"
+Write-Host "  [ ] do not upload the RUA samples until the senders step"
+Write-Host "      (fixtures\google.com!northwind.example!*.zip)"
 Write-Host ""
 
-# 7. Server in the foreground (Ctrl+C to stop)
+# 8. Server in the foreground (Ctrl+C to stop)
 Write-Host "starting uvicorn app.main:app --port $Port (offline demo mode)" -ForegroundColor Cyan
 & $Py -m uvicorn app.main:app --port $Port

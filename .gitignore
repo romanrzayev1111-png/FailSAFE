@@ -12,3 +12,5 @@ __pycache__/
 *.db-shm
 # stage demo database (scripts/demo.ps1 rebuilds it every run)
 demo.db*
+# pre-rendered demo report (scripts/render_report.ps1)
+demo-out/
