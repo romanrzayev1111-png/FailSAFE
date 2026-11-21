@@ -10,3 +10,5 @@ __pycache__/
 # sqlite side files (WAL mode) next to any database
 *.db-wal
 *.db-shm
+# stage demo database (scripts/demo.ps1 rebuilds it every run)
+demo.db*
