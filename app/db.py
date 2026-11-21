@@ -485,3 +485,17 @@ def lookalike_marks(domain: str) -> dict:
     """{candidate (ASCII): {"mark", "note", "created_at"}} for one domain."""
     rows = _execute("SELECT * FROM lookalike_marks WHERE domain = ?", (domain,), fetch="all") or []
     return {r["candidate"]: {"mark": r["mark"], "note": r["note"], "created_at": r["created_at"]} for r in rows}
+
+
+def lookalike_report(domain: str) -> dict | None:
+    """The "Lookalike exposure" block for /report and the PDF: the latest stored lookalike scan of the
+    domain's organizational domain, with marks applied, if it is at most 7 days old; else None."""
+    from app.dmarc import organizational_domain
+    from app.lookalike import apply_marks, report_section
+    try:
+        org = organizational_domain(domain)
+        stored = latest_lookalike_scan(org)
+        return report_section(apply_marks(stored, lookalike_marks(org))) if stored else None
+    except Exception as exc:   # a report must render even if this block cannot
+        log.error("lookalike report block for %s failed: %s", domain, exc)
+        return None

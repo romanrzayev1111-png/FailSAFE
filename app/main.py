@@ -45,7 +45,9 @@ from app.collector import (collect, get_addresses, get_mx_addresses, get_ptr, no
                            offline_mode)
 from app.dashboard import mount_dashboard
 from app.dmarc import organizational_domain
-from app.lookalike import MARKS as LOOKALIKE_MARKS, apply_marks as apply_lookalike_marks, scan as lookalike_scan
+from app.lookalike import (MARKS as LOOKALIKE_MARKS, TECHNIQUE_LABELS, apply_marks as apply_lookalike_marks,
+                           bucket as lookalike_bucket, panel_counts as lookalike_panel_counts,
+                           report_section as lookalike_report_section, scan as lookalike_scan)
 from app.monitor import Monitor, monitor_enabled, posture_report
 from app.roadmap import build_roadmap, executive_summary, inventory_matches
 from app.rua import MAX_UPLOAD_BYTES, analyze_files
@@ -148,6 +150,8 @@ def offline_banner() -> dict | None:
 templates.env.filters["wbr"] = _wbr
 templates.env.globals["asset_url"] = asset_url
 templates.env.globals["offline_banner"] = offline_banner
+templates.env.globals["la_bucket"] = lookalike_bucket
+templates.env.globals["la_technique"] = TECHNIQUE_LABELS
 
 
 def _page(request, name, ctx=None, status_code=200):
@@ -389,6 +393,7 @@ async def report(request: Request, domain: str = "", inventory: str = ""):
     plan = build_roadmap(verdict, inventory=inv, force_inventory=(inventory == "any"))
     used = inv if plan["inventory_used"] else None
     ctx.update(domain=name, verdict=verdict, roadmap=plan, inventory=used,
+               lookalike=await run_in_threadpool(db.lookalike_report, name),
                summary=executive_summary(verdict, plan, used),
                mismatch=bool(used) and not inventory_matches(name, used), **_offline_fields(verdict))
     return _page(request, "report.html", ctx)
@@ -576,6 +581,64 @@ async def api_lookalike_mark(request: Request):
     if not await run_in_threadpool(db.set_lookalike_mark, org, cand, mark, note):
         return JSONResponse({"error": "could not save the mark"}, status_code=500)
     return {"domain": org, "candidate": cand, "mark": mark, "note": note, "error": None}
+
+
+def _age(stored_at: str | None) -> str | None:
+    if not stored_at:
+        return None
+    try:
+        then = datetime.strptime(stored_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+    s = max(0, int((datetime.now(timezone.utc) - then).total_seconds()))
+    for size, unit in ((86400, "d"), (3600, "h"), (60, "min")):
+        if s >= size:
+            return f"{s // size} {unit} ago"
+    return "just now"
+
+
+async def _lookalike_ctx(domain: str, *, run: bool = False) -> tuple[dict, int]:
+    """Context for templates/_lookalike_results.html: the stored scan (or a fresh run) with marks applied."""
+    ctx = {"la_domain": None, "la_result": None, "la_error": None, "la_panel": None, "la_age": None}
+    if not domain.strip():
+        return ctx, 200
+    name, err = _domain_input(domain, "check")
+    if err:
+        ctx["la_error"] = err
+        return ctx, 400
+    org = organizational_domain(name)
+    ctx["la_domain"] = org
+    status = 200
+    if run:
+        result = await run_in_threadpool(lookalike_scan, name)
+        if result["error"]:
+            ctx["la_error"] = result["error"]
+            return ctx, 404 if result.get("offline") else 502
+        await run_in_threadpool(db.save_lookalike_scan, org, result)
+    stored = await run_in_threadpool(db.latest_lookalike_scan, org)
+    if stored:
+        result = await _with_marks(org, stored)
+        ctx.update(la_result=result, la_panel=lookalike_panel_counts(result), la_age=_age(stored.get("stored_at")))
+    return ctx, status
+
+
+@app.get("/lookalike", response_class=HTMLResponse)
+async def lookalike_page(request: Request, domain: str = "", embed: str = ""):
+    ctx, _status = await _lookalike_ctx(domain)
+    return _page(request, "lookalike.html", {**ctx, "input": domain.strip()[:MAX_DOMAIN_INPUT], "embed": embed == "1"})
+
+
+@app.get("/lookalike/results", response_class=HTMLResponse)
+async def lookalike_results(request: Request, domain: str = ""):
+    ctx, status = await _lookalike_ctx(domain)
+    return _page(request, "_lookalike_results.html", ctx, status_code=status)
+
+
+@app.post("/lookalike/results", response_class=HTMLResponse)
+async def lookalike_run(request: Request, domain: str = ""):
+    """Runs the check (offline: reads the cache) and returns the results fragment."""
+    ctx, status = await _lookalike_ctx(domain, run=True)
+    return _page(request, "_lookalike_results.html", ctx, status_code=status)
 
 
 @app.delete("/api/lookalike/mark")

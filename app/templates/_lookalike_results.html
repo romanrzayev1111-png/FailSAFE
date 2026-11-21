@@ -1,0 +1,116 @@
+{# Lookalike results fragment. Rendered inside /lookalike and returned alone by GET/POST /lookalike/results,
+   so the page can swap it in after a run or a mark without reloading. All text is escaped by Jinja. #}
+<div id="la-results" class="la" data-domain="{{ la_domain or '' }}">
+{% if la_error %}
+  <div class="fs-error"><b>LOOKALIKE CHECK UNAVAILABLE</b> {{ la_error }}</div>
+{% elif la_domain and not la_result %}
+  <div class="la-start">
+    <p class="prose">No stored lookalike check for <span class="mono t1">{{ la_domain }}</span>. The check generates
+      the names an outsider might pick (typos, look-alike letters, other TLDs) and looks each one up in DNS.
+      It takes 10 to 20 seconds.</p>
+    <button type="button" class="fs-btn primary" data-la-run>Check lookalikes</button>
+  </div>
+{% elif la_result %}
+  {% set r0 = la_result %}
+  <div class="la-meta">
+    <span>{{ r0.checked }} names checked{% if la_age %} · {{ la_age }}{% endif %}{% if r0.stored_at %} ({{ r0.stored_at|replace("T", " ")|replace("Z", " UTC") }}){% endif %}</span>
+    {% if r0.offline %}<span class="fs-tag" style="--st:var(--accent)">Cached data captured {{ r0.cached_at or "earlier" }} · not a live check</span>{% endif %}
+    <span class="la-tools">
+      <button type="button" class="fs-btn sm" data-la-run>Re-run</button>
+      <button type="button" class="fs-btn sm" data-la-csv>Export CSV</button>
+    </span>
+  </div>
+
+  <div class="fs-readouts la-counters">
+    <div class="fs-readout st-SPOOFABLE"><div class="k">Mail-ready</div><div class="v" data-la-count="mail">{{ la_panel.mail }}</div></div>
+    <div class="fs-readout"><div class="k">Website only</div><div class="v" data-la-count="web">{{ la_panel.web }}</div></div>
+    <div class="fs-readout"><div class="k">Defensive or yours</div><div class="v" data-la-count="yours">{{ la_panel.yours }}</div></div>
+    <div class="fs-readout"><div class="k">Locked down</div><div class="v" data-la-count="locked">{{ la_panel.locked }}</div></div>
+    <div class="fs-readout"><div class="k">Checked</div><div class="v" data-la-count="checked">{{ la_panel.checked }}</div></div>
+  </div>
+  {% if la_panel.check_failed %}
+  <div class="la-note">{{ la_panel.check_failed }} name{{ '' if la_panel.check_failed == 1 else 's' }} could not be checked (DNS did not answer).</div>
+  {% endif %}
+
+  <p class="la-lead">DMARC protects only <span class="mono">{{ r0.domain }}</span>. These names resemble it and exist in DNS.</p>
+
+  {% if not r0.results %}
+  <div class="fs-banner st-ENFORCED la-clean">
+    <div class="k">No lookalikes resolve</div>
+    <div class="prose t1">None of the {{ r0.checked }} lookalikes checked resolve today.</div>
+  </div>
+  {% endif %}
+
+  <div class="la-toolbar">
+    <label for="la-filter" class="t3">show</label>
+    <select id="la-filter" class="fs-in" data-la-filter>
+      <option value="resolving">Resolving only ({{ r0.results|length }})</option>
+      <option value="all">All checked ({{ r0.checked }})</option>
+    </select>
+  </div>
+  <div class="fs-scroll">
+    <table class="fs-table la-table">
+      <thead>
+        <tr><th>Name</th><th>Technique</th><th>MX</th><th>SPF</th><th>DMARC</th><th>Web</th><th>Risk</th>
+            <th>Why</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+      {% for r in r0.results %}
+        {% set real_mx = r.mx|selectattr("exchange")|list %}
+        <tr class="la-row la-b-{{ la_bucket(r) }}{% if r.mark %} la-marked{% endif %}" data-ascii="{{ r.ascii }}">
+          <td class="la-name"><span class="t1">{{ r.domain }}</span>
+            {% if r.ascii != r.domain %}<div class="la-puny">{{ r.ascii }}</div>{% endif %}</td>
+          <td><div class="t1">{{ la_technique.get(r.technique, r.technique) }}</div><div class="la-detail">{{ r.detail }}</div></td>
+          <td class="la-yn">{% if r.null_mx %}null{% elif real_mx %}yes{% else %}no{% endif %}</td>
+          <td class="la-yn">{% if r.spf_authorizes %}yes{% elif r.spf %}-all{% else %}no{% endif %}</td>
+          <td class="la-yn">{% if r.dmarc and r.dmarc.found %}p={{ r.dmarc.p or "?" }}{% else %}no{% endif %}</td>
+          <td class="la-yn">{{ "yes" if r.web else "no" }}</td>
+          <td class="la-risk">
+            <span class="fs-tag {{ 'solid st-SPOOFABLE' if r.risk == 'HIGH' else ('solid st-PARTIALLY_PROTECTED' if r.risk == 'MEDIUM' else 'st-none') }}">{{ r.risk }}</span>
+            {% if r.risk_unmarked and r.risk_unmarked != r.risk %}<s class="la-was" title="risk from the DNS evidence alone">{{ r.risk_unmarked }}</s>{% endif %}
+            {% if r.defensive %}<span class="fs-tag la-def">defensive</span>{% endif %}
+            {% if r.mark %}<span class="fs-tag la-mark">{{ "ours" if r.mark == "owned" else "known" }}</span>{% endif %}
+          </td>
+          <td class="la-why">{{ r.why }}{% if r.mark_note %}<div class="la-detail">note: {{ r.mark_note }}</div>{% endif %}</td>
+          <td class="la-actions">
+            {% if r.mark %}
+              <button type="button" class="fs-btn sm" data-la-mark="" data-ascii="{{ r.ascii }}">Unmark</button>
+            {% else %}
+              <button type="button" class="fs-btn sm" data-la-mark="owned" data-ascii="{{ r.ascii }}">Mark as ours</button>
+              <button type="button" class="fs-btn sm" data-la-mark="known" data-ascii="{{ r.ascii }}">Known</button>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      {% for r in r0.not_resolving or [] %}
+        <tr class="la-row la-nr" data-ascii="{{ r.ascii }}">
+          <td class="la-name"><span class="t2">{{ r.domain }}</span>
+            {% if r.ascii != r.domain %}<div class="la-puny">{{ r.ascii }}</div>{% endif %}</td>
+          <td><div class="t2">{{ la_technique.get(r.technique, r.technique) }}</div><div class="la-detail">{{ r.detail }}</div></td>
+          <td class="la-yn" colspan="4">-</td>
+          <td class="la-risk"><span class="t3">{{ "check failed" if r.status == "check_failed" else "does not resolve" }}</span></td>
+          <td class="la-why t3">{% if r.status == "check_failed" %}{{ r.error }}{% endif %}</td>
+          <td></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if r0.counts.unresolved %}
+  <details class="fs-details la-unresolved">
+    <summary>{{ r0.counts.unresolved }} permutations do not resolve. Anyone could register them.</summary>
+    <p class="prose">The most deceptive of them come first. The top ones are worth registering defensively,
+      before someone else does.</p>
+    <ol class="la-top">
+      {% for u in r0.unresolved_top %}
+      <li><span class="t1">{{ u.domain }}</span>{% if u.ascii != u.domain %} <span class="la-puny">{{ u.ascii }}</span>{% endif %}
+        <span class="la-detail">{{ la_technique.get(u.technique, u.technique) }} · {{ u.detail }}</span></li>
+      {% endfor %}
+    </ol>
+  </details>
+  {% endif %}
+
+  <script type="application/json" id="la-data">{{ r0|tojson }}</script>
+{% endif %}
+</div>
