@@ -98,6 +98,32 @@ def evaluate(scan) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- posture score
+
+SCORE_BANDS = {SPOOFABLE: (0, 24), MONITORED_ONLY: (25, 49), PARTIALLY_PROTECTED: (50, 74), ENFORCED: (75, 100)}
+SCORE_PENALTY = {"critical": 8, "high": 5, "medium": 3, "low": 1, "info": 0}
+
+
+def posture_score(verdict_result) -> int | None:
+    """0-100 posture score that can never contradict the verdict.
+
+    Each verdict owns a band: SPOOFABLE 0-24, MONITORED_ONLY 25-49,
+    PARTIALLY_PROTECTED 50-74, ENFORCED 75-100.
+
+        score = clamp(band_top - sum(penalty per finding), band_bottom, band_top)
+        penalty: critical 8, high 5, medium 3, low 1, info 0
+
+    So the verdict picks the band and the findings place the domain inside it.
+    Returns None when there is no verdict (a failed scan).
+    """
+    if not isinstance(verdict_result, dict) or verdict_result.get("verdict") not in SCORE_BANDS:
+        return None
+    low, high = SCORE_BANDS[verdict_result["verdict"]]
+    penalty = sum(SCORE_PENALTY.get(f.get("severity"), 0) for f in verdict_result.get("reason_chain") or []
+                  if isinstance(f, dict))
+    return max(low, min(high, high - penalty))
+
+
 # ---------------------------------------------------------------- DMARC
 
 def _dmarc_findings(domain, dmarc, findings) -> dict:

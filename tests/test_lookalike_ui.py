@@ -1,0 +1,249 @@
+"""Lookalike UI: /lookalike page and fragment, marks, /report section, PDF section, wording. No network."""
+import asyncio
+import json
+import re
+import sqlite3
+import zlib
+from datetime import date
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from app import db, lookalike, main
+from app.lookalike import scan
+from tests.test_lookalike import FORBIDDEN, fake_resolver
+from tests.test_monitor import make_scan
+
+DOMAIN = "northwind.example"
+
+
+@pytest.fixture(autouse=True)
+def env(tmp_path, monkeypatch):
+    monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "ui.db"))
+    monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_CACHE", str(tmp_path / "missing.json"))
+    monkeypatch.setattr(main, "lookalike_scan", lambda d: scan(d, resolver=fake_resolver(), concurrency=8))
+    monkeypatch.setattr(main, "collect", lambda d: make_scan(domain=d))      # /report scans without DNS
+    db.init_db()
+    main.history.initialize()                                                # done by the lifespan in the app
+
+
+def call(*reqs):
+    async def go():
+        async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as c:
+            out = []
+            for method, path, body in reqs:
+                r = await c.request(method, path, json=body) if body is not None else await c.request(method, path)
+                out.append((r.status_code, r.text))
+            return out
+    return asyncio.run(go())
+
+
+def stored_scan(**kw):
+    result = scan(DOMAIN, resolver=fake_resolver(**kw), concurrency=8)
+    assert result["error"] is None
+    db.save_lookalike_scan(DOMAIN, result)
+    return result
+
+
+def counter(html, name):
+    return int(re.search(rf'data-la-count="{name}">(\d+)<', html).group(1))
+
+
+# ---------------------------------------------------------------- page
+
+def test_page_without_a_domain_and_nav_link_on_every_classic_page():
+    (code, html), = call(("GET", "/lookalike", None))
+    assert code == 200 and 'id="la-form"' in html and 'id="la-results"' not in html
+    for path in ("/scan", "/dashboard", "/senders", "/lookalike"):
+        (_, page), = call(("GET", path, None))
+        assert '<a href="/lookalike"' in page, path
+
+
+def test_page_without_a_stored_scan_offers_the_check_and_does_not_run_it(monkeypatch):
+    monkeypatch.setattr(main, "lookalike_scan", lambda d: pytest.fail("the page must not run a check on its own"))
+    (code, html), = call(("GET", f"/lookalike?domain=www.{DOMAIN}", None))
+    assert code == 200 and "Check lookalikes" in html and 'data-domain="northwind.example"' in html
+    assert "la-counters" not in html
+
+
+def test_page_with_a_stored_scan():
+    result = stored_scan()
+    (code, html), = call(("GET", f"/lookalike?domain={DOMAIN}", None))
+    assert code == 200
+    for text in ("Mail-ready", "Website only", "Defensive or yours", "Locked down", "Checked", "Re-run", "Export CSV",
+                 f"DMARC protects only <span class=\"mono\">{DOMAIN}</span>. These names resemble it and exist in DNS.",
+                 "permutations do not resolve. Anyone could register them.", "Resolving only", "All checked"):
+        assert text in html, text
+    assert counter(html, "mail") == result["counts"]["high"] == 5
+    assert counter(html, "checked") == result["checked"]
+    assert "1 name could not be checked" in html                       # northvvind.example timed out
+    assert "nоrthwind.example" in html and "xn--nrthwind-" in html  # Unicode with punycode underneath
+    assert html.count('class="la-row la-nr"') == len(result["not_resolving"])
+    data = json.loads(re.search(r'<script type="application/json" id="la-data">(.*?)</script>', html, re.S).group(1))
+    assert data["domain"] == DOMAIN and len(data["results"]) == len(result["results"])
+
+
+def test_defensive_rows_carry_the_tag_and_the_evidence_risk():
+    stored_scan()
+    (_, html), = call(("GET", f"/lookalike/results?domain={DOMAIN}", None))
+    rows = {m.group(1): m.group(0) for m in re.finditer(r'<tr class="la-row[^"]*" data-ascii="([^"]+)">.*?</tr>', html, re.S)}
+    for name in ("northwind.info", "northwnd.example"):
+        assert '<span class="fs-tag la-def">defensive</span>' in rows[name]
+        assert '<s class="la-was"' in rows[name] and ">HIGH</s>" in rows[name]
+        assert "la-b-yours" in rows[name]
+    assert "la-def" not in rows["n0rthwind.example"]
+
+
+def test_marks_round_trip_and_counters_change():
+    stored_scan()
+    res = call(("POST", "/api/lookalike/mark", {"domain": DOMAIN, "candidate": "n0rthwind.example", "mark": "known"}),
+               ("GET", f"/lookalike/results?domain={DOMAIN}", None),
+               ("DELETE", "/api/lookalike/mark", {"domain": DOMAIN, "candidate": "n0rthwind.example"}),
+               ("GET", f"/lookalike/results?domain={DOMAIN}", None))
+    (c1, _), (_, marked), (c3, _), (_, unmarked) = res
+    assert c1 == 200 and c3 == 200
+    assert counter(marked, "mail") == 4 and counter(marked, "yours") == counter(unmarked, "yours") + 1
+    row = re.search(r'data-ascii="n0rthwind.example">.*?</tr>', marked, re.S).group(0)
+    assert '<span class="fs-tag la-mark">known</span>' in row and ">HIGH</s>" in row and "Unmark" in row
+    assert counter(unmarked, "mail") == 5
+    assert "Mark as ours" in re.search(r'data-ascii="n0rthwind.example">.*?</tr>', unmarked, re.S).group(0)
+
+
+def test_run_from_the_page_stores_and_renders():
+    (code, html), = call(("POST", f"/lookalike/results?domain={DOMAIN}", None))
+    assert code == 200 and counter(html, "mail") == 5
+    assert db.latest_lookalike_scan(DOMAIN)["counts"]["high"] == 5
+
+
+def test_empty_state_is_a_good_result():
+    result = scan(DOMAIN, resolver=fake_resolver(zone={DOMAIN: {"NS": ["ns1.dnshost.example."]}}, timeouts=[]),
+                  concurrency=8)
+    db.save_lookalike_scan(DOMAIN, result)
+    (_, html), = call(("GET", f"/lookalike/results?domain={DOMAIN}", None))
+    assert f"None of the {result['checked']} lookalikes checked resolve today." in html
+    assert "fs-banner st-ENFORCED" in html and "fs-error" not in html
+
+
+def _offline(tmp_path, monkeypatch, scans):
+    path = tmp_path / "lookalike_cache.json"
+    path.write_text(json.dumps({"captured_at": "2026-11-21T08:00:00Z", "scans": scans}), encoding="utf-8")
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_CACHE", str(path))
+    monkeypatch.setenv("FAILSAFE_OFFLINE", "1")
+    monkeypatch.setattr(main, "lookalike_scan", lookalike.scan)                  # the real offline path
+
+
+def test_offline_banner_and_cached_marker(tmp_path, monkeypatch):
+    cached = scan(DOMAIN, resolver=fake_resolver(), concurrency=8)
+    cached["cached_at"] = "2026-11-21T08:00:05Z"
+    _offline(tmp_path, monkeypatch, {DOMAIN: cached})
+    (c1, run), (c2, page) = call(("POST", f"/lookalike/results?domain={DOMAIN}", None),
+                                 ("GET", f"/lookalike?domain={DOMAIN}", None))
+    assert c1 == 200 and "Cached data captured 2026-11-21T08:00:05Z" in run
+    assert c2 == 200 and "offline-marker" in page and "Cached data captured 2026-11-21T08:00:05Z" in page
+
+
+def test_offline_uncached_domain_shows_the_message_not_an_empty_table(tmp_path, monkeypatch):
+    _offline(tmp_path, monkeypatch, {})
+    (code, html), = call(("POST", "/lookalike/results?domain=github.com", None))
+    assert code == 404
+    assert "github.com is not in the offline lookalike cache" in html and "fs-error" in html
+    assert "la-counters" not in html and "la-table" not in html and "resolve today" not in html
+
+
+# ---------------------------------------------------------------- report + PDF
+
+def _age_stored(days):
+    with sqlite3.connect(db.db_path()) as conn:
+        conn.execute("UPDATE lookalike_scans SET scanned_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",
+                     (f"-{days} days",))
+
+
+def test_report_section_only_with_a_fresh_scan():
+    (_, none), = call(("GET", f"/report?domain={DOMAIN}", None))
+    assert "Lookalike exposure" not in none
+    stored_scan()
+    (code, fresh), = call(("GET", f"/report?domain={DOMAIN}", None))
+    assert code == 200 and "Lookalike exposure" in fresh and "Defensive or yours" in fresh
+    assert "2 defensive" in fresh and "top 5 of 5" not in fresh
+    section = fresh[fresh.index("Lookalike exposure"):fresh.index('<div class="fs-foot">')]
+    assert section.count("<tr class=\"avoid-break\">") == 5 and "Resembles northwind.example" in section
+    _age_stored(8)
+    (_, stale), = call(("GET", f"/report?domain={DOMAIN}", None))
+    assert "Lookalike exposure" not in stale
+
+
+def _pdf_text(blob: bytes) -> str:
+    out = []
+    # Keep every byte up to "endstream": compressed data can itself end in \r, and trimming that byte
+    # made decompression fail now and then. decompressobj ignores the trailing end-of-line.
+    for m in re.finditer(rb"stream\r?\n(.*?)endstream", blob, re.S):
+        try:
+            out.append(zlib.decompressobj().decompress(m.group(1)).decode("latin-1"))
+        except zlib.error:
+            out.append(m.group(1).decode("latin-1"))
+    return "".join(out)
+
+
+def test_pdf_has_the_section_only_with_a_fresh_scan():
+    from app.pdf_report import build_pdf
+    from app.roadmap import build_roadmap
+    from app.verdict import evaluate
+    s = make_scan(domain=DOMAIN)
+    verdict = evaluate(s) | {"records": {k: s.get(k) for k in ("spf", "dkim", "dmarc", "mx", "mta_sts")}}
+    plan = build_roadmap(verdict)
+    assert "Lookalike exposure" not in _pdf_text(build_pdf(verdict, plan, date(2026, 11, 21)))
+    stored_scan()
+    text = _pdf_text(build_pdf(verdict, plan, date(2026, 11, 21)))
+    assert "Lookalike exposure" in text and "Mail-ready: 5" in text and "n0rthwind.example" in text
+
+
+# ---------------------------------------------------------------- wording
+
+def test_wording_rule_on_the_rendered_html_and_the_report():
+    stored_scan()
+    res = call(("GET", "/lookalike", None), ("GET", f"/lookalike?domain={DOMAIN}", None),
+               ("GET", f"/lookalike/results?domain={DOMAIN}", None), ("GET", f"/report?domain={DOMAIN}", None),
+               ("GET", "/lookalike?domain=nothing-stored.example", None))
+    for code, html in res:
+        assert code == 200
+        hit = FORBIDDEN.search(html)
+        assert not hit, html[max(0, hit.start() - 80):hit.end() + 80]
+
+
+# ---------------------------------------------------------------- NiceGUI tab
+
+def test_nicegui_tab_embeds_the_page_for_the_scanned_domain(monkeypatch):
+    monkeypatch.setenv("FAILSAFE_MONITOR", "0")
+
+    async def go():
+        async with main.app.router.lifespan_context(main.app), AsyncClient(
+                transport=ASGITransport(app=main.app), base_url="http://test") as c:
+            before = (await c.get("/")).text
+            await c.post("/api/scan", json={"domain": DOMAIN})
+            after = (await c.get("/")).text
+            return before, after
+    before, after = asyncio.run(go())
+    assert "Lookalike Domains" in before and "Scan a domain on the DNS tab first" in before
+    assert re.search(r'"tag":"nicegui-link","text":"Lookalikes","class":\["nicegui-link"\],"props":\{"href":"/lookalike"',
+                     before)                                                   # top menu link
+    assert "fs-la-frame" in after and f"/lookalike?embed=1&domain={DOMAIN}" in after.replace("&amp;", "&")
+
+
+def test_embed_mode_hides_the_page_frame():
+    (_, html), = call(("GET", f"/lookalike?embed=1&domain={DOMAIN}", None))
+    assert "la-embed" in html and '<header class="fs-top' not in html and 'id="la-form"' not in html
+    assert "Check lookalikes" in html
+
+def test_junk_mx_is_shown_as_unusable_in_the_table(monkeypatch):
+    from tests.test_lookalike import JUNK_ZONE
+    monkeypatch.setattr(lookalike, "generate", lambda d, limit=300: {
+        "domain": d, "org_domain": DOMAIN, "generated": 2, "error": None,
+        "candidates": [{"domain": n, "ascii": n, "technique": "omission", "detail": "test", "rank": i}
+                       for i, n in enumerate(["northwlnd.example", "northwind.org"])]})
+    result = scan(DOMAIN, resolver=fake_resolver(zone=JUNK_ZONE, timeouts=[]), concurrency=4)
+    db.save_lookalike_scan(DOMAIN, result)
+    (_, html), = call(("GET", f"/lookalike/results?domain={DOMAIN}", None))
+    row = re.search(r'data-ascii="northwlnd.example">.*?</tr>', html, re.S).group(0)
+    assert '<span class="la-junk">unusable</span>' in row and ">localhost</div>" in row and 'title="localhost"' in row
+    assert counter(html, "mail") == 1                       # only northwind.org (public MX)

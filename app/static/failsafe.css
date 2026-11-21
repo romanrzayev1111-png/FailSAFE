@@ -229,3 +229,62 @@ details.fs-details[open] > summary::before { content: "- "; }
 .fs-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 14px 16px; border: 1px dashed var(--line-2); background: var(--bg-1); cursor: pointer; }
 .fs-drop:hover, .fs-drop.over { border-color: var(--accent); }
 .fs-drop .k { font: 600 13px var(--mono); color: var(--tx); text-transform: uppercase; letter-spacing: .06em; }
+
+/* ---------------------------------------------------------------- monitored domains (watches) */
+.fs .fs-sans { font-family: var(--sans); }
+.fs-watch-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+.fs-watch-form #watch-domain { flex: 1 1 220px; height: 34px; font-size: 13px; }
+.fs-watch-form #watch-label { flex: 1 1 220px; height: 34px; font: 13px var(--sans); }
+.fs-watch-form select.fs-in { height: 34px; font-size: 12px; }
+.fs-watch-table td { vertical-align: middle; }
+.fs-watch-table td.r b { font-size: 15px; }
+.fs-watch-row { cursor: pointer; }
+.fs-watch-row.on td { background: var(--bg-2); }
+.fs-watch-row.on td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.fs-actions { display: flex; gap: 6px; white-space: nowrap; }
+.fs-watch-detail { margin-top: 10px; padding: 8px 12px 12px; }
+.fs-watch-chart { position: relative; height: 260px; }
+.fs-watch-events { max-height: 300px; overflow-y: auto; font: 12px var(--mono); }
+.fs-watch-ev { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.fs-watch-ev .fs-sev { min-width: 76px; font-size: 10px; padding: 1px 6px; }
+.fs-watch-ev.acked { opacity: .5; }
+.fs-check { display: inline-flex; gap: 6px; align-items: center; font: 12px var(--mono); color: var(--tx-2); cursor: pointer; white-space: nowrap; }
+.fs-check input { accent-color: var(--accent); margin: 0; width: 14px; height: 14px; }
+.fs-check.sm { font-size: 11px; }
+
+/* ---------------------------------------------------------------- lookalike domains */
+/* Embedded in the NiceGUI tab: the tab panel already provides the page gutter, and the frame is sized to the
+   content by postMessage, so the frame itself never scrolls (no second scrollbar next to the page's). */
+.la-embed .fs-shell { padding: 4px 0 8px; max-width: none; }
+html:has(> body.la-embed) { overflow-y: hidden; }
+.la-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; }
+.la-form .fs-in { flex: 0 1 360px; }
+.la-form .prose { flex: 1 1 320px; }
+.la-start { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); background: var(--bg-1); }
+.la-start .prose { flex: 1 1 420px; margin: 0; }
+.la-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font: 12px var(--mono); color: var(--tx-3); margin-bottom: 8px; }
+.la-tools { margin-left: auto; display: flex; gap: 6px; }
+.la-counters .v { font-size: 38px; }
+.la-note { font: 12px var(--mono); color: var(--tx-3); margin-top: 6px; }
+.la-lead { margin: 14px 0 8px; font: 15px var(--sans); color: var(--tx); }
+.la-clean { margin-bottom: 10px; }
+.la-toolbar { display: flex; gap: 8px; align-items: center; justify-content: flex-end; font: 11px var(--mono); margin-bottom: 6px; }
+.la-table td { vertical-align: top; }
+.la-name { white-space: nowrap; }
+.la-puny, .la-detail { font: 11px var(--mono); color: var(--tx-3); }
+.la-yn { white-space: nowrap; color: var(--tx-2); }
+.la-risk { white-space: nowrap; }
+.la-risk .fs-tag { margin: 0 4px 4px 0; }
+.la-was { font: 11px var(--mono); color: var(--tx-3); margin-right: 4px; }
+.la-def, .la-mark { --st: var(--accent); }
+.la-why { font: 13px/1.45 var(--sans); color: var(--tx); min-width: 260px; max-width: 640px; }
+.la-actions { width: 1%; }             /* shrink to the widest button; buttons stack instead of widening the table */
+.la-actions .fs-btn { margin: 0 4px 4px 0; }
+.la-marked td { background: var(--bg-1); }
+.la-nr { display: none; }
+.la-all .la-nr { display: table-row; }
+.la-unresolved { margin-top: 14px; }
+.la-unresolved .prose { margin: 8px 0 4px; }
+.la-top { margin: 0; padding-left: 26px; font: 13px var(--mono); }
+.la-top li { padding: 2px 0; }
+.la-junk { color: var(--tx-3); text-decoration: line-through; }
