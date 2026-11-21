@@ -493,7 +493,7 @@ def main(argv=None) -> int:
         print("usage: python -m app.lookalike <domain>", file=sys.stderr)
         return 2
     result = scan(argv[0])
-    print(json.dumps(result, indent=2, ensure_ascii=False))
+    print(json.dumps(result, indent=2))   # ASCII escapes: IDN names print on any console encoding
     return 1 if result.get("error") else 0
 
 

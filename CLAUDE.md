@@ -50,16 +50,30 @@ app/simulator.py   forged From: -> would a DMARC receiver accept it?
 app/monitor.py     background re-scans, drift detection, posture report
 app/pdf_report.py  downloadable PDF audit report (fpdf2)
 app/smtp_demo.py   TXT ownership challenge + loopback-only SMTP demo
+app/lookalike.py   lookalike domains: generate, two-phase DNS check, risk assessment
+                   (python -m app.lookalike <domain>)
 app/static/        failsafe.css (design system), vendor/ (Chart.js, Tailwind)
 app/templates/     scan.html, report.html, senders.html, dashboard.html,
                    _top.html, _offline.html, _alerts.html (partials)
-fixtures/          demo_cache.json (offline DNS cache) + sample RUA files
-scripts/           cache_demo.py (refresh offline cache), seed_drift.py (demo drift)
+fixtures/          demo_cache.json (offline DNS cache), lookalike_cache.json
+                   (offline lookalike scans) + sample RUA files
+scripts/           cache_demo.py (refresh offline cache), seed_drift.py (demo drift),
+                   cache_lookalike.py (refresh offline lookalike cache)
 tests/             test_spf.py, test_dmarc.py, test_dkim.py, test_rua.py,
                    test_verdict.py, test_roadmap.py, test_simulator.py,
                    test_collector.py, test_db.py, test_dashboard.py,
-                   test_nicegui_dashboard.py, test_smtp_demo.py, test_monitor.py
+                   test_nicegui_dashboard.py, test_smtp_demo.py, test_monitor.py,
+                   test_lookalike.py (fake DNS in tests/fixtures/lookalike_dns.json)
 pytest.ini         pytest config (testpaths, pythonpath)
+
+## Environment
+FAILSAFE_OFFLINE=1          serve cached data (demo_cache.json, lookalike_cache.json); no DNS
+FAILSAFE_LOOKALIKE_CACHE    path of the offline lookalike cache (default fixtures/lookalike_cache.json)
+
+## Lookalike wording
+Say a name "resolves" / "does not resolve", never "registered". Say it resembles the
+domain and can send or receive email. Never "phishing", "malicious", "attacker" or
+"fraud" in output (tests/test_lookalike.py enforces this).
 
 ## Build order - do not skip ahead
 1. collector.py + spf.py + dmarc.py + dkim.py  (+ tests)
