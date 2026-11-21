@@ -425,6 +425,60 @@ def apply_marks(result: dict, marks: dict | None) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- presentation helpers (pages, report, PDF)
+
+TECHNIQUE_LABELS = {
+    "idn_homoglyph": "IDN homoglyph", "ascii_homoglyph": "ASCII homoglyph", "tld_swap": "TLD swap",
+    "omission": "Typo", "transposition": "Typo", "repetition": "Typo", "vowel_swap": "Typo",
+    "replacement": "Typo", "plural": "Typo", "insertion": "Typo", "hyphenation": "Hyphenation",
+    "keyword": "Brand + keyword",
+}
+BUCKETS = ("mail", "web", "yours", "locked", "other")
+
+
+def bucket(r: dict) -> str:
+    """Which counter a resolving result belongs to: mail (MAIL-READY), web (WEBSITE ONLY),
+    yours (DEFENSIVE OR YOURS: defensive, likely yours or marked), locked (LOCKED DOWN), other."""
+    if r.get("mark") or r.get("defensive") or r.get("likely_yours"):
+        return "yours"
+    if r.get("locked_down"):
+        return "locked"
+    return {"HIGH": "mail", "MEDIUM": "web"}.get(r.get("risk"), "other")
+
+
+def panel_counts(result: dict) -> dict:
+    out = {b: 0 for b in BUCKETS}
+    for r in result.get("results") or []:
+        out[bucket(r)] += 1
+    out["checked"] = result.get("checked") or 0
+    out["check_failed"] = (result.get("counts") or {}).get("check_failed", 0)
+    return out
+
+
+REPORT_MAX_AGE_DAYS = 7
+
+
+def report_section(stored: dict | None, now=None, max_age_days: int = REPORT_MAX_AGE_DAYS) -> dict | None:
+    """The "Lookalike exposure" block for /report and the PDF: a stored scan (marks applied) at most
+    max_age_days old, else None."""
+    from datetime import datetime, timezone
+    if not stored or stored.get("error") or not stored.get("stored_at"):
+        return None
+    try:
+        at = datetime.strptime(stored["stored_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+    now = now or datetime.now(timezone.utc)
+    if (now - at).total_seconds() > max_age_days * 86400:
+        return None
+    high = [r for r in stored.get("results") or [] if r.get("risk") == "HIGH"]
+    return {"domain": stored.get("domain"), "stored_at": stored["stored_at"], "offline": bool(stored.get("offline")),
+            "cached_at": stored.get("cached_at"), "checked": stored.get("checked") or 0,
+            "counts": stored.get("counts") or {}, "panel": panel_counts(stored),
+            "high": [{"domain": r["domain"], "ascii": r["ascii"], "why": r["why"]} for r in high[:5]],
+            "high_total": len(high)}
+
+
 # ---------------------------------------------------------------- scan + offline cache
 
 LOOKALIKE_CACHE_ENV = "FAILSAFE_LOOKALIKE_CACHE"
@@ -457,6 +511,7 @@ def _load_cache() -> dict:
 
 def _empty(domain) -> dict:
     return {"domain": domain, "input": domain, "generated": 0, "checked": 0, "results": [], "unresolved_top": [],
+            "not_resolving": [],
             "counts": {"high": 0, "medium": 0, "low": 0, "defensive": 0, "marked": 0, "unresolved": 0,
                        "check_failed": 0},
             "scan_ms": 0, "offline": offline_mode(), "cached_at": None, "error": None}
@@ -513,6 +568,9 @@ def scan(domain, limit: int = DEFAULT_LIMIT, resolver: Resolver | None = None,
         out.update(generated=gen["generated"], checked=len(chk["checked"]), results=res["results"],
                    unresolved_top=[{k: c[k] for k in ("domain", "ascii", "technique", "detail", "rank")}
                                    for c in sorted(down, key=lambda c: c["rank"])[:10]],
+                   not_resolving=[{k: c.get(k) for k in ("domain", "ascii", "technique", "detail", "rank", "status",
+                                                         "error")}
+                                  for c in sorted(down + failed, key=lambda c: c["rank"])],
                    original={k: original.get(k) for k in ("ns", "mx", "status")},
                    counts=_counts(res["results"], len(down), len(failed)))
     except Exception as exc:

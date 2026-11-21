@@ -1,9 +1,9 @@
 {
- "captured_at": "2026-11-21T00:33:30Z",
+ "captured_at": "2026-11-21T00:39:52Z",
  "note": "Cached live lookalike scans for FailSafe offline demo mode (FAILSAFE_OFFLINE=1). Regenerate with scripts/cache_lookalike.py.",
  "scans": {
   "innoway.az": {
-   "cached_at": "2026-11-21T00:33:21Z",
+   "cached_at": "2026-11-21T00:39:42Z",
    "checked": 178,
    "counts": {
     "check_failed": 1,
@@ -18,6 +18,1565 @@
    "error": null,
    "generated": 178,
    "input": "innoway.az",
+   "not_resolving": [
+    {
+     "ascii": "xn--nnoway-ovf.az",
+     "detail": "Cyrillic і for i",
+     "domain": "іnnoway.az",
+     "error": null,
+     "rank": 0,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--nnoway-o9a.az",
+     "detail": "Azerbaijani ı for i",
+     "domain": "ınnoway.az",
+     "error": null,
+     "rank": 1,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--innway-yqf.az",
+     "detail": "Cyrillic о for o",
+     "domain": "innоway.az",
+     "error": null,
+     "rank": 2,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--innway-yxa.az",
+     "detail": "Azerbaijani ö for o",
+     "domain": "innöway.az",
+     "error": null,
+     "rank": 3,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--innowy-7nf.az",
+     "detail": "Cyrillic а for a",
+     "domain": "innowаy.az",
+     "error": null,
+     "rank": 4,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--innowy-0yc.az",
+     "detail": "Azerbaijani ə for a",
+     "domain": "innowəy.az",
+     "error": null,
+     "rank": 5,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--innowa-1rf.az",
+     "detail": "Cyrillic у for y",
+     "domain": "innowaу.az",
+     "error": null,
+     "rank": 6,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "inn0way.az",
+     "detail": "0 for o",
+     "domain": "inn0way.az",
+     "error": null,
+     "rank": 7,
+     "status": "does not resolve",
+     "technique": "ascii_homoglyph"
+    },
+    {
+     "ascii": "1nnoway.az",
+     "detail": "1 for i",
+     "domain": "1nnoway.az",
+     "error": null,
+     "rank": 8,
+     "status": "does not resolve",
+     "technique": "ascii_homoglyph"
+    },
+    {
+     "ascii": "lnnoway.az",
+     "detail": "l for i",
+     "domain": "lnnoway.az",
+     "error": null,
+     "rank": 9,
+     "status": "does not resolve",
+     "technique": "ascii_homoglyph"
+    },
+    {
+     "ascii": "innovvay.az",
+     "detail": "vv for w",
+     "domain": "innovvay.az",
+     "error": null,
+     "rank": 10,
+     "status": "does not resolve",
+     "technique": "ascii_homoglyph"
+    },
+    {
+     "ascii": "innoway.co",
+     "detail": ".co instead of .az",
+     "domain": "innoway.co",
+     "error": "NS timeout; A timeout; AAAA timeout; MX timeout",
+     "rank": 14,
+     "status": "check_failed",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "innoway.io",
+     "detail": ".io instead of .az",
+     "domain": "innoway.io",
+     "error": null,
+     "rank": 15,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "innoway.info",
+     "detail": ".info instead of .az",
+     "domain": "innoway.info",
+     "error": null,
+     "rank": 16,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "innoway.online",
+     "detail": ".online instead of .az",
+     "domain": "innoway.online",
+     "error": null,
+     "rank": 18,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "innoway.site",
+     "detail": ".site instead of .az",
+     "domain": "innoway.site",
+     "error": null,
+     "rank": 19,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "innoway.com.az",
+     "detail": ".com.az instead of .az",
+     "domain": "innoway.com.az",
+     "error": null,
+     "rank": 21,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "innoway.net.az",
+     "detail": ".net.az instead of .az",
+     "domain": "innoway.net.az",
+     "error": null,
+     "rank": 22,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "innoway.org.az",
+     "detail": ".org.az instead of .az",
+     "domain": "innoway.org.az",
+     "error": null,
+     "rank": 23,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "innowayaz.com",
+     "detail": ".az folded into the name on .com",
+     "domain": "innowayaz.com",
+     "error": null,
+     "rank": 24,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "innoway-az.com",
+     "detail": ".az hyphenated into the name on .com",
+     "domain": "innoway-az.com",
+     "error": null,
+     "rank": 25,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "nnoway.az",
+     "detail": "missing 'i'",
+     "domain": "nnoway.az",
+     "error": null,
+     "rank": 26,
+     "status": "does not resolve",
+     "technique": "omission"
+    },
+    {
+     "ascii": "inoway.az",
+     "detail": "missing 'n'",
+     "domain": "inoway.az",
+     "error": null,
+     "rank": 27,
+     "status": "does not resolve",
+     "technique": "omission"
+    },
+    {
+     "ascii": "innway.az",
+     "detail": "missing 'o'",
+     "domain": "innway.az",
+     "error": null,
+     "rank": 28,
+     "status": "does not resolve",
+     "technique": "omission"
+    },
+    {
+     "ascii": "innoay.az",
+     "detail": "missing 'w'",
+     "domain": "innoay.az",
+     "error": null,
+     "rank": 29,
+     "status": "does not resolve",
+     "technique": "omission"
+    },
+    {
+     "ascii": "innowy.az",
+     "detail": "missing 'a'",
+     "domain": "innowy.az",
+     "error": null,
+     "rank": 30,
+     "status": "does not resolve",
+     "technique": "omission"
+    },
+    {
+     "ascii": "innowa.az",
+     "detail": "missing 'y'",
+     "domain": "innowa.az",
+     "error": null,
+     "rank": 31,
+     "status": "does not resolve",
+     "technique": "omission"
+    },
+    {
+     "ascii": "ninoway.az",
+     "detail": "'i' and 'n' swapped",
+     "domain": "ninoway.az",
+     "error": null,
+     "rank": 32,
+     "status": "does not resolve",
+     "technique": "transposition"
+    },
+    {
+     "ascii": "inonway.az",
+     "detail": "'n' and 'o' swapped",
+     "domain": "inonway.az",
+     "error": null,
+     "rank": 33,
+     "status": "does not resolve",
+     "technique": "transposition"
+    },
+    {
+     "ascii": "innwoay.az",
+     "detail": "'o' and 'w' swapped",
+     "domain": "innwoay.az",
+     "error": null,
+     "rank": 34,
+     "status": "does not resolve",
+     "technique": "transposition"
+    },
+    {
+     "ascii": "innoawy.az",
+     "detail": "'w' and 'a' swapped",
+     "domain": "innoawy.az",
+     "error": null,
+     "rank": 35,
+     "status": "does not resolve",
+     "technique": "transposition"
+    },
+    {
+     "ascii": "innowya.az",
+     "detail": "'a' and 'y' swapped",
+     "domain": "innowya.az",
+     "error": null,
+     "rank": 36,
+     "status": "does not resolve",
+     "technique": "transposition"
+    },
+    {
+     "ascii": "iinnoway.az",
+     "detail": "doubled 'i'",
+     "domain": "iinnoway.az",
+     "error": null,
+     "rank": 37,
+     "status": "does not resolve",
+     "technique": "repetition"
+    },
+    {
+     "ascii": "innnoway.az",
+     "detail": "doubled 'n'",
+     "domain": "innnoway.az",
+     "error": null,
+     "rank": 38,
+     "status": "does not resolve",
+     "technique": "repetition"
+    },
+    {
+     "ascii": "innooway.az",
+     "detail": "doubled 'o'",
+     "domain": "innooway.az",
+     "error": null,
+     "rank": 39,
+     "status": "does not resolve",
+     "technique": "repetition"
+    },
+    {
+     "ascii": "innowway.az",
+     "detail": "doubled 'w'",
+     "domain": "innowway.az",
+     "error": null,
+     "rank": 40,
+     "status": "does not resolve",
+     "technique": "repetition"
+    },
+    {
+     "ascii": "innowayy.az",
+     "detail": "doubled 'y'",
+     "domain": "innowayy.az",
+     "error": null,
+     "rank": 41,
+     "status": "does not resolve",
+     "technique": "repetition"
+    },
+    {
+     "ascii": "annoway.az",
+     "detail": "'a' for 'i'",
+     "domain": "annoway.az",
+     "error": null,
+     "rank": 42,
+     "status": "does not resolve",
+     "technique": "vowel_swap"
+    },
+    {
+     "ascii": "ennoway.az",
+     "detail": "'e' for 'i'",
+     "domain": "ennoway.az",
+     "error": null,
+     "rank": 43,
+     "status": "does not resolve",
+     "technique": "vowel_swap"
+    },
+    {
+     "ascii": "innaway.az",
+     "detail": "'a' for 'o'",
+     "domain": "innaway.az",
+     "error": null,
+     "rank": 44,
+     "status": "does not resolve",
+     "technique": "vowel_swap"
+    },
+    {
+     "ascii": "inneway.az",
+     "detail": "'e' for 'o'",
+     "domain": "inneway.az",
+     "error": null,
+     "rank": 45,
+     "status": "does not resolve",
+     "technique": "vowel_swap"
+    },
+    {
+     "ascii": "innuway.az",
+     "detail": "'u' for 'o'",
+     "domain": "innuway.az",
+     "error": null,
+     "rank": 46,
+     "status": "does not resolve",
+     "technique": "vowel_swap"
+    },
+    {
+     "ascii": "innowey.az",
+     "detail": "'e' for 'a'",
+     "domain": "innowey.az",
+     "error": null,
+     "rank": 47,
+     "status": "does not resolve",
+     "technique": "vowel_swap"
+    },
+    {
+     "ascii": "innowiy.az",
+     "detail": "'i' for 'a'",
+     "domain": "innowiy.az",
+     "error": null,
+     "rank": 48,
+     "status": "does not resolve",
+     "technique": "vowel_swap"
+    },
+    {
+     "ascii": "innowoy.az",
+     "detail": "'o' for 'a'",
+     "domain": "innowoy.az",
+     "error": null,
+     "rank": 49,
+     "status": "does not resolve",
+     "technique": "vowel_swap"
+    },
+    {
+     "ascii": "innowuy.az",
+     "detail": "'u' for 'a'",
+     "domain": "innowuy.az",
+     "error": null,
+     "rank": 50,
+     "status": "does not resolve",
+     "technique": "vowel_swap"
+    },
+    {
+     "ascii": "unnoway.az",
+     "detail": "'u' for 'i' (adjacent key)",
+     "domain": "unnoway.az",
+     "error": null,
+     "rank": 51,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "onnoway.az",
+     "detail": "'o' for 'i' (adjacent key)",
+     "domain": "onnoway.az",
+     "error": null,
+     "rank": 52,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "jnnoway.az",
+     "detail": "'j' for 'i' (adjacent key)",
+     "domain": "jnnoway.az",
+     "error": null,
+     "rank": 53,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "knnoway.az",
+     "detail": "'k' for 'i' (adjacent key)",
+     "domain": "knnoway.az",
+     "error": null,
+     "rank": 54,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "ibnoway.az",
+     "detail": "'b' for 'n' (adjacent key)",
+     "domain": "ibnoway.az",
+     "error": null,
+     "rank": 55,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "ihnoway.az",
+     "detail": "'h' for 'n' (adjacent key)",
+     "domain": "ihnoway.az",
+     "error": null,
+     "rank": 56,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "ijnoway.az",
+     "detail": "'j' for 'n' (adjacent key)",
+     "domain": "ijnoway.az",
+     "error": null,
+     "rank": 57,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "imnoway.az",
+     "detail": "'m' for 'n' (adjacent key)",
+     "domain": "imnoway.az",
+     "error": null,
+     "rank": 58,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "inboway.az",
+     "detail": "'b' for 'n' (adjacent key)",
+     "domain": "inboway.az",
+     "error": null,
+     "rank": 59,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "inhoway.az",
+     "detail": "'h' for 'n' (adjacent key)",
+     "domain": "inhoway.az",
+     "error": null,
+     "rank": 60,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "injoway.az",
+     "detail": "'j' for 'n' (adjacent key)",
+     "domain": "injoway.az",
+     "error": null,
+     "rank": 61,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "inmoway.az",
+     "detail": "'m' for 'n' (adjacent key)",
+     "domain": "inmoway.az",
+     "error": null,
+     "rank": 62,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "inniway.az",
+     "detail": "'i' for 'o' (adjacent key)",
+     "domain": "inniway.az",
+     "error": null,
+     "rank": 63,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innpway.az",
+     "detail": "'p' for 'o' (adjacent key)",
+     "domain": "innpway.az",
+     "error": null,
+     "rank": 64,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innkway.az",
+     "detail": "'k' for 'o' (adjacent key)",
+     "domain": "innkway.az",
+     "error": null,
+     "rank": 65,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innlway.az",
+     "detail": "'l' for 'o' (adjacent key)",
+     "domain": "innlway.az",
+     "error": null,
+     "rank": 66,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innoqay.az",
+     "detail": "'q' for 'w' (adjacent key)",
+     "domain": "innoqay.az",
+     "error": null,
+     "rank": 67,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innoeay.az",
+     "detail": "'e' for 'w' (adjacent key)",
+     "domain": "innoeay.az",
+     "error": null,
+     "rank": 68,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innoaay.az",
+     "detail": "'a' for 'w' (adjacent key)",
+     "domain": "innoaay.az",
+     "error": null,
+     "rank": 69,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innosay.az",
+     "detail": "'s' for 'w' (adjacent key)",
+     "domain": "innosay.az",
+     "error": null,
+     "rank": 70,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innowqy.az",
+     "detail": "'q' for 'a' (adjacent key)",
+     "domain": "innowqy.az",
+     "error": null,
+     "rank": 71,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innowwy.az",
+     "detail": "'w' for 'a' (adjacent key)",
+     "domain": "innowwy.az",
+     "error": null,
+     "rank": 72,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innowsy.az",
+     "detail": "'s' for 'a' (adjacent key)",
+     "domain": "innowsy.az",
+     "error": null,
+     "rank": 73,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innowzy.az",
+     "detail": "'z' for 'a' (adjacent key)",
+     "domain": "innowzy.az",
+     "error": null,
+     "rank": 74,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innowat.az",
+     "detail": "'t' for 'y' (adjacent key)",
+     "domain": "innowat.az",
+     "error": null,
+     "rank": 75,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innowau.az",
+     "detail": "'u' for 'y' (adjacent key)",
+     "domain": "innowau.az",
+     "error": null,
+     "rank": 76,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innowag.az",
+     "detail": "'g' for 'y' (adjacent key)",
+     "domain": "innowag.az",
+     "error": null,
+     "rank": 77,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innowah.az",
+     "detail": "'h' for 'y' (adjacent key)",
+     "domain": "innowah.az",
+     "error": null,
+     "rank": 78,
+     "status": "does not resolve",
+     "technique": "replacement"
+    },
+    {
+     "ascii": "innoways.az",
+     "detail": "plural 's' added",
+     "domain": "innoways.az",
+     "error": null,
+     "rank": 79,
+     "status": "does not resolve",
+     "technique": "plural"
+    },
+    {
+     "ascii": "i-nnoway.az",
+     "detail": "hyphen added: i-nnoway",
+     "domain": "i-nnoway.az",
+     "error": null,
+     "rank": 80,
+     "status": "does not resolve",
+     "technique": "hyphenation"
+    },
+    {
+     "ascii": "in-noway.az",
+     "detail": "hyphen added: in-noway",
+     "domain": "in-noway.az",
+     "error": null,
+     "rank": 81,
+     "status": "does not resolve",
+     "technique": "hyphenation"
+    },
+    {
+     "ascii": "inn-oway.az",
+     "detail": "hyphen added: inn-oway",
+     "domain": "inn-oway.az",
+     "error": null,
+     "rank": 82,
+     "status": "does not resolve",
+     "technique": "hyphenation"
+    },
+    {
+     "ascii": "inno-way.az",
+     "detail": "hyphen added: inno-way",
+     "domain": "inno-way.az",
+     "error": null,
+     "rank": 83,
+     "status": "does not resolve",
+     "technique": "hyphenation"
+    },
+    {
+     "ascii": "innow-ay.az",
+     "detail": "hyphen added: innow-ay",
+     "domain": "innow-ay.az",
+     "error": null,
+     "rank": 84,
+     "status": "does not resolve",
+     "technique": "hyphenation"
+    },
+    {
+     "ascii": "innowa-y.az",
+     "detail": "hyphen added: innowa-y",
+     "domain": "innowa-y.az",
+     "error": null,
+     "rank": 85,
+     "status": "does not resolve",
+     "technique": "hyphenation"
+    },
+    {
+     "ascii": "uinnoway.az",
+     "detail": "extra 'u' before 'i' (adjacent key)",
+     "domain": "uinnoway.az",
+     "error": null,
+     "rank": 86,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "iunnoway.az",
+     "detail": "extra 'u' after 'i' (adjacent key)",
+     "domain": "iunnoway.az",
+     "error": null,
+     "rank": 87,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "oinnoway.az",
+     "detail": "extra 'o' before 'i' (adjacent key)",
+     "domain": "oinnoway.az",
+     "error": null,
+     "rank": 88,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "ionnoway.az",
+     "detail": "extra 'o' after 'i' (adjacent key)",
+     "domain": "ionnoway.az",
+     "error": null,
+     "rank": 89,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "jinnoway.az",
+     "detail": "extra 'j' before 'i' (adjacent key)",
+     "domain": "jinnoway.az",
+     "error": null,
+     "rank": 90,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "ijnnoway.az",
+     "detail": "extra 'j' after 'i' (adjacent key)",
+     "domain": "ijnnoway.az",
+     "error": null,
+     "rank": 91,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "kinnoway.az",
+     "detail": "extra 'k' before 'i' (adjacent key)",
+     "domain": "kinnoway.az",
+     "error": null,
+     "rank": 92,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "iknnoway.az",
+     "detail": "extra 'k' after 'i' (adjacent key)",
+     "domain": "iknnoway.az",
+     "error": null,
+     "rank": 93,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "ibnnoway.az",
+     "detail": "extra 'b' before 'n' (adjacent key)",
+     "domain": "ibnnoway.az",
+     "error": null,
+     "rank": 94,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "inbnoway.az",
+     "detail": "extra 'b' after 'n' (adjacent key)",
+     "domain": "inbnoway.az",
+     "error": null,
+     "rank": 95,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "ihnnoway.az",
+     "detail": "extra 'h' before 'n' (adjacent key)",
+     "domain": "ihnnoway.az",
+     "error": null,
+     "rank": 96,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "inhnoway.az",
+     "detail": "extra 'h' after 'n' (adjacent key)",
+     "domain": "inhnoway.az",
+     "error": null,
+     "rank": 97,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "injnoway.az",
+     "detail": "extra 'j' after 'n' (adjacent key)",
+     "domain": "injnoway.az",
+     "error": null,
+     "rank": 98,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "imnnoway.az",
+     "detail": "extra 'm' before 'n' (adjacent key)",
+     "domain": "imnnoway.az",
+     "error": null,
+     "rank": 99,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "inmnoway.az",
+     "detail": "extra 'm' after 'n' (adjacent key)",
+     "domain": "inmnoway.az",
+     "error": null,
+     "rank": 100,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innboway.az",
+     "detail": "extra 'b' after 'n' (adjacent key)",
+     "domain": "innboway.az",
+     "error": null,
+     "rank": 101,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innhoway.az",
+     "detail": "extra 'h' after 'n' (adjacent key)",
+     "domain": "innhoway.az",
+     "error": null,
+     "rank": 102,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innjoway.az",
+     "detail": "extra 'j' after 'n' (adjacent key)",
+     "domain": "innjoway.az",
+     "error": null,
+     "rank": 103,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innmoway.az",
+     "detail": "extra 'm' after 'n' (adjacent key)",
+     "domain": "innmoway.az",
+     "error": null,
+     "rank": 104,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innioway.az",
+     "detail": "extra 'i' before 'o' (adjacent key)",
+     "domain": "innioway.az",
+     "error": null,
+     "rank": 105,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innoiway.az",
+     "detail": "extra 'i' after 'o' (adjacent key)",
+     "domain": "innoiway.az",
+     "error": null,
+     "rank": 106,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innpoway.az",
+     "detail": "extra 'p' before 'o' (adjacent key)",
+     "domain": "innpoway.az",
+     "error": null,
+     "rank": 107,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innopway.az",
+     "detail": "extra 'p' after 'o' (adjacent key)",
+     "domain": "innopway.az",
+     "error": null,
+     "rank": 108,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innkoway.az",
+     "detail": "extra 'k' before 'o' (adjacent key)",
+     "domain": "innkoway.az",
+     "error": null,
+     "rank": 109,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innokway.az",
+     "detail": "extra 'k' after 'o' (adjacent key)",
+     "domain": "innokway.az",
+     "error": null,
+     "rank": 110,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innloway.az",
+     "detail": "extra 'l' before 'o' (adjacent key)",
+     "domain": "innloway.az",
+     "error": null,
+     "rank": 111,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innolway.az",
+     "detail": "extra 'l' after 'o' (adjacent key)",
+     "domain": "innolway.az",
+     "error": null,
+     "rank": 112,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innoqway.az",
+     "detail": "extra 'q' before 'w' (adjacent key)",
+     "domain": "innoqway.az",
+     "error": null,
+     "rank": 113,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowqay.az",
+     "detail": "extra 'q' after 'w' (adjacent key)",
+     "domain": "innowqay.az",
+     "error": null,
+     "rank": 114,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innoeway.az",
+     "detail": "extra 'e' before 'w' (adjacent key)",
+     "domain": "innoeway.az",
+     "error": null,
+     "rank": 115,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innoweay.az",
+     "detail": "extra 'e' after 'w' (adjacent key)",
+     "domain": "innoweay.az",
+     "error": null,
+     "rank": 116,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innoaway.az",
+     "detail": "extra 'a' before 'w' (adjacent key)",
+     "domain": "innoaway.az",
+     "error": null,
+     "rank": 117,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowaay.az",
+     "detail": "extra 'a' after 'w' (adjacent key)",
+     "domain": "innowaay.az",
+     "error": null,
+     "rank": 118,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innosway.az",
+     "detail": "extra 's' before 'w' (adjacent key)",
+     "domain": "innosway.az",
+     "error": null,
+     "rank": 119,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowsay.az",
+     "detail": "extra 's' after 'w' (adjacent key)",
+     "domain": "innowsay.az",
+     "error": null,
+     "rank": 120,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowaqy.az",
+     "detail": "extra 'q' after 'a' (adjacent key)",
+     "domain": "innowaqy.az",
+     "error": null,
+     "rank": 121,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowawy.az",
+     "detail": "extra 'w' after 'a' (adjacent key)",
+     "domain": "innowawy.az",
+     "error": null,
+     "rank": 122,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowasy.az",
+     "detail": "extra 's' after 'a' (adjacent key)",
+     "domain": "innowasy.az",
+     "error": null,
+     "rank": 123,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowzay.az",
+     "detail": "extra 'z' before 'a' (adjacent key)",
+     "domain": "innowzay.az",
+     "error": null,
+     "rank": 124,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowazy.az",
+     "detail": "extra 'z' after 'a' (adjacent key)",
+     "domain": "innowazy.az",
+     "error": null,
+     "rank": 125,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowaty.az",
+     "detail": "extra 't' before 'y' (adjacent key)",
+     "domain": "innowaty.az",
+     "error": null,
+     "rank": 126,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowayt.az",
+     "detail": "extra 't' after 'y' (adjacent key)",
+     "domain": "innowayt.az",
+     "error": null,
+     "rank": 127,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowauy.az",
+     "detail": "extra 'u' before 'y' (adjacent key)",
+     "domain": "innowauy.az",
+     "error": null,
+     "rank": 128,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowayu.az",
+     "detail": "extra 'u' after 'y' (adjacent key)",
+     "domain": "innowayu.az",
+     "error": null,
+     "rank": 129,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowagy.az",
+     "detail": "extra 'g' before 'y' (adjacent key)",
+     "domain": "innowagy.az",
+     "error": null,
+     "rank": 130,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowayg.az",
+     "detail": "extra 'g' after 'y' (adjacent key)",
+     "domain": "innowayg.az",
+     "error": null,
+     "rank": 131,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowahy.az",
+     "detail": "extra 'h' before 'y' (adjacent key)",
+     "domain": "innowahy.az",
+     "error": null,
+     "rank": 132,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innowayh.az",
+     "detail": "extra 'h' after 'y' (adjacent key)",
+     "domain": "innowayh.az",
+     "error": null,
+     "rank": 133,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "innoway-login.az",
+     "detail": "'login' added after the name",
+     "domain": "innoway-login.az",
+     "error": null,
+     "rank": 134,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "login-innoway.az",
+     "detail": "'login' added before the name",
+     "domain": "login-innoway.az",
+     "error": null,
+     "rank": 135,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-login.com",
+     "detail": "'login' added after the name",
+     "domain": "innoway-login.com",
+     "error": null,
+     "rank": 136,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "login-innoway.com",
+     "detail": "'login' added before the name",
+     "domain": "login-innoway.com",
+     "error": null,
+     "rank": 137,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-secure.az",
+     "detail": "'secure' added after the name",
+     "domain": "innoway-secure.az",
+     "error": null,
+     "rank": 138,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "secure-innoway.az",
+     "detail": "'secure' added before the name",
+     "domain": "secure-innoway.az",
+     "error": null,
+     "rank": 139,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-secure.com",
+     "detail": "'secure' added after the name",
+     "domain": "innoway-secure.com",
+     "error": null,
+     "rank": 140,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "secure-innoway.com",
+     "detail": "'secure' added before the name",
+     "domain": "secure-innoway.com",
+     "error": null,
+     "rank": 141,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-support.az",
+     "detail": "'support' added after the name",
+     "domain": "innoway-support.az",
+     "error": null,
+     "rank": 142,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "support-innoway.az",
+     "detail": "'support' added before the name",
+     "domain": "support-innoway.az",
+     "error": null,
+     "rank": 143,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-support.com",
+     "detail": "'support' added after the name",
+     "domain": "innoway-support.com",
+     "error": null,
+     "rank": 144,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "support-innoway.com",
+     "detail": "'support' added before the name",
+     "domain": "support-innoway.com",
+     "error": null,
+     "rank": 145,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-pay.az",
+     "detail": "'pay' added after the name",
+     "domain": "innoway-pay.az",
+     "error": null,
+     "rank": 146,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "pay-innoway.az",
+     "detail": "'pay' added before the name",
+     "domain": "pay-innoway.az",
+     "error": null,
+     "rank": 147,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-pay.com",
+     "detail": "'pay' added after the name",
+     "domain": "innoway-pay.com",
+     "error": null,
+     "rank": 148,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "pay-innoway.com",
+     "detail": "'pay' added before the name",
+     "domain": "pay-innoway.com",
+     "error": null,
+     "rank": 149,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-billing.az",
+     "detail": "'billing' added after the name",
+     "domain": "innoway-billing.az",
+     "error": null,
+     "rank": 150,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "billing-innoway.az",
+     "detail": "'billing' added before the name",
+     "domain": "billing-innoway.az",
+     "error": null,
+     "rank": 151,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-billing.com",
+     "detail": "'billing' added after the name",
+     "domain": "innoway-billing.com",
+     "error": null,
+     "rank": 152,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "billing-innoway.com",
+     "detail": "'billing' added before the name",
+     "domain": "billing-innoway.com",
+     "error": null,
+     "rank": 153,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-invoice.az",
+     "detail": "'invoice' added after the name",
+     "domain": "innoway-invoice.az",
+     "error": null,
+     "rank": 154,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "invoice-innoway.az",
+     "detail": "'invoice' added before the name",
+     "domain": "invoice-innoway.az",
+     "error": null,
+     "rank": 155,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-invoice.com",
+     "detail": "'invoice' added after the name",
+     "domain": "innoway-invoice.com",
+     "error": null,
+     "rank": 156,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "invoice-innoway.com",
+     "detail": "'invoice' added before the name",
+     "domain": "invoice-innoway.com",
+     "error": null,
+     "rank": 157,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-mail.az",
+     "detail": "'mail' added after the name",
+     "domain": "innoway-mail.az",
+     "error": null,
+     "rank": 158,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "mail-innoway.az",
+     "detail": "'mail' added before the name",
+     "domain": "mail-innoway.az",
+     "error": null,
+     "rank": 159,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-mail.com",
+     "detail": "'mail' added after the name",
+     "domain": "innoway-mail.com",
+     "error": null,
+     "rank": 160,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "mail-innoway.com",
+     "detail": "'mail' added before the name",
+     "domain": "mail-innoway.com",
+     "error": null,
+     "rank": 161,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-account.az",
+     "detail": "'account' added after the name",
+     "domain": "innoway-account.az",
+     "error": null,
+     "rank": 162,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "account-innoway.az",
+     "detail": "'account' added before the name",
+     "domain": "account-innoway.az",
+     "error": null,
+     "rank": 163,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-account.com",
+     "detail": "'account' added after the name",
+     "domain": "innoway-account.com",
+     "error": null,
+     "rank": 164,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "account-innoway.com",
+     "detail": "'account' added before the name",
+     "domain": "account-innoway.com",
+     "error": null,
+     "rank": 165,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-verify.az",
+     "detail": "'verify' added after the name",
+     "domain": "innoway-verify.az",
+     "error": null,
+     "rank": 166,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "verify-innoway.az",
+     "detail": "'verify' added before the name",
+     "domain": "verify-innoway.az",
+     "error": null,
+     "rank": 167,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-verify.com",
+     "detail": "'verify' added after the name",
+     "domain": "innoway-verify.com",
+     "error": null,
+     "rank": 168,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "verify-innoway.com",
+     "detail": "'verify' added before the name",
+     "domain": "verify-innoway.com",
+     "error": null,
+     "rank": 169,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-portal.az",
+     "detail": "'portal' added after the name",
+     "domain": "innoway-portal.az",
+     "error": null,
+     "rank": 170,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "portal-innoway.az",
+     "detail": "'portal' added before the name",
+     "domain": "portal-innoway.az",
+     "error": null,
+     "rank": 171,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-portal.com",
+     "detail": "'portal' added after the name",
+     "domain": "innoway-portal.com",
+     "error": null,
+     "rank": 172,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "portal-innoway.com",
+     "detail": "'portal' added before the name",
+     "domain": "portal-innoway.com",
+     "error": null,
+     "rank": 173,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-online.az",
+     "detail": "'online' added after the name",
+     "domain": "innoway-online.az",
+     "error": null,
+     "rank": 174,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "online-innoway.az",
+     "detail": "'online' added before the name",
+     "domain": "online-innoway.az",
+     "error": null,
+     "rank": 175,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "innoway-online.com",
+     "detail": "'online' added after the name",
+     "domain": "innoway-online.com",
+     "error": null,
+     "rank": 176,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "online-innoway.com",
+     "detail": "'online' added before the name",
+     "domain": "online-innoway.com",
+     "error": null,
+     "rank": 177,
+     "status": "does not resolve",
+     "technique": "keyword"
+    }
+   ],
    "offline": false,
    "original": {
     "mx": [
@@ -267,7 +1826,7 @@
      "why": "Resembles innoway.az (.xyz instead of .az) but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, a typical defensive registration. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
     }
    ],
-   "scan_ms": 8897,
+   "scan_ms": 9966,
    "unresolved_top": [
     {
      "ascii": "xn--nnoway-ovf.az",
@@ -342,7 +1901,7 @@
    ]
   },
   "paypal.com": {
-   "cached_at": "2026-11-21T00:33:30Z",
+   "cached_at": "2026-11-21T00:39:52Z",
    "checked": 134,
    "counts": {
     "check_failed": 1,
@@ -357,6 +1916,314 @@
    "error": null,
    "generated": 134,
    "input": "paypal.com",
+   "not_resolving": [
+    {
+     "ascii": "xn--aypal-uye.com",
+     "detail": "Cyrillic р for p",
+     "domain": "рaypal.com",
+     "error": null,
+     "rank": 0,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--pypal-elc.com",
+     "detail": "Azerbaijani ə for a",
+     "domain": "pəypal.com",
+     "error": null,
+     "rank": 2,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--papal-fze.com",
+     "detail": "Cyrillic у for y",
+     "domain": "paуpal.com",
+     "error": null,
+     "rank": 3,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--payal-xye.com",
+     "detail": "Cyrillic р for p",
+     "domain": "payрal.com",
+     "error": null,
+     "rank": 4,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--paypl-7ve.com",
+     "detail": "Cyrillic а for a",
+     "domain": "paypаl.com",
+     "error": null,
+     "rank": 5,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--paypl-hlc.com",
+     "detail": "Azerbaijani ə for a",
+     "domain": "paypəl.com",
+     "error": null,
+     "rank": 6,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "paypai.com",
+     "detail": "i for l",
+     "domain": "paypai.com",
+     "error": null,
+     "rank": 8,
+     "status": "does not resolve",
+     "technique": "ascii_homoglyph"
+    },
+    {
+     "ascii": "paypal.io",
+     "detail": ".io instead of .com",
+     "domain": "paypal.io",
+     "error": null,
+     "rank": 12,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "paypal.info",
+     "detail": ".info instead of .com",
+     "domain": "paypal.info",
+     "error": null,
+     "rank": 13,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "paypal.net.az",
+     "detail": ".net.az instead of .com",
+     "domain": "paypal.net.az",
+     "error": null,
+     "rank": 20,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "paypal.org.az",
+     "detail": ".org.az instead of .com",
+     "domain": "paypal.org.az",
+     "error": null,
+     "rank": 21,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "paypal-com.com",
+     "detail": ".com hyphenated into the name on .com",
+     "domain": "paypal-com.com",
+     "error": null,
+     "rank": 23,
+     "status": "does not resolve",
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "p-aypal.com",
+     "detail": "hyphen added: p-aypal",
+     "domain": "p-aypal.com",
+     "error": null,
+     "rank": 69,
+     "status": "does not resolve",
+     "technique": "hyphenation"
+    },
+    {
+     "ascii": "pa-ypal.com",
+     "detail": "hyphen added: pa-ypal",
+     "domain": "pa-ypal.com",
+     "error": null,
+     "rank": 70,
+     "status": "does not resolve",
+     "technique": "hyphenation"
+    },
+    {
+     "ascii": "paypa-l.com",
+     "detail": "hyphen added: paypa-l",
+     "domain": "paypa-l.com",
+     "error": null,
+     "rank": 73,
+     "status": "does not resolve",
+     "technique": "hyphenation"
+    },
+    {
+     "ascii": "opaypal.com",
+     "detail": "extra 'o' before 'p' (adjacent key)",
+     "domain": "opaypal.com",
+     "error": null,
+     "rank": 74,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "playpal.com",
+     "detail": "extra 'l' after 'p' (adjacent key)",
+     "domain": "playpal.com",
+     "error": "NS timeout; A timeout; AAAA timeout; MX timeout",
+     "rank": 77,
+     "status": "check_failed",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "pawypal.com",
+     "detail": "extra 'w' after 'a' (adjacent key)",
+     "domain": "pawypal.com",
+     "error": null,
+     "rank": 81,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "pzaypal.com",
+     "detail": "extra 'z' before 'a' (adjacent key)",
+     "domain": "pzaypal.com",
+     "error": null,
+     "rank": 84,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "pazypal.com",
+     "detail": "extra 'z' after 'a' (adjacent key)",
+     "domain": "pazypal.com",
+     "error": null,
+     "rank": 85,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "pagypal.com",
+     "detail": "extra 'g' before 'y' (adjacent key)",
+     "domain": "pagypal.com",
+     "error": null,
+     "rank": 90,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "paygpal.com",
+     "detail": "extra 'g' after 'y' (adjacent key)",
+     "domain": "paygpal.com",
+     "error": null,
+     "rank": 91,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "paypwal.com",
+     "detail": "extra 'w' before 'a' (adjacent key)",
+     "domain": "paypwal.com",
+     "error": null,
+     "rank": 100,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "paypzal.com",
+     "detail": "extra 'z' before 'a' (adjacent key)",
+     "domain": "paypzal.com",
+     "error": null,
+     "rank": 104,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "paypazl.com",
+     "detail": "extra 'z' after 'a' (adjacent key)",
+     "domain": "paypazl.com",
+     "error": null,
+     "rank": 105,
+     "status": "does not resolve",
+     "technique": "insertion"
+    },
+    {
+     "ascii": "paypal-secure.com",
+     "detail": "'secure' added after the name",
+     "domain": "paypal-secure.com",
+     "error": null,
+     "rank": 114,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "support-paypal.com",
+     "detail": "'support' added before the name",
+     "domain": "support-paypal.com",
+     "error": null,
+     "rank": 117,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "paypal-pay.com",
+     "detail": "'pay' added after the name",
+     "domain": "paypal-pay.com",
+     "error": null,
+     "rank": 118,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "billing-paypal.com",
+     "detail": "'billing' added before the name",
+     "domain": "billing-paypal.com",
+     "error": null,
+     "rank": 121,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "invoice-paypal.com",
+     "detail": "'invoice' added before the name",
+     "domain": "invoice-paypal.com",
+     "error": null,
+     "rank": 123,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "paypal-mail.com",
+     "detail": "'mail' added after the name",
+     "domain": "paypal-mail.com",
+     "error": null,
+     "rank": 124,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "paypal-verify.com",
+     "detail": "'verify' added after the name",
+     "domain": "paypal-verify.com",
+     "error": null,
+     "rank": 128,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "verify-paypal.com",
+     "detail": "'verify' added before the name",
+     "domain": "verify-paypal.com",
+     "error": null,
+     "rank": 129,
+     "status": "does not resolve",
+     "technique": "keyword"
+    },
+    {
+     "ascii": "portal-paypal.com",
+     "detail": "'portal' added before the name",
+     "domain": "portal-paypal.com",
+     "error": null,
+     "rank": 131,
+     "status": "does not resolve",
+     "technique": "keyword"
+    }
+   ],
    "offline": false,
    "original": {
     "mx": [
@@ -625,7 +2492,7 @@
     },
     {
      "a": [
-      "212.92.104.123"
+      "172.241.213.97"
      ],
      "aaaa": [],
      "ascii": "papyal.com",
@@ -651,8 +2518,8 @@
       }
      ],
      "ns": [
-      "ns1.kirklanddc.com",
-      "ns2.kirklanddc.com"
+      "ns1.koaladns.com",
+      "ns2.koaladns.com"
      ],
      "null_mx": false,
      "rank": 32,
@@ -1607,7 +3474,7 @@
     },
     {
      "a": [
-      "212.92.105.216"
+      "212.92.105.210"
      ],
      "aaaa": [],
      "ascii": "paypakl.com",
@@ -1860,7 +3727,7 @@
     },
     {
      "a": [
-      "23.82.16.54"
+      "78.157.209.174"
      ],
      "aaaa": [],
      "ascii": "apypal.com",
@@ -1895,11 +3762,11 @@
      "status": "resolves",
      "technique": "transposition",
      "web": true,
-     "why": "Resembles paypal.com ('p' and 'a' swapped) and points to a web server (23.82.16.54) but has no mail setup."
+     "why": "Resembles paypal.com ('p' and 'a' swapped) and points to a web server (78.157.209.174) but has no mail setup."
     },
     {
      "a": [
-      "212.92.105.213"
+      "212.92.105.219"
      ],
      "aaaa": [],
      "ascii": "payapl.com",
@@ -1934,11 +3801,11 @@
      "status": "resolves",
      "technique": "transposition",
      "web": true,
-     "why": "Resembles paypal.com ('p' and 'a' swapped) and points to a web server (212.92.105.213) but has no mail setup."
+     "why": "Resembles paypal.com ('p' and 'a' swapped) and points to a web server (212.92.105.219) but has no mail setup."
     },
     {
      "a": [
-      "212.7.194.71"
+      "212.7.194.53"
      ],
      "aaaa": [],
      "ascii": "peypal.com",
@@ -1973,7 +3840,7 @@
      "status": "resolves",
      "technique": "vowel_swap",
      "web": true,
-     "why": "Resembles paypal.com ('e' for 'a') and points to a web server (212.7.194.71) but has no mail setup."
+     "why": "Resembles paypal.com ('e' for 'a') and points to a web server (212.7.194.53) but has no mail setup."
     },
     {
      "a": [
@@ -2061,7 +3928,7 @@
     },
     {
      "a": [
-      "78.41.207.19"
+      "78.41.207.24"
      ],
      "aaaa": [],
      "ascii": "paypel.com",
@@ -2096,7 +3963,7 @@
      "status": "resolves",
      "technique": "vowel_swap",
      "web": true,
-     "why": "Resembles paypal.com ('e' for 'a') and points to a web server (78.41.207.19) but has no mail setup."
+     "why": "Resembles paypal.com ('e' for 'a') and points to a web server (78.41.207.24) but has no mail setup."
     },
     {
      "a": [
@@ -2139,7 +4006,7 @@
     },
     {
      "a": [
-      "23.92.212.227"
+      "78.157.209.174"
      ],
      "aaaa": [],
      "ascii": "oaypal.com",
@@ -2160,8 +4027,8 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.domainmx.com",
-      "ns2.domainmx.com"
+      "ns1.milesmx.com",
+      "ns2.milesmx.com"
      ],
      "null_mx": false,
      "rank": 49,
@@ -2174,7 +4041,7 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('o' for 'p' (adjacent key)) and points to a web server (23.92.212.227) but has no mail setup."
+     "why": "Resembles paypal.com ('o' for 'p' (adjacent key)) and points to a web server (78.157.209.174) but has no mail setup."
     },
     {
      "a": [
@@ -2218,7 +4085,7 @@
     },
     {
      "a": [
-      "64.31.3.226"
+      "85.17.5.67"
      ],
      "aaaa": [],
      "ascii": "pwypal.com",
@@ -2253,7 +4120,7 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('w' for 'a' (adjacent key)) and points to a web server (64.31.3.226) but has no mail setup."
+     "why": "Resembles paypal.com ('w' for 'a' (adjacent key)) and points to a web server (85.17.5.67) but has no mail setup."
     },
     {
      "a": [
@@ -2296,7 +4163,7 @@
     },
     {
      "a": [
-      "78.157.209.174"
+      "78.157.209.172"
      ],
      "aaaa": [],
      "ascii": "patpal.com",
@@ -2331,11 +4198,11 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('t' for 'y' (adjacent key)) and points to a web server (78.157.209.174) but has no mail setup."
+     "why": "Resembles paypal.com ('t' for 'y' (adjacent key)) and points to a web server (78.157.209.172) but has no mail setup."
     },
     {
      "a": [
-      "172.98.192.102"
+      "85.17.5.66"
      ],
      "aaaa": [],
      "ascii": "paupal.com",
@@ -2370,11 +4237,11 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('u' for 'y' (adjacent key)) and points to a web server (172.98.192.102) but has no mail setup."
+     "why": "Resembles paypal.com ('u' for 'y' (adjacent key)) and points to a web server (85.17.5.66) but has no mail setup."
     },
     {
      "a": [
-      "78.41.207.21"
+      "78.41.207.20"
      ],
      "aaaa": [],
      "ascii": "payoal.com",
@@ -2409,11 +4276,11 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('o' for 'p' (adjacent key)) and points to a web server (78.41.207.21) but has no mail setup."
+     "why": "Resembles paypal.com ('o' for 'p' (adjacent key)) and points to a web server (78.41.207.20) but has no mail setup."
     },
     {
      "a": [
-      "85.17.5.66"
+      "64.31.3.229"
      ],
      "aaaa": [],
      "ascii": "paylal.com",
@@ -2448,7 +4315,7 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('l' for 'p' (adjacent key)) and points to a web server (85.17.5.66) but has no mail setup."
+     "why": "Resembles paypal.com ('l' for 'p' (adjacent key)) and points to a web server (64.31.3.229) but has no mail setup."
     },
     {
      "a": [
@@ -2491,7 +4358,7 @@
     },
     {
      "a": [
-      "192.157.56.141"
+      "212.92.104.115"
      ],
      "aaaa": [],
      "ascii": "paypwl.com",
@@ -2512,8 +4379,8 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.brainydns.com",
-      "ns2.brainydns.com"
+      "ns1.kirklanddc.com",
+      "ns2.kirklanddc.com"
      ],
      "null_mx": false,
      "rank": 62,
@@ -2526,11 +4393,11 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('w' for 'a' (adjacent key)) and points to a web server (192.157.56.141) but has no mail setup."
+     "why": "Resembles paypal.com ('w' for 'a' (adjacent key)) and points to a web server (212.92.104.115) but has no mail setup."
     },
     {
      "a": [
-      "172.98.192.101"
+      "85.17.5.65"
      ],
      "aaaa": [],
      "ascii": "paypzl.com",
@@ -2565,11 +4432,11 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('z' for 'a' (adjacent key)) and points to a web server (172.98.192.101) but has no mail setup."
+     "why": "Resembles paypal.com ('z' for 'a' (adjacent key)) and points to a web server (85.17.5.65) but has no mail setup."
     },
     {
      "a": [
-      "23.92.212.166"
+      "78.41.207.39"
      ],
      "aaaa": [],
      "ascii": "paypao.com",
@@ -2604,7 +4471,7 @@
      "status": "resolves",
      "technique": "replacement",
      "web": true,
-     "why": "Resembles paypal.com ('o' for 'l' (adjacent key)) and points to a web server (23.92.212.166) but has no mail setup."
+     "why": "Resembles paypal.com ('o' for 'l' (adjacent key)) and points to a web server (78.41.207.39) but has no mail setup."
     },
     {
      "a": [
@@ -2686,7 +4553,7 @@
     },
     {
      "a": [
-      "37.48.72.213"
+      "5.79.75.210"
      ],
      "aaaa": [],
      "ascii": "lpaypal.com",
@@ -2721,11 +4588,11 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'l' before 'p' (adjacent key)) and points to a web server (37.48.72.213) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'l' before 'p' (adjacent key)) and points to a web server (5.79.75.210) but has no mail setup."
     },
     {
      "a": [
-      "77.247.182.246"
+      "77.247.182.243"
      ],
      "aaaa": [],
      "ascii": "pqaypal.com",
@@ -2760,11 +4627,11 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'q' before 'a' (adjacent key)) and points to a web server (77.247.182.246) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'q' before 'a' (adjacent key)) and points to a web server (77.247.182.243) but has no mail setup."
     },
     {
      "a": [
-      "78.41.207.37"
+      "23.92.212.164"
      ],
      "aaaa": [],
      "ascii": "paqypal.com",
@@ -2799,11 +4666,11 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'q' after 'a' (adjacent key)) and points to a web server (78.41.207.37) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'q' after 'a' (adjacent key)) and points to a web server (23.92.212.164) but has no mail setup."
     },
     {
      "a": [
-      "78.157.209.173"
+      "212.7.194.68"
      ],
      "aaaa": [],
      "ascii": "pwaypal.com",
@@ -2824,8 +4691,8 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.milesmx.com",
-      "ns2.milesmx.com"
+      "ns1.hastydns.com",
+      "ns2.hastydns.com"
      ],
      "null_mx": false,
      "rank": 80,
@@ -2838,11 +4705,11 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'w' before 'a' (adjacent key)) and points to a web server (78.157.209.173) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'w' before 'a' (adjacent key)) and points to a web server (212.7.194.68) but has no mail setup."
     },
     {
      "a": [
-      "77.247.182.242"
+      "77.247.182.251"
      ],
      "aaaa": [],
      "ascii": "pahypal.com",
@@ -2877,11 +4744,11 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'h' before 'y' (adjacent key)) and points to a web server (77.247.182.242) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'h' before 'y' (adjacent key)) and points to a web server (77.247.182.251) but has no mail setup."
     },
     {
      "a": [
-      "23.92.212.228"
+      "78.157.209.172"
      ],
      "aaaa": [],
      "ascii": "payopal.com",
@@ -2902,8 +4769,8 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.domainmx.com",
-      "ns2.domainmx.com"
+      "ns1.milesmx.com",
+      "ns2.milesmx.com"
      ],
      "null_mx": false,
      "rank": 94,
@@ -2916,7 +4783,7 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'o' before 'p' (adjacent key)) and points to a web server (23.92.212.228) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'o' before 'p' (adjacent key)) and points to a web server (78.157.209.172) but has no mail setup."
     },
     {
      "a": [
@@ -2941,8 +4808,8 @@
      "mail_ready": false,
      "mx": [],
      "ns": [
-      "ns1.domainmx.com",
-      "ns2.domainmx.com"
+      "ns1.milesmx.com",
+      "ns2.milesmx.com"
      ],
      "null_mx": false,
      "rank": 99,
@@ -3175,7 +5042,7 @@
     },
     {
      "a": [
-      "23.92.212.163"
+      "78.41.207.19"
      ],
      "aaaa": [],
      "ascii": "paypalk.com",
@@ -3210,7 +5077,7 @@
      "status": "resolves",
      "technique": "insertion",
      "web": true,
-     "why": "Resembles paypal.com (extra 'k' after 'l' (adjacent key)) and points to a web server (23.92.212.163) but has no mail setup."
+     "why": "Resembles paypal.com (extra 'k' after 'l' (adjacent key)) and points to a web server (78.41.207.19) but has no mail setup."
     },
     {
      "a": [
@@ -4754,7 +6621,7 @@
      "why": "Resembles paypal.com; its mail servers are at MarkMonitor (bh.markmonitor.com), a brand-protection registrar, so this is most likely a defensive registration by the brand owner."
     }
    ],
-   "scan_ms": 9392,
+   "scan_ms": 10380,
    "unresolved_top": [
     {
      "ascii": "xn--aypal-uye.com",
