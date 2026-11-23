@@ -125,9 +125,11 @@ def page(path):
     from httpx import ASGITransport, AsyncClient
 
     from app import main
+    from tests.conftest import authenticate_client
 
     async def go():
         async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            authenticate_client(client)
             return (await client.get(path)).text
     return asyncio.run(go())
 

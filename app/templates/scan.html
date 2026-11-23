@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <link rel="icon" href="/static/brand/favicon.ico?v=2" sizes="16x16 32x32 48x48">
   <title>{{ product }} · scan</title>
   <link rel="stylesheet" href="/static/failsafe.css?v=2">
@@ -36,6 +37,7 @@
   const RAW = [["spf", "SPF"], ["dkim", "DKIM"], ["dmarc", "DMARC"], ["mx", "MX"], ["mta_sts", "MTA-STS"]];
 
   const $ = (id) => document.getElementById(id);
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
   const form = $("scan-form"), input = $("domain"), btn = $("scan-btn");
   const loading = $("loading"), errBox = $("error"), result = $("result");
 
@@ -132,7 +134,7 @@
     b.addEventListener("click", async () => {
       b.disabled = true;
       try {
-        const r = await fetch("/api/watches", { method: "POST", headers: { "Content-Type": "application/json" },
+        const r = await fetch("/api/watches", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
                                                 body: JSON.stringify({ domain, interval_seconds: 86400 }) });
         if (r.ok || r.status === 409) { watching(); return; }
         const d = await r.json().catch(() => ({}));
@@ -309,7 +311,7 @@
     sim.append(wait);
     try {
       const resp = await fetch("/api/simulate", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain }),
+        method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() }, body: JSON.stringify({ domain }),
       });
       let data = null;
       try { data = await resp.json(); } catch (_) { /* non-JSON */ }
@@ -335,7 +337,7 @@
     try {
       const resp = await fetch("/api/scan", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
         body: JSON.stringify({ domain }),
       });
       let data = null;

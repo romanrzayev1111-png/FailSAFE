@@ -349,8 +349,11 @@ def test_api_endpoints(monkeypatch):
     _seed("x.test", make_scan(), make_scan(weak))
 
     async def exercise():
+        from tests.conftest import authenticate_client, ensure_test_user
+        ensure_test_user()
         async with main.app.router.lifespan_context(main.app), AsyncClient(
             transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            authenticate_client(client)
             status = (await client.get("/api/monitor")).json()
             assert status["monitor"]["enabled"] is True and status["monitored"] == ["x.test"]
             added = await client.post("/api/monitor", json={"domain": "https://www.Example.com/", "action": "add"})
@@ -384,8 +387,11 @@ def test_monitor_can_be_disabled(monkeypatch):
     import app.main as main
 
     async def exercise():
+        from tests.conftest import authenticate_client, ensure_test_user
+        ensure_test_user()
         async with main.app.router.lifespan_context(main.app), AsyncClient(
             transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            authenticate_client(client)
             return (await client.get("/api/monitor")).json()
 
     status = asyncio.run(exercise())

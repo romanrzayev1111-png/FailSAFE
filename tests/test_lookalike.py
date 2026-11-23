@@ -349,9 +349,11 @@ from app import db  # noqa: E402
 
 def api(calls):
     from app import main
+    from tests.conftest import authenticate_client
 
     async def go():
         async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            authenticate_client(client)
             out = []
             for method, path, body in calls:
                 r = await client.request(method, path, json=body) if body is not None else await client.request(method, path)

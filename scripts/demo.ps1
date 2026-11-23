@@ -116,7 +116,25 @@ sys.exit(1 if bad else 0)
 $prefill | & $Py -
 if ($LASTEXITCODE -ne 0) { Write-Host "portfolio prefill failed" -ForegroundColor Red; exit 1 }
 
+# 6b. Seed demo login user (fresh random password per run, never hardcoded)
+$seedUser = @'
+import os
+from app.auth import seed_demo_user
+user, pw = seed_demo_user("admin", os.environ.get("FAILSAFE_DEMO_PASSWORD") or None)
+print(f"{user}\t{pw}")
+'@
+$credLine = ($seedUser | & $Py - | Select-Object -Last 1)
+if ($LASTEXITCODE -ne 0 -or -not $credLine) { Write-Host "demo user seed failed" -ForegroundColor Red; exit 1 }
+$credParts = $credLine.Split("`t", 2)
+$DemoUser = $credParts[0]
+$DemoPass = $credParts[1]
+
 # 7. Pre-stage checklist and URLs
+Write-Host ""
+Write-Host "Demo credentials (generated for this run):" -ForegroundColor Green
+Write-Host "  Login URL : $Base/login"
+Write-Host "  Username  : $DemoUser"
+Write-Host "  Password  : $DemoPass"
 Write-Host ""
 Write-Host "Before you go on stage:" -ForegroundColor Cyan
 Write-Host "  [ ] in a second window: powershell -ExecutionPolicy Bypass -File scripts\render_report.ps1"
@@ -133,6 +151,6 @@ Write-Host "  [ ] do not upload the RUA samples until the senders step"
 Write-Host "      (fixtures\google.com!northwind.example!*.zip)"
 Write-Host ""
 
-# 8. Server in the foreground (Ctrl+C to stop)
-Write-Host "starting uvicorn app.main:app --port $Port (offline demo mode)" -ForegroundColor Cyan
-& $Py -m uvicorn app.main:app --port $Port
+# 8. Server in the foreground on loopback only (Ctrl+C to stop)
+Write-Host "starting uvicorn app.main:app --host 127.0.0.1 --port $Port (offline demo mode)" -ForegroundColor Cyan
+& $Py -m uvicorn app.main:app --host 127.0.0.1 --port $Port

@@ -11,6 +11,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app import db, lookalike, main
 from app.lookalike import scan
+from tests.conftest import authenticate_client, ensure_test_user
 from tests.test_lookalike import FORBIDDEN, fake_resolver
 from tests.test_monitor import make_scan
 
@@ -31,6 +32,7 @@ def env(tmp_path, monkeypatch):
 def call(*reqs):
     async def go():
         async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as c:
+            authenticate_client(c)
             out = []
             for method, path, body in reqs:
                 r = await c.request(method, path, json=body) if body is not None else await c.request(method, path)
@@ -217,8 +219,10 @@ def test_nicegui_tab_embeds_the_page_for_the_scanned_domain(monkeypatch):
     monkeypatch.setenv("FAILSAFE_MONITOR", "0")
 
     async def go():
+        ensure_test_user()
         async with main.app.router.lifespan_context(main.app), AsyncClient(
                 transport=ASGITransport(app=main.app), base_url="http://test") as c:
+            authenticate_client(c)
             before = (await c.get("/")).text
             await c.post("/api/scan", json={"domain": DOMAIN})
             after = (await c.get("/")).text

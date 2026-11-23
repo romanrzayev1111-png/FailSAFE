@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <link rel="icon" href="/static/brand/favicon.ico?v=2" sizes="16x16 32x32 48x48">
   <title>{{ product }} · lookalikes{% if la_domain %} · {{ la_domain }}{% endif %}</title>
   <link rel="stylesheet" href="/static/failsafe.css?v=2">
@@ -54,8 +55,11 @@
     postHeight();
   }
 
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+
   async function fragment(method) {
-    const r = await fetch("/lookalike/results?domain=" + encodeURIComponent(domain), { method });
+    const hdrs = method === "POST" ? { "X-CSRF-Token": csrf() } : {};
+    const r = await fetch("/lookalike/results?domain=" + encodeURIComponent(domain), { method, headers: hdrs });
     return r.text();
   }
 
@@ -88,7 +92,7 @@
     netError("");
     try {
       const r = await fetch("/api/lookalike/mark", {
-        method: value ? "POST" : "DELETE", headers: { "Content-Type": "application/json" },
+        method: value ? "POST" : "DELETE", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
         body: JSON.stringify(value ? { domain, candidate: ascii, mark: value } : { domain, candidate: ascii }),
       });
       const data = await r.json().catch(() => ({}));

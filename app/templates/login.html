@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/static/brand/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+  <title>{{ product }} · sign in</title>
+  <link rel="stylesheet" href="/static/failsafe.css?v=2">
+</head>
+<body class="fs fs-auth-body">
+  <main class="fs-auth-wrap">
+    <section class="fs-box fs-auth-box" aria-labelledby="login-title">
+      <div class="fs-auth-brand">
+        <img class="fs-auth-logo" src="/static/brand/FAILSAFE_logo.png" alt="">
+        <div>
+          <img class="fs-auth-word" src="/static/brand/FAILSAFE_wordmark.png" alt="FailSafe">
+          <div class="mono t3" style="font-size:11px;margin-top:4px;letter-spacing:.08em;text-transform:uppercase">
+            Email authentication audit console
+          </div>
+        </div>
+      </div>
+
+      <div class="fs-h" id="login-title" style="margin-top:18px">Operator sign in</div>
+
+      {% if error %}
+      <div class="fs-error" role="alert">{{ error }}</div>
+      {% endif %}
+
+      <form method="post" action="/login" class="fs-auth-form" autocomplete="on">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ next }}">
+
+        <div class="fs-field">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" class="fs-in" value="{{ username or '' }}"
+                 autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required autofocus>
+        </div>
+
+        <div class="fs-field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" class="fs-in"
+                 autocomplete="current-password" maxlength="256" required>
+        </div>
+
+        <button type="submit" class="fs-btn primary" style="width:100%;height:38px;margin-top:6px">Sign in</button>
+      </form>
+
+      <div class="fs-auth-foot mono t3">
+        Local access only · {{ "offline demo mode" if offline_banner() else "live dns mode" }}
+      </div>
+    </section>
+  </main>
+</body>
+</html>

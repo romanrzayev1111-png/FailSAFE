@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <link rel="icon" href="/static/brand/favicon.ico?v=2" sizes="16x16 32x32 48x48">
   <title>{{ product }} · portfolio</title>
   <link rel="stylesheet" href="/static/failsafe.css?v=2">
@@ -287,8 +288,9 @@
     $("batch-result").classList.add("hidden");
     setLoading(true, n);
     try {
+      const csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
       const resp = await fetch("/api/scan/batch", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
+        method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf }, body: JSON.stringify({ text }),
       });
       let data = null;
       try { data = await resp.json(); } catch (_) { /* non-JSON */ }
@@ -336,7 +338,9 @@
   function showError(msg) { $("watch-error").textContent = msg; $("watch-error").classList.toggle("hidden", !msg); }
 
   async function call(method, url, body) {
-    const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    const hdrs = body ? { "Content-Type": "application/json" } : {};
+    if (method !== "GET" && method !== "HEAD") hdrs["X-CSRF-Token"] = document.querySelector('meta[name="csrf-token"]')?.content || "";
+    const r = await fetch(url, { method, headers: hdrs, body: body ? JSON.stringify(body) : undefined });
     let data = null;
     try { data = await r.json(); } catch (_) { /* non-JSON */ }
     if (!r.ok || !data || data.error) throw new Error((data && data.error) || ("server returned HTTP " + r.status));

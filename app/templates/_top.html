@@ -9,6 +9,15 @@
     <a href="/senders" class="{{ 'on' if active == 'senders' }}">Senders</a>
     <a href="/lookalike" class="{{ 'on' if active == 'lookalike' }}">Lookalikes</a>
   </nav>
-  <div class="fs-top-meta">{{ "offline demo" if offline_banner() else "live dns" }}</div>
+  <div class="fs-top-meta">
+    <span>{{ "offline demo" if offline_banner() else "live dns" }}</span>
+    {% if current_user %}
+    <a href="/account" class="fs-user-link{{ ' on' if active == 'account' }}">{{ current_user.username }}</a>
+    <form method="post" action="/logout" class="fs-logout-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="fs-btn sm">Sign out</button>
+    </form>
+    {% endif %}
+  </div>
 </header>
 {% include "_offline.html" %}

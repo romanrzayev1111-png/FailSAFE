@@ -37,17 +37,17 @@ import re
 import secrets
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
-from app import db
+from app import auth, db
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
 from app.dashboard import mount_dashboard
 from app.dmarc import organizational_domain
@@ -58,6 +58,7 @@ from app.lookalike import bucket as lookalike_bucket
 from app.lookalike import panel_counts as lookalike_panel_counts
 from app.lookalike import scan as lookalike_scan
 from app.monitor import ALLOWED_INTERVALS, Monitor, interval_label, interval_options, monitor_enabled, monitor_interval, posture_report
+from app.pdf_report import build_pdf
 from app.roadmap import build_roadmap, executive_summary, inventory_matches
 from app.rua import MAX_UPLOAD_BYTES, analyze_files
 from app.simulator import simulate
@@ -71,7 +72,7 @@ MAX_UPLOAD_FILES = 20
 SESSION_COOKIE = "fs_session"
 SESSION_MAX_AGE = 8 * 3600
 SESSION_PATTERN = re.compile(r"[\w-]{32}", flags=re.ASCII)
-SESSION_ROUTES = {"/", "/api/scan", "/api/rua", "/report"}
+SESSION_ROUTES = {"/", "/api/scan", "/api/rua", "/report", "/api/report/pdf"}
 SIMULATOR_SCAN_MAX_AGE = 600          # reuse a scan this recent instead of querying DNS again
 BATCH_MAX_DOMAINS = 50
 BATCH_CONCURRENCY = 6
@@ -93,6 +94,7 @@ async def lifespan(_app):
     global monitor
     await run_in_threadpool(db.init_db)
     await run_in_threadpool(history.initialize)
+    await run_in_threadpool(auth.ensure_initial_admin)
     if monitor_enabled():
         try:
             monitor = Monitor()
@@ -126,16 +128,19 @@ async def audit_session(request: Request, call_next):
     response = await call_next(request)
     if not valid or path == "/api/rua":
         response.set_cookie(SESSION_COOKIE, request.state.audit_session, max_age=SESSION_MAX_AGE,
-                            httponly=True, secure=request.url.scheme == "https", samesite="lax")
+                            httponly=True, secure=request.url.scheme == "https", samesite="strict")
     return response
+
+
+_ENTITY_OR_BREAK = re.compile(r"(&(?:#\d+|#x[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]+);)|([;,:])")
 
 
 def _wbr(value) -> Markup:
     """Escape DNS text and allow line breaks after ; , : so records wrap between tokens, not mid-word.
-    <wbr> is not copied with the text, so a copied record stays exact."""
-    out = str(escape("" if value is None else value))
-    for ch in (";", ",", ":"):
-        out = out.replace(ch, ch + "<wbr>")
+    Coerces to plain str before escaping so Markup inputs cannot bypass escaping, and preserves HTML
+    entities intact when inserting <wbr>. <wbr> is not copied with text, so copied records stay exact."""
+    escaped = str(escape(str("" if value is None else value)))
+    out = _ENTITY_OR_BREAK.sub(lambda m: m.group(1) if m.group(1) else m.group(2) + "<wbr>", escaped)
     # Keep short qualifier tokens such as -all / ~all whole: browsers otherwise break after the hyphen.
     out = re.sub(r"(?<![^\s>])([+\-~?][A-Za-z0-9.]{1,10})(?=\s|$|<)", r'<span class="fs-tok">\1</span>', out)
     return Markup(out)
@@ -165,7 +170,12 @@ templates.env.globals["la_technique"] = TECHNIQUE_LABELS
 
 
 def _page(request, name, ctx=None, status_code=200):
-    return templates.TemplateResponse(request, name, {"product": "FailSafe", **(ctx or {})}, status_code=status_code)
+    base = {
+        "product": "FailSafe",
+        "current_user": getattr(request.state, "user", None),
+        "csrf_token": getattr(request.state, "csrf_token", "") or "",
+    }
+    return templates.TemplateResponse(request, name, {**base, **(ctx or {})}, status_code=status_code)
 
 
 def _offline_fields(scan: dict) -> dict:
@@ -413,6 +423,28 @@ async def report(request: Request, domain: str = "", inventory: str = ""):
                summary=executive_summary(verdict, plan, used),
                mismatch=bool(used) and not inventory_matches(name, used), **_offline_fields(verdict))
     return _page(request, "report.html", ctx)
+
+
+@app.get("/api/report/pdf")
+async def api_report_pdf(request: Request, domain: str = "", inventory: str = ""):
+    """Direct protected PDF audit report download (uses app/pdf_report.py)."""
+    name, err = normalize_domain(domain) if domain.strip() else (None, "no domain given")
+    if err or len(domain) > MAX_DOMAIN_INPUT:
+        return JSONResponse({"error": "enter a valid domain name"}, status_code=400)
+    session_id = request.state.audit_session
+    verdict, _status, _entry = await _record_scan(name, domain, session_id)
+    if verdict["error"]:
+        return JSONResponse({"error": f"The scan of {name} failed: {verdict['error']}"}, status_code=502)
+    entry = await run_in_threadpool(history.latest, session_id, "rua")
+    inv = entry["payload"] if entry else await run_in_threadpool(db.load_inventory, session_id, SESSION_MAX_AGE)
+    plan = build_roadmap(verdict, inventory=inv, force_inventory=(inventory == "any"))
+    used = inv if plan["inventory_used"] else None
+    pdf_bytes = await run_in_threadpool(build_pdf, verdict, plan, date.today(), used)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="failsafe-{name}.pdf"'},
+    )
 
 
 @app.post("/api/simulate")
@@ -871,5 +903,225 @@ async def api_lookalike_unmark(request: Request):
     return {"domain": org, "candidate": cand, "mark": None, "error": None}
 
 
+# ---------------------------------------------------------------- authentication & account
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client and request.client.host else "unknown"
+
+
+def _set_auth_cookie(response: Response, request: Request, raw_token: str, max_age: int) -> None:
+    response.set_cookie(
+        auth.AUTH_COOKIE_NAME,
+        raw_token,
+        max_age=max_age,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="strict",
+        path="/",
+    )
+
+
+def _render_login(request: Request, *, next_url: str = "/", error: str | None = None,
+                  status_code: int = 200, username: str = "") -> Response:
+    lcsrf = auth.make_login_csrf()
+    resp = _page(
+        request,
+        "login.html",
+        {"csrf_token": lcsrf, "next": auth.safe_next_url(next_url), "error": error, "username": username[:64]},
+        status_code=status_code,
+    )
+    resp.set_cookie(
+        auth.LOGIN_CSRF_COOKIE_NAME,
+        lcsrf,
+        max_age=1800,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="strict",
+        path="/login",
+    )
+    return resp
+
+
+async def _render_account(request: Request, *, first_login: bool = False, error: str | None = None,
+                          success: str | None = None, pw_error: str | None = None,
+                          user_error: str | None = None, status_code: int = 200) -> Response:
+    user = request.state.user
+    active_sessions = await run_in_threadpool(db.count_user_sessions, user["id"], now=time.time())
+    return _page(
+        request,
+        "account.html",
+        {
+            "first_login": first_login or bool(user and user.get("must_change_password")),
+            "error": error,
+            "success": success,
+            "pw_error": pw_error,
+            "user_error": user_error,
+            "active_sessions": active_sessions,
+            "min_password_length": auth.MIN_PASSWORD_LENGTH,
+        },
+        status_code=status_code,
+    )
+
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request, next: str = "/"):
+    user = getattr(request.state, "user", None)
+    if user:
+        if user.get("must_change_password"):
+            return RedirectResponse("/account?first_login=1", status_code=303)
+        return RedirectResponse(auth.safe_next_url(next), status_code=303)
+    return _render_login(request, next_url=next)
+
+
+@app.post("/login", response_class=HTMLResponse)
+async def login_submit(request: Request):
+    try:
+        form = await request.form()
+    except Exception:
+        return _render_login(request, error="Invalid credentials", status_code=400)
+    username = str(form.get("username") or "").strip()
+    raw_secret = str(form.get("password") or "")
+    submitted_csrf = str(form.get("csrf_token") or "")
+    next_url = auth.safe_next_url(str(form.get("next") or "/"))
+    cookie_csrf = request.cookies.get(auth.LOGIN_CSRF_COOKIE_NAME)
+
+    if not auth.verify_login_csrf(cookie_csrf, submitted_csrf):
+        return _render_login(
+            request, next_url=next_url, error="Invalid or expired form token. Please try again.",
+            status_code=403, username=username,
+        )
+
+    client_ip = _client_ip(request)
+    locked_for = await run_in_threadpool(auth.check_login_lockout, client_ip, username)
+    if locked_for > 0:
+        return _render_login(
+            request, next_url=next_url, error="Too many failed login attempts. Try again later.",
+            status_code=429, username=username,
+        )
+
+    user = await run_in_threadpool(auth.authenticate_user, username, raw_secret)
+    if not user:
+        newly_locked = await run_in_threadpool(auth.record_login_failure, client_ip, username)
+        if newly_locked > 0:
+            return _render_login(
+                request, next_url=next_url, error="Too many failed login attempts. Try again later.",
+                status_code=429, username=username,
+            )
+        return _render_login(request, next_url=next_url, error="Invalid credentials", status_code=401, username=username)
+
+    await run_in_threadpool(auth.clear_login_failures, client_ip, username)
+    await run_in_threadpool(db.touch_user_login, user["id"])
+    old_token = request.cookies.get(auth.AUTH_COOKIE_NAME)
+    new_token, _csrf, max_age = await run_in_threadpool(auth.rotate_session, old_token, user["id"])
+
+    dest = "/account?first_login=1" if user["must_change_password"] else next_url
+    resp = RedirectResponse(dest, status_code=303)
+    _set_auth_cookie(resp, request, new_token, max_age)
+    resp.delete_cookie(auth.LOGIN_CSRF_COOKIE_NAME, path="/login")
+    return resp
+
+
+@app.post("/logout")
+async def logout_submit(request: Request):
+    session = request.state.auth_session
+    submitted = ""
+    ctype = request.headers.get("content-type", "")
+    if ctype.startswith(("application/x-www-form-urlencoded", "multipart/form-data")):
+        try:
+            form = await request.form()
+            submitted = str(form.get("csrf_token") or "")
+        except Exception:
+            submitted = ""
+    if not submitted:
+        submitted = request.headers.get("x-csrf-token") or ""
+    if not auth.verify_session_csrf(session, submitted):
+        return JSONResponse({"error": "invalid or missing CSRF token"}, status_code=403)
+    raw_token = request.cookies.get(auth.AUTH_COOKIE_NAME)
+    await run_in_threadpool(auth.invalidate_session, raw_token)
+    resp = RedirectResponse("/login", status_code=303)
+    resp.delete_cookie(auth.AUTH_COOKIE_NAME, path="/")
+    resp.delete_cookie(SESSION_COOKIE, path="/")
+    return resp
+
+
+@app.get("/account", response_class=HTMLResponse)
+async def account_page(request: Request, first_login: str = "", saved: str = ""):
+    msg = None
+    if saved == "password":
+        msg = "Password updated. All other sessions have been signed out."
+    elif saved == "username":
+        msg = "Username updated."
+    return await _render_account(request, first_login=(first_login == "1"), success=msg)
+
+
+@app.post("/account/password", response_class=HTMLResponse)
+async def account_change_password(request: Request):
+    session = request.state.auth_session
+    try:
+        form = await request.form()
+    except Exception:
+        return await _render_account(request, pw_error="Invalid form submission.", status_code=400)
+    submitted_csrf = str(form.get("csrf_token") or request.headers.get("x-csrf-token") or "")
+    if not auth.verify_session_csrf(session, submitted_csrf):
+        return await _render_account(request, pw_error="Invalid or missing CSRF token.", status_code=403)
+
+    current_val = str(form.get("current_password") or "")
+    new_val = str(form.get("new_password") or "")
+    confirm_val = str(form.get("confirm_password") or "")
+
+    user = await run_in_threadpool(db.get_user_by_id, session["user_id"])
+    if not user or not await run_in_threadpool(auth.verify_password, current_val, user["password_hash"]):
+        return await _render_account(request, pw_error="Current password is incorrect.", status_code=400)
+
+    policy_err = auth.validate_password_policy(new_val, confirm_val)
+    if policy_err:
+        return await _render_account(request, pw_error=policy_err, status_code=400)
+    if current_val == new_val:
+        return await _render_account(request, pw_error="New password must be different from the current password.", status_code=400)
+
+    new_hash = await run_in_threadpool(auth.hash_password, new_val)
+    if not await run_in_threadpool(db.update_user_password, user["id"], new_hash, must_change_password=False):
+        return await _render_account(request, pw_error="Could not update password.", status_code=500)
+
+    old_token = request.cookies.get(auth.AUTH_COOKIE_NAME)
+    new_token, _csrf, max_age = await run_in_threadpool(
+        auth.rotate_session, old_token, user["id"], revoke_all=True,
+    )
+    resp = RedirectResponse("/account?saved=password", status_code=303)
+    _set_auth_cookie(resp, request, new_token, max_age)
+    return resp
+
+
+@app.post("/account/username", response_class=HTMLResponse)
+async def account_change_username(request: Request):
+    session = request.state.auth_session
+    try:
+        form = await request.form()
+    except Exception:
+        return await _render_account(request, user_error="Invalid form submission.", status_code=400)
+    submitted_csrf = str(form.get("csrf_token") or request.headers.get("x-csrf-token") or "")
+    if not auth.verify_session_csrf(session, submitted_csrf):
+        return await _render_account(request, user_error="Invalid or missing CSRF token.", status_code=403)
+
+    current_val = str(form.get("current_password") or "")
+    new_username, err = auth.validate_username(str(form.get("new_username") or ""))
+    if err:
+        return await _render_account(request, user_error=err, status_code=400)
+
+    user = await run_in_threadpool(db.get_user_by_id, session["user_id"])
+    if not user or not await run_in_threadpool(auth.verify_password, current_val, user["password_hash"]):
+        return await _render_account(request, user_error="Current password is incorrect.", status_code=400)
+    if new_username.lower() == user["username"].lower() and new_username == user["username"]:
+        return await _render_account(request, user_error="New username is the same as the current username.", status_code=400)
+
+    ok, db_err = await run_in_threadpool(db.update_user_username, user["id"], new_username)
+    if not ok:
+        status = 409 if db_err and "taken" in db_err else 500
+        return await _render_account(request, user_error=db_err or "Could not update username.", status_code=status)
+    return RedirectResponse("/account?saved=username", status_code=303)
+
+
 # Mount the NiceGUI app last: its catch-all at / must not shadow the routes above.
 mount_dashboard(app, history, scan_domain, analyze_rua)
+# Outermost ASGI middleware: protects HTTP routes, NiceGUI pages, WebSocket upgrades, and Socket.IO polling.
+app.add_middleware(auth.AuthMiddleware)

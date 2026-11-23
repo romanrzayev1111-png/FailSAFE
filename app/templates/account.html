@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <link rel="icon" href="/static/brand/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+  <title>{{ product }} · account</title>
+  <link rel="stylesheet" href="/static/failsafe.css?v=2">
+</head>
+<body class="fs">
+{% set active = "account" %}{% include "_top.html" %}
+
+<div class="fs-shell" style="max-width:1080px">
+  {% if first_login %}
+  <div class="fs-banner st-PARTIALLY_PROTECTED" role="alert" style="margin-bottom:16px">
+    <div class="k">Password change required</div>
+    <p class="prose t1" style="margin:4px 0 0">
+      This is your first sign-in with the generated initial password. Set a new password (at least {{ min_password_length }} characters) to unlock the console.
+    </p>
+  </div>
+  {% endif %}
+
+  {% if success %}
+  <div class="fs-ok" role="status">{{ success }}</div>
+  {% endif %}
+
+  {% if error %}
+  <div class="fs-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <div class="fs-grid" style="margin-top:8px">
+    <section class="span-6">
+      <div class="fs-h">Change password <span class="r">min {{ min_password_length }} characters</span></div>
+      <div class="fs-box fs-pad" style="margin-top:8px">
+        {% if pw_error %}
+        <div class="fs-error" role="alert" style="margin-top:0;margin-bottom:12px">{{ pw_error }}</div>
+        {% endif %}
+        <form method="post" action="/account/password" class="fs-auth-form" autocomplete="off">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="fs-field">
+            <label for="pw-current">Current password</label>
+            <input id="pw-current" name="current_password" type="password" class="fs-in" autocomplete="current-password" maxlength="256" required>
+          </div>
+          <div class="fs-field">
+            <label for="pw-new">New password</label>
+            <input id="pw-new" name="new_password" type="password" class="fs-in" autocomplete="new-password" minlength="{{ min_password_length }}" maxlength="256" required>
+          </div>
+          <div class="fs-field">
+            <label for="pw-confirm">Confirm new password</label>
+            <input id="pw-confirm" name="confirm_password" type="password" class="fs-in" autocomplete="new-password" minlength="{{ min_password_length }}" maxlength="256" required>
+          </div>
+          <button type="submit" class="fs-btn primary" style="margin-top:4px">Update password</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="span-6">
+      <div class="fs-h">Change username <span class="r">3-32 chars · letters, digits, . _ -</span></div>
+      <div class="fs-box fs-pad" style="margin-top:8px">
+        {% if first_login %}
+        <p class="prose" style="margin:4px 0">Complete the required password change before updating your username.</p>
+        {% else %}
+        {% if user_error %}
+        <div class="fs-error" role="alert" style="margin-top:0;margin-bottom:12px">{{ user_error }}</div>
+        {% endif %}
+        <form method="post" action="/account/username" class="fs-auth-form" autocomplete="off">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="fs-field">
+            <label for="u-new">New username</label>
+            <input id="u-new" name="new_username" type="text" class="fs-in" value="{{ current_user.username if current_user else '' }}"
+                   autocapitalize="none" spellcheck="false" minlength="3" maxlength="32" required>
+          </div>
+          <div class="fs-field">
+            <label for="u-current">Current password</label>
+            <input id="u-current" name="current_password" type="password" class="fs-in" autocomplete="current-password" maxlength="256" required>
+          </div>
+          <button type="submit" class="fs-btn" style="margin-top:4px">Update username</button>
+        </form>
+        {% endif %}
+      </div>
+
+      <div class="fs-h" style="margin-top:18px">Session</div>
+      <div class="fs-box fs-pad" style="margin-top:8px">
+        <dl class="fs-kv">
+          <dt>Operator</dt><dd>{{ current_user.username if current_user else "—" }}</dd>
+          <dt>Last login</dt><dd>{{ current_user.last_login_at or "current session" }}</dd>
+          <dt>Active sessions</dt><dd>{{ active_sessions }}</dd>
+        </dl>
+        <form method="post" action="/logout" style="margin-top:12px">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="fs-btn sm">Sign out</button>
+        </form>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

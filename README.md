@@ -266,18 +266,18 @@ Run every command from the repository root.
 
    Expected: `379 passed`.
 
-5. **Run it with live DNS** (development)
+5. **Run it with live DNS** (development, loopback only)
 
    ```bash
-   uvicorn app.main:app --reload
+   uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
    ```
 
-   Open `http://127.0.0.1:8000/`. The Jinja pages are `/scan`, `/senders`, `/report?domain=example.com`,
-   `/dashboard` and `/lookalike`. The database is `failsafe.db` in the current folder. Stop with Ctrl+C.
+   On first start with an empty database, FailSafe creates an `admin` account with a randomly generated password printed once to the console and requires a password change on first login at `/account`. Open `http://127.0.0.1:8000/login`. The Jinja pages are `/scan`, `/senders`, `/report?domain=example.com`,
+   `/dashboard`, `/lookalike`, and `/account`. The database is `failsafe.db` in the current folder. Stop with Ctrl+C.
    Live lookups use UDP/TCP port 53 to `1.1.1.1`, `8.8.8.8` and `9.9.9.9`; if your network blocks
    that, set `FAILSAFE_NAMESERVERS=system` to use the operating system's resolver.
 
-6. **Run the offline demo** (no network, seeded data, port 8765)
+6. **Run the offline demo** (no network, seeded data, loopback port 8765)
 
    ```powershell
    # Windows
@@ -286,9 +286,9 @@ Run every command from the repository root.
    ```
 
    On Linux/macOS, run the commands in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#a-local-offline-demo).
-   Open `http://127.0.0.1:8765/`. The server runs in that window until you press Ctrl+C.
+   `demo.ps1` generates a demo login password for `admin` on each run and prints the credentials and `http://127.0.0.1:8765/login` URL to the console. The server binds to `127.0.0.1:8765` only and runs in that window until you press Ctrl+C.
    `demo.ps1` first stops whatever is already listening on port 8765, then rebuilds `demo.db` on every run, seeds posture drift and a
-   lookalike check, prefills the portfolio from the offline cache, and starts the server.
+   lookalike check, prefills the portfolio from the offline cache, seeds the demo user, and starts the server.
    `render_report.ps1` prints the executive report to `demo-out\` without browser headers.
 
 7. **Or run it in Docker**
@@ -319,6 +319,10 @@ systemd `EnvironmentFile`).
 | `FAILSAFE_MONITOR_INTERVAL` | `3600` | Seconds between re-scans of a watch that has no interval of its own. |
 | `FAILSAFE_MONITOR_TICK` | `15` | Seconds between scheduler ticks. |
 | `FAILSAFE_LOOKALIKE_INTERVAL` | `86400` | Minimum seconds between scheduled lookalike scans of a watch. |
+| `FAILSAFE_SECRET_KEY` | ephemeral random key | HMAC signing secret for sessions and login CSRF tokens. Leaving it unset generates an ephemeral per-process key, invalidating all sessions on restart (acceptable for local use). |
+| `FAILSAFE_SESSION_MAX_AGE` | `28800` | Authenticated session lifetime in seconds (default 8 hours). |
+| `FAILSAFE_LOGIN_MAX_ATTEMPTS` | `5` | Consecutive failed logins before temporary lockout. |
+| `FAILSAFE_LOGIN_LOCKOUT_SECONDS` | `900` | Temporary lockout window in seconds (default 15 minutes). |
 </details>
 
 <details>

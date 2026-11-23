@@ -290,3 +290,22 @@ html:has(> body.la-embed) { overflow-y: hidden; }
 .la-top { margin: 0; padding-left: 26px; font: 13px var(--mono); }
 .la-top li { padding: 2px 0; }
 .la-junk { color: var(--tx-3); text-decoration: line-through; }
+
+
+/* ---------------------------------------------------------------- authentication & account */
+.fs-auth-body { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.fs-auth-wrap { width: 100%; max-width: 420px; }
+.fs-auth-box { padding: 24px; border-color: var(--line-2); }
+.fs-auth-brand { display: flex; align-items: center; gap: 14px; }
+.fs-auth-logo { height: 40px; width: auto; }
+.fs-auth-word { height: 18px; width: auto; display: block; }
+.fs-auth-form { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.fs-field { display: flex; flex-direction: column; gap: 4px; }
+.fs-field label { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--tx-2); }
+.fs-field .fs-in { width: 100%; }
+.fs-auth-foot { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11px; }
+.fs-ok { margin-top: 12px; padding: 8px 12px; border: 1px solid var(--green); border-left-width: 4px; font: 13px var(--mono); color: var(--green); background: var(--bg-1); }
+.fs-user-link { color: var(--tx-2); text-decoration: none; padding: 2px 6px; border: 1px solid var(--line); border-radius: 2px; font: 600 11px var(--mono); }
+.fs-user-link:hover, .fs-user-link.on { color: var(--tx); border-color: var(--accent); }
+.fs-logout-form { margin: 0; display: inline-flex; align-items: center; }
+.fs a:focus-visible, .fs button:focus-visible, .fs input:focus-visible, .fs select:focus-visible, .fs textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

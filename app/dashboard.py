@@ -6,6 +6,7 @@ which escape text, so DNS- and report-derived strings are never interpreted as H
 """
 from __future__ import annotations
 
+import json
 import re
 import time
 from datetime import datetime
@@ -121,7 +122,7 @@ def _readout(label: str, value: str, sub: str | None = None, classes: str = ""):
             ui.label(sub).classes("s")
 
 
-def _frame() -> None:
+def _frame(current_user: dict | None = None, csrf_token: str | None = None) -> None:
     """Top bar + cached-data marker, identical to the Jinja pages (_top.html / _offline.html)."""
     ui.add_head_html('<link rel="stylesheet" href="/static/failsafe.css?v=2">'
                      '<link rel="icon" href="/static/brand/favicon.ico?v=2" sizes="16x16 32x32 48x48">')
@@ -137,7 +138,19 @@ def _frame() -> None:
             ui.link("Portfolio", "/dashboard")
             ui.link("Senders", "/senders")
             ui.link("Lookalikes", "/lookalike")
-        ui.label("offline demo" if offline_mode() else "live dns").classes("fs-top-meta")
+        with _el("div", "fs-top-meta"):
+            ui.label("offline demo" if offline_mode() else "live dns")
+            if current_user:
+                ui.link(current_user["username"], "/account").classes("fs-user-link")
+
+                async def sign_out():
+                    tok = json.dumps(csrf_token)
+                    await ui.run_javascript(
+                        f'fetch("/logout", {{method: "POST", headers: {{"X-CSRF-Token": {tok}}}}})'
+                        '.finally(() => { window.location.href = "/login"; })'
+                    )
+
+                _button("Sign out", sign_out, small=True)
     info = offline_info()
     if info:
         with _el("div", "fs-cached offline-marker"):
@@ -149,11 +162,14 @@ def _frame() -> None:
 
 
 class Dashboard:
-    def __init__(self, history: History, session_id: str, scan_domain, analyze_rua) -> None:
+    def __init__(self, history: History, session_id: str, scan_domain, analyze_rua,
+                 current_user: dict | None = None, csrf_token: str | None = None) -> None:
         self.history = history
         self.session_id = session_id
         self.scan_domain = scan_domain
         self.analyze_rua = analyze_rua
+        self.current_user = current_user
+        self.csrf_token = csrf_token or ""
         self.scan_entry = None
         self.rua_entry = None
         self.entries = []
@@ -169,7 +185,7 @@ class Dashboard:
         self.entries = await run.io_bound(self.history.recent, self.session_id)
 
     def render(self) -> None:
-        _frame()
+        _frame(self.current_user, self.csrf_token)
         with _el("div", "fs-app fs-col"):
             with ui.tabs().props("align=left no-caps dense inline-label").classes("fs-tabs") as tabs:
                 ui.tab("dns", label="DNS Posture & Verdict")
@@ -386,6 +402,8 @@ class Dashboard:
             label="Drop .xml, .gz or .zip files here, or use the + button",
             on_rejected=lambda: ui.notify("Check the file type and the 10 MB limit.", type="warning"),
         ).props("accept=.xml,.gz,.zip flat square").classes("fs-upload").style("margin-top:8px")
+        if self.csrf_token:
+            self.uploader.props(f":headers='[{{\"name\":\"X-CSRF-Token\",\"value\":{json.dumps(self.csrf_token)}}}]'")
         self.rua_view()
 
     async def upload_rua(self, event: events.MultiUploadEventArguments) -> None:
@@ -662,11 +680,23 @@ class Dashboard:
 
 
 def mount_dashboard(app: FastAPI, history: History, scan_domain, analyze_rua) -> None:
+    from nicegui import core as ng_core
+
     @ui.page("/")
     async def dashboard(request: Request):
-        page = Dashboard(history, request.state.audit_session, scan_domain, analyze_rua)
+        page = Dashboard(
+            history,
+            request.state.audit_session,
+            scan_domain,
+            analyze_rua,
+            current_user=getattr(request.state, "user", None),
+            csrf_token=getattr(request.state, "csrf_token", "") or "",
+        )
         await page.load()
         page.render()
 
+    # Allow in-process importlib.reload(app.main) (used in tests) after NiceGUI has already handled a request.
+    if ng_core.app.middleware_stack is not None:
+        ng_core.app.middleware_stack = None
     ui.run_with(app, title="FailSafe · Email Security Audit", favicon=Path(__file__).parent / "static" / "brand" / "favicon.ico", dark=True,
                 language="en-US", show_welcome_message=False)

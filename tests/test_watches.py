@@ -240,12 +240,14 @@ from httpx import ASGITransport, AsyncClient  # noqa: E402
 def api(calls, monitor_obj=None):
     """Run (method, path, json) calls against the app without the lifespan (no background task)."""
     from app import main
+    from tests.conftest import authenticate_client
 
     async def go():
         prev = main.monitor
         main.monitor = monitor_obj
         try:
             async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+                authenticate_client(client)
                 out = []
                 for method, path, body in calls:
                     r = await client.request(method, path, json=body)

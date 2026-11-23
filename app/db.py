@@ -111,6 +111,7 @@ def init_db() -> bool:
         with closing(_connect()) as conn:
             conn.executescript(SCHEMA)
             conn.executescript(LOOKALIKE_SCHEMA)   # defined in the lookalike section at the end
+            conn.executescript(AUTH_SCHEMA)        # users, server-side sessions, login rate limits
             # Databases created before monitoring existed lack scans.seeded.
             if "seeded" not in [row[1] for row in conn.execute("PRAGMA table_info(scans)")]:
                 conn.execute("ALTER TABLE scans ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0")
@@ -671,3 +672,192 @@ def lookalike_mail_ready(domain: str) -> dict | None:
     except Exception as exc:
         log.error("lookalike count for %s failed: %s", domain, exc)
         return None
+
+
+
+# ---------------------------------------------------------------- authentication (local single-tenant)
+
+AUTH_SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    username             TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash        TEXT NOT NULL,
+    must_change_password INTEGER NOT NULL DEFAULT 0,
+    created_at           TEXT NOT NULL,
+    updated_at           TEXT NOT NULL,
+    last_login_at        TEXT
+);
+
+CREATE TABLE IF NOT EXISTS auth_sessions (
+    token_hash   TEXT PRIMARY KEY,
+    user_id      INTEGER NOT NULL,
+    csrf_token   TEXT NOT NULL,
+    created_at   REAL NOT NULL,
+    expires_at   REAL NOT NULL,
+    last_seen_at REAL NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS auth_sessions_user ON auth_sessions (user_id);
+CREATE INDEX IF NOT EXISTS auth_sessions_expires ON auth_sessions (expires_at);
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+    attempt_key     TEXT PRIMARY KEY,
+    failures        INTEGER NOT NULL DEFAULT 0,
+    first_failed_at REAL NOT NULL,
+    locked_until    REAL NOT NULL DEFAULT 0
+);
+"""
+
+
+def _user_row(r) -> dict:
+    return {
+        "id": r["id"],
+        "username": r["username"],
+        "password_hash": r["password_hash"],
+        "must_change_password": bool(r["must_change_password"]),
+        "created_at": r["created_at"],
+        "updated_at": r["updated_at"],
+        "last_login_at": r["last_login_at"],
+    }
+
+
+def user_count() -> int:
+    r = _execute("SELECT COUNT(*) AS n FROM users", fetch="one")
+    return int(r["n"]) if r else 0
+
+
+def get_user_by_id(user_id: int) -> dict | None:
+    r = _execute("SELECT * FROM users WHERE id = ?", (user_id,), fetch="one")
+    return _user_row(r) if r else None
+
+
+def get_user_by_username(username: str) -> dict | None:
+    r = _execute("SELECT * FROM users WHERE username = ? COLLATE NOCASE", (username,), fetch="one")
+    return _user_row(r) if r else None
+
+
+def create_user(username: str, password_hash: str, *, must_change_password: bool = False) -> dict | None:
+    now = _now()
+    rid = _execute(
+        "INSERT INTO users (username, password_hash, must_change_password, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (username, password_hash, 1 if must_change_password else 0, now, now),
+    )
+    return get_user_by_id(rid) if rid is not None else None
+
+
+def update_user_password(user_id: int, password_hash: str, *, must_change_password: bool = False) -> bool:
+    return _execute(
+        "UPDATE users SET password_hash = ?, must_change_password = ?, updated_at = ? WHERE id = ?",
+        (password_hash, 1 if must_change_password else 0, _now(), user_id),
+    ) is not None
+
+
+def update_user_username(user_id: int, new_username: str) -> tuple[bool, str | None]:
+    for attempt in (1, 2):
+        try:
+            with closing(_connect()) as conn:
+                cur = conn.execute(
+                    "UPDATE users SET username = ?, updated_at = ? WHERE id = ?",
+                    (new_username, _now(), user_id),
+                )
+                conn.commit()
+                return (cur.rowcount == 1, None if cur.rowcount == 1 else "account not found")
+        except sqlite3.IntegrityError:
+            return False, "username is already taken"
+        except sqlite3.OperationalError as exc:
+            if attempt == 1 and "no such table" in str(exc) and init_db():
+                continue
+            log.error("db error: %s", exc)
+            return False, "could not update username"
+        except sqlite3.Error as exc:
+            log.error("db error: %s", exc)
+            return False, "could not update username"
+    return False, "could not update username"
+
+
+def touch_user_login(user_id: int) -> bool:
+    return _execute("UPDATE users SET last_login_at = ? WHERE id = ?", (_now(), user_id)) is not None
+
+
+def create_auth_session(token_hash: str, user_id: int, csrf_token: str, *, now: float, expires_at: float) -> bool:
+    return _execute(
+        "INSERT INTO auth_sessions (token_hash, user_id, csrf_token, created_at, expires_at, last_seen_at) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (token_hash, user_id, csrf_token, now, expires_at, now),
+    ) is not None
+
+
+def get_auth_session(token_hash: str, *, now: float) -> dict | None:
+    r = _execute(
+        "SELECT s.token_hash, s.user_id, s.csrf_token, s.created_at, s.expires_at, s.last_seen_at, "
+        "u.username, u.must_change_password, u.last_login_at "
+        "FROM auth_sessions s JOIN users u ON u.id = s.user_id "
+        "WHERE s.token_hash = ? AND s.expires_at > ?",
+        (token_hash, now),
+        fetch="one",
+    )
+    if not r:
+        return None
+    return {
+        "token_hash": r["token_hash"],
+        "user_id": r["user_id"],
+        "username": r["username"],
+        "must_change_password": bool(r["must_change_password"]),
+        "last_login_at": r["last_login_at"],
+        "csrf_token": r["csrf_token"],
+        "created_at": r["created_at"],
+        "expires_at": r["expires_at"],
+        "last_seen_at": r["last_seen_at"],
+    }
+
+
+def delete_auth_session(token_hash: str) -> bool:
+    return _execute("DELETE FROM auth_sessions WHERE token_hash = ?", (token_hash,)) is not None
+
+
+def delete_user_sessions(user_id: int, *, keep_token_hash: str | None = None) -> bool:
+    if keep_token_hash:
+        return _execute(
+            "DELETE FROM auth_sessions WHERE user_id = ? AND token_hash != ?",
+            (user_id, keep_token_hash),
+        ) is not None
+    return _execute("DELETE FROM auth_sessions WHERE user_id = ?", (user_id,)) is not None
+
+
+def count_user_sessions(user_id: int, *, now: float) -> int:
+    r = _execute(
+        "SELECT COUNT(*) AS n FROM auth_sessions WHERE user_id = ? AND expires_at > ?",
+        (user_id, now),
+        fetch="one",
+    )
+    return int(r["n"]) if r else 0
+
+
+def purge_expired_sessions(*, now: float) -> bool:
+    return _execute("DELETE FROM auth_sessions WHERE expires_at <= ?", (now,)) is not None
+
+
+def get_login_attempt(attempt_key: str) -> dict | None:
+    r = _execute("SELECT * FROM login_attempts WHERE attempt_key = ?", (attempt_key,), fetch="one")
+    if not r:
+        return None
+    return {
+        "attempt_key": r["attempt_key"],
+        "failures": int(r["failures"]),
+        "first_failed_at": float(r["first_failed_at"]),
+        "locked_until": float(r["locked_until"]),
+    }
+
+
+def upsert_login_attempt(attempt_key: str, failures: int, first_failed_at: float, locked_until: float) -> bool:
+    return _execute(
+        "INSERT INTO login_attempts (attempt_key, failures, first_failed_at, locked_until) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(attempt_key) DO UPDATE SET failures = excluded.failures, "
+        "first_failed_at = excluded.first_failed_at, locked_until = excluded.locked_until",
+        (attempt_key, failures, first_failed_at, locked_until),
+    ) is not None
+
+
+def clear_login_attempt(attempt_key: str) -> bool:
+    return _execute("DELETE FROM login_attempts WHERE attempt_key = ?", (attempt_key,)) is not None

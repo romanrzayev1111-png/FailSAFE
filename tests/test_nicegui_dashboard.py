@@ -41,9 +41,12 @@ def test_app_keeps_existing_endpoints_and_restores_history(tmp_path, monkeypatch
     monkeypatch.setattr(main, "get_mx_addresses", lambda _domain: [])
     monkeypatch.setattr(main, "get_ptr", lambda _ip: None)
     async def exercise():
+        from tests.conftest import authenticate_client, ensure_test_user
+        ensure_test_user()
         async with main.app.router.lifespan_context(main.app), AsyncClient(
             transport=ASGITransport(app=main.app), base_url="http://test",
         ) as client:
+            authenticate_client(client)
             dashboard = await client.get("/")
             assert dashboard.status_code == 200
             assert "DNS Posture" in dashboard.text
