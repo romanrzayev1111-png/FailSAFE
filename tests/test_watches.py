@@ -33,9 +33,15 @@ def test_score_starts_at_band_top_and_clamps_to_band(verdict):
 
 
 def test_score_bands_follow_the_verdict_order():
-    assert SCORE_BANDS == {"SPOOFABLE": (0, 24), "MONITORED_ONLY": (25, 49),
-                           "PARTIALLY_PROTECTED": (50, 74), "ENFORCED": (75, 100)}
-    assert posture_score(_result("ENFORCED", "low")) == 99
+    assert SCORE_BANDS == {
+        "SPOOFABLE": (0, 24),
+        "MONITORING": (25, 49),
+        "WEAK_ENFORCEMENT": (50, 69),
+        "PROTECTED_QUARANTINE": (70, 89),
+        "PROTECTED_REJECT": (90, 100),
+    }
+    assert posture_score(_result("PROTECTED_REJECT", "low")) == 99
+    assert posture_score(_result("PROTECTED_QUARANTINE", "info")) == 89
     assert posture_score(_result("SPOOFABLE", "critical")) == 16
     assert posture_score({"verdict": None, "error": "scan failed"}) is None
 
@@ -46,7 +52,7 @@ def test_score_is_stored_with_each_scan():
     verdict = evaluate(scan)
     sid = db.save_scan("x.test", scan, verdict)
     row = db.scan_by_id(sid)
-    assert row["score"] == posture_score(verdict) and 75 <= row["score"] <= 100
+    assert row["score"] == posture_score(verdict) and 90 <= row["score"] <= 100
     failed = db.save_scan("x.test", {"domain": "x.test", "error": "boom"}, None)
     assert db.scan_by_id(failed)["score"] is None
 
@@ -299,7 +305,7 @@ def test_watch_crud_pause_resume_remove_keeps_history():
     paused = res[1][1]
     assert paused["status"] == "paused" and paused["label"] == "Client B" and paused["next_in_seconds"] is None
     row = res[2][1]["watches"][0]
-    assert row["verdict"] == "ENFORCED" and 75 <= row["score"] <= 100
+    assert row["verdict"] == "PROTECTED_REJECT" and 90 <= row["score"] <= 100
     assert res[3][1]["enabled"] is True and res[3][1]["next_in_seconds"] == 0
     assert res[4][1]["removed"] and db.get_watch("a.test") is None
     hist = res[5][1]

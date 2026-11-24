@@ -56,7 +56,13 @@ SCAN_TIMEOUT_SECONDS = 60
 MONITOR_CONCURRENCY = 2
 LOOKUP_LIMIT = 10
 
-VERDICT_RANK = {"SPOOFABLE": 0, "MONITORED_ONLY": 1, "PARTIALLY_PROTECTED": 2, "ENFORCED": 3}
+VERDICT_RANK = {
+    "SPOOFABLE": 0,
+    "MONITORING": 1,
+    "WEAK_ENFORCEMENT": 2,
+    "PROTECTED_QUARANTINE": 3,
+    "PROTECTED_REJECT": 4,
+}
 POLICY_RANK = {None: -1, "none": 0, "quarantine": 1, "reject": 2}
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
@@ -595,7 +601,7 @@ def posture_report(period_seconds: int = 86400) -> dict:
 
     closest = []
     for d in latest:
-        if not d["verdict"] or d["verdict"] == "ENFORCED":
+        if not d["verdict"] or d["verdict"] == "PROTECTED_REJECT":
             continue
         row = db.latest_scan(d["domain"])
         if not row:

@@ -196,9 +196,10 @@
     bar.replaceChildren();
     leg.replaceChildren();
     const specs = [
-      ["ENFORCED", "Enforced (p=reject)", "var(--sage)", ""],
-      ["PARTIALLY_PROTECTED", "Partially protected", "var(--mustard)", ""],
-      ["MONITORED_ONLY", "Monitored only", "var(--sblue)", ""],
+      ["PROTECTED_REJECT", "Protected · reject", "var(--sage)", ""],
+      ["PROTECTED_QUARANTINE", "Protected · quarantine", "var(--teal)", ""],
+      ["WEAK_ENFORCEMENT", "Weak enforcement", "var(--mustard)", ""],
+      ["MONITORING", "Monitoring", "var(--sblue)", ""],
       ["SPOOFABLE", "Spoofable", "var(--coral)", "var(--coral-tx)"],
     ];
     specs.forEach(([key, lbl, col, valCol]) => {
@@ -252,9 +253,10 @@
         const { ctx, chartArea: a, scales: { y } } = chart;
         ctx.save();
         [
-          [75, "Enforced"],
-          [50, "Partially protected"],
-          [25, "Monitored only"],
+          [90, "Protected · reject"],
+          [70, "Protected · quarantine"],
+          [50, "Weak enforcement"],
+          [25, "Monitoring"],
           [0, "Spoofable"],
         ].forEach(([val, name]) => {
           const py = y.getPixelForValue(val);
@@ -459,7 +461,7 @@
       const d = data.drift || {};
       const rua = data.rua;
       const spoofCnt = (p.counts && p.counts.SPOOFABLE) || 0;
-      const enfCnt = (p.counts && p.counts.ENFORCED) || 0;
+      const protCnt = ((p.counts && p.counts.PROTECTED_REJECT) || 0) + ((p.counts && p.counts.PROTECTED_QUARANTINE) || 0);
 
       // KPI 1: Spoofable domains
       $("kpi-spoof-val").textContent = String(spoofCnt);
@@ -486,7 +488,7 @@
         mnDelta.className = "kpi-delta hidden";
       }
       $("kpi-mean-sub").textContent = p.total
-        ? `${enfCnt} of ${p.total} enforce p=reject${p.worst_domain ? " · worst " + p.worst_domain.score : ""}`
+        ? `${protCnt} of ${p.total} protected${p.worst_domain ? " · worst " + p.worst_domain.score : ""}`
         : "Scan domains to compute score";
       drawSpark($("spark-mean"), tr && tr.points && tr.points.length >= 2 ? tr.points.map((pt) => pt.score) : [50, 50], "#A0A5AE", "rgba(160,165,174,0.18)");
 

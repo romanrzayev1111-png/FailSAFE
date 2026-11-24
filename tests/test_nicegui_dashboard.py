@@ -20,7 +20,7 @@ def test_sqlite_history_persists_and_isolates_sessions(tmp_path):
     history.initialize()
 
     def save(index):
-        return history.save("browser-a", "scan", f"test-{index}.example", "ENFORCED", {"details": "sınaq"})
+        return history.save("browser-a", "scan", f"test-{index}.example", "PROTECTED_REJECT", {"details": "sınaq"})
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         saved = list(pool.map(save, range(8)))

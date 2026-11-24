@@ -285,13 +285,21 @@ def _dmarc_steps(domain, dmarc, codes, inventory, parked, offset=0):
             "Every forged message now goes to spam instead of a quarter of them.",
             "15 minutes", _wait("2 weeks", 14, 14))))
     if policy != "reject" or pct < 100 or sp_tag in ("none", "quarantine"):
+        clean_quarantine = (policy == "quarantine" and pct == 100 and sp_tag != "none")
         title = ("Ramp p=reject to 100%" if policy == "reject" and pct < 100 else
                  "Close the subdomain gap: sp=reject" if policy == "reject" else
+                 "Next step when ready: move to p=reject" if clean_quarantine else
                  "Move to p=reject")
+        why_txt = (
+            "p=quarantine already protects inboxes by routing forged mail to spam; move to p=reject once "
+            "the sender inventory is clean so receivers refuse forgeries outright."
+            if clean_quarantine else
+            "Receivers refuse forged mail outright, so it never reaches an inbox or spam folder."
+        )
         steps.append(attach(_step(
             "reject", title,
             [_txt(name, _dmarc_value(tags, "reject", rua_new, sp="reject" if sp_tag else None))],
-            "Receivers refuse forged mail outright, so it never reaches an inbox or spam folder.",
+            why_txt,
             "15 minutes", _wait("none; keep reviewing reports monthly", 0, 0),
             "Subdomains inherit p=reject." if not sp_tag else "sp=reject protects every subdomain too.")))
     return steps
@@ -375,11 +383,15 @@ def dated_roadmap(roadmap: dict, start: date) -> list[dict]:
 VERDICT_PLAIN = {
     "SPOOFABLE": "Criminals can currently send email that appears to come from {d}, and most receiving mail "
                  "systems have no instruction to stop it. This is how invoice fraud and phishing in your name happen.",
-    "MONITORED_ONLY": "{d} is watching who sends email in its name, but it does not yet tell receivers to block "
-                      "forgeries, so fake messages still reach inboxes.",
-    "PARTIALLY_PROTECTED": "{d} blocks some forged email, but gaps in the setup still let some through.",
-    "ENFORCED": "{d} instructs receivers to reject forged email. The protection is in place and needs only "
-                "routine monitoring.",
+    "MONITORING": "{d} is watching who sends email in its name, but it does not yet tell receivers to block "
+                  "forgeries, so fake messages still reach inboxes.",
+    "WEAK_ENFORCEMENT": "{d} blocks some forged email, but gaps in the setup still let some through.",
+    "PROTECTED_QUARANTINE": (
+        "{d} sends forged email to spam (p=quarantine at 100%). This is a valid enforcement choice to limit "
+        "false positives; moving to p=reject is the next hardening step once the sender inventory is clean."
+    ),
+    "PROTECTED_REJECT": "{d} instructs receivers to reject forged email. The protection is in place and needs only "
+                        "routine monitoring.",
 }
 
 

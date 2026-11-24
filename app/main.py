@@ -63,7 +63,7 @@ from app.roadmap import build_roadmap, dated_roadmap, executive_summary, invento
 from app.rua import MAX_UPLOAD_BYTES, analyze_files
 from app.simulator import simulate
 from app.vendors import dkim_selector_hint, spf_includes
-from app.verdict import SCORE_BANDS, SCORE_PENALTY, VERDICTS, evaluate, posture_score
+from app.verdict import SCORE_BANDS, SCORE_PENALTY, VERDICT_LABELS, VERDICTS, evaluate, posture_score, reject_readiness
 
 log = logging.getLogger("failsafe")
 
@@ -170,6 +170,9 @@ templates.env.globals["asset_url"] = asset_url
 templates.env.globals["offline_banner"] = offline_banner
 templates.env.globals["la_bucket"] = lookalike_bucket
 templates.env.globals["la_technique"] = TECHNIQUE_LABELS
+templates.env.globals["verdict_labels"] = VERDICT_LABELS
+
+_PORTFOLIO_RISK_ORDER = {v: idx for idx, v in enumerate(VERDICTS)}
 
 
 def _pick_quick_domains(scored: list[dict], limit: int = 5) -> list[dict]:
@@ -178,7 +181,7 @@ def _pick_quick_domains(scored: list[dict], limit: int = 5) -> list[dict]:
         return [{"domain": d["domain"], "verdict": d["verdict"], "score": d.get("score")} for d in scored]
     picked: list[dict] = []
     seen: set[str] = set()
-    for band in ("SPOOFABLE", "MONITORED_ONLY", "PARTIALLY_PROTECTED", "ENFORCED"):
+    for band in VERDICTS:
         for d in scored:
             if d["verdict"] == band and d["domain"] not in seen:
                 picked.append({"domain": d["domain"], "verdict": d["verdict"], "score": d.get("score")})
@@ -190,8 +193,7 @@ def _pick_quick_domains(scored: list[dict], limit: int = 5) -> list[dict]:
         if d["domain"] not in seen:
             picked.append({"domain": d["domain"], "verdict": d["verdict"], "score": d.get("score")})
             seen.add(d["domain"])
-    rank = {"SPOOFABLE": 0, "MONITORED_ONLY": 1, "PARTIALLY_PROTECTED": 2, "ENFORCED": 3}
-    picked.sort(key=lambda d: (rank.get(d["verdict"], 4), d["score"] if d["score"] is not None else 999, d["domain"]))
+    picked.sort(key=lambda d: (_PORTFOLIO_RISK_ORDER.get(d["verdict"], 9), d["score"] if d["score"] is not None else 999, d["domain"]))
     return picked
 
 
@@ -205,9 +207,8 @@ def _nav_context() -> dict:
         mail_ready = int(la.get("total_mail_ready") or 0)
         unack = db.count_unack_events()
         doms = db.portfolio(limit_domains=200)
-        risk_rank = {"SPOOFABLE": 0, "MONITORED_ONLY": 1, "PARTIALLY_PROTECTED": 2, "ENFORCED": 3}
         scored = [d for d in doms if d.get("verdict")]
-        scored.sort(key=lambda d: (risk_rank.get(d["verdict"], 4), d.get("score") if d.get("score") is not None else 999, d["domain"]))
+        scored.sort(key=lambda d: (_PORTFOLIO_RISK_ORDER.get(d["verdict"], 9), d.get("score") if d.get("score") is not None else 999, d["domain"]))
         default_dom = scored[0]["domain"] if scored else (doms[0]["domain"] if doms else "")
         return {
             "domains_count": len(doms),
@@ -428,7 +429,6 @@ OVERVIEW_RANGES = {
     "7d": 7 * 86400,
     "30d": 30 * 86400,
 }
-_PORTFOLIO_RISK_ORDER = {"SPOOFABLE": 0, "MONITORED_ONLY": 1, "PARTIALLY_PROTECTED": 2, "ENFORCED": 3}
 
 
 def _downsample_trend(scans_asc: list[dict], max_points: int = 36) -> list[dict]:
@@ -685,7 +685,10 @@ async def report(request: Request, domain: str = "", inventory: str = ""):
         inv = await run_in_threadpool(db.latest_global_inventory)
     plan = build_roadmap(verdict, inventory=inv, force_inventory=(inventory == "any"))
     used = inv if plan["inventory_used"] else None
+    readiness = reject_readiness(verdict, scan=verdict.get("records"), inventory=used)
+    verdict["reject_readiness"] = readiness
     ctx.update(domain=name, verdict=verdict, score=posture_score(verdict), roadmap=plan, inventory=used,
+               reject_readiness=readiness,
                lookalike=await run_in_threadpool(db.lookalike_report, name),
                summary=executive_summary(verdict, plan, used),
                mismatch=bool(used) and not inventory_matches(name, used), **_offline_fields(verdict))
@@ -708,6 +711,7 @@ async def api_report_pdf(request: Request, domain: str = "", inventory: str = ""
         inv = await run_in_threadpool(db.latest_global_inventory)
     plan = build_roadmap(verdict, inventory=inv, force_inventory=(inventory == "any"))
     used = inv if plan["inventory_used"] else None
+    verdict["reject_readiness"] = reject_readiness(verdict, scan=verdict.get("records"), inventory=used)
     pdf_bytes = await run_in_threadpool(build_pdf, verdict, plan, date.today(), used)
     return Response(
         content=pdf_bytes,
@@ -1544,21 +1548,21 @@ async def api_domains():
 def _plain_verdict_headline(domain: str, verdict: str | None, scan: dict) -> str:
     if verdict == "SPOOFABLE":
         return f"Anyone can send email as {domain}"
-    if verdict == "MONITORED_ONLY":
+    if verdict == "MONITORING":
         return f"{domain} collects DMARC reports, but does not block forged mail"
-    if verdict == "PARTIALLY_PROTECTED":
+    if verdict == "WEAK_ENFORCEMENT":
         dmarc = scan.get("dmarc") or {}
-        if dmarc.get("effective_policy") == "quarantine":
-            return f"Forged email as {domain} goes to spam instead of being rejected"
         if dmarc.get("sp") == "none":
             return f"{domain} is protected, but its subdomains allow spoofing (sp=none)"
         return f"{domain} enforces DMARC with gaps that still let some forgeries through"
-    if verdict == "ENFORCED":
+    if verdict == "PROTECTED_QUARANTINE":
+        return f"Forged email as {domain} is routed to spam (p=quarantine at 100%)"
+    if verdict == "PROTECTED_REJECT":
         return f"{domain} rejects unauthenticated email at the mail gateway"
     return f"Could not determine spoofing posture for {domain}"
 
 
-def _explain_verdict_decision(domain: str, scan: dict, verdict_res: dict) -> dict:
+def _explain_verdict_decision(domain: str, scan: dict, verdict_res: dict, inventory: dict | None = None) -> dict:
     """Mirror app/verdict.py's exact 2-stage decision tree + band penalty formula with zero invented numbers."""
     verdict = verdict_res.get("verdict")
     chain = verdict_res.get("reason_chain") or []
@@ -1571,6 +1575,10 @@ def _explain_verdict_decision(domain: str, scan: dict, verdict_res: dict) -> dic
     spf = scan.get("spf") or {}
     dmarc_where = f"_dmarc.{dmarc.get('policy_domain') or domain}"
     syntax_bad = any(c in by_code for c in ("DMARC_MISSING", "DMARC_MULTIPLE", "DMARC_MALFORMED"))
+    prior_spoof = verdict == "SPOOFABLE"
+    prior_mon = verdict in ("SPOOFABLE", "MONITORING")
+    prior_weak = verdict in ("SPOOFABLE", "MONITORING", "WEAK_ENFORCEMENT")
+    prior_quar = verdict in ("SPOOFABLE", "MONITORING", "WEAK_ENFORCEMENT", "PROTECTED_QUARANTINE")
 
     rules = [
         {
@@ -1593,39 +1601,48 @@ def _explain_verdict_decision(domain: str, scan: dict, verdict_res: dict) -> dic
             "tone": "coral",
             "text": (
                 f"{driver_title} ({driver_code})" if (verdict == "SPOOFABLE" and not syntax_bad and driver_code)
-                else "Baseline check: DMARC has reporting or enforcement, and SPF does not allow +all/?all"
+                else "Baseline check: DMARC has reporting or enforcement, and SPF does not authorize +all"
             ),
             "right": "→ Spoofable (0–24)" if (verdict == "SPOOFABLE" and not syntax_bad) else "0–24",
         },
         {
-            "status": "matched" if verdict == "MONITORED_ONLY" else ("skip" if verdict == "SPOOFABLE" else "pass"),
-            "badge_label": "Matched rule" if verdict == "MONITORED_ONLY" else ("Not reached" if verdict == "SPOOFABLE" else "Pass"),
-            "badge_tone": "sblue" if verdict == "MONITORED_ONLY" else ("neutral" if verdict == "SPOOFABLE" else "sage"),
-            "decided": verdict == "MONITORED_ONLY",
+            "status": "matched" if verdict == "MONITORING" else ("skip" if prior_spoof else "pass"),
+            "badge_label": "Matched rule" if verdict == "MONITORING" else ("Not reached" if prior_spoof else "Pass"),
+            "badge_tone": "sblue" if verdict == "MONITORING" else ("neutral" if prior_spoof else "sage"),
+            "decided": verdict == "MONITORING",
             "tone": "sblue",
-            "text": "Monitor-only check: DMARC policy is p=none with rua= aggregate reporting configured",
-            "right": "→ Monitored only (25–49)" if verdict == "MONITORED_ONLY" else "25–49",
+            "text": "Monitoring check: DMARC policy is p=none with rua= aggregate reporting configured",
+            "right": "→ Monitoring (25–49)" if verdict == "MONITORING" else "25–49",
         },
         {
-            "status": "matched" if verdict == "PARTIALLY_PROTECTED" else ("skip" if verdict in ("SPOOFABLE", "MONITORED_ONLY") else "pass"),
-            "badge_label": "Matched rule" if verdict == "PARTIALLY_PROTECTED" else ("Not reached" if verdict in ("SPOOFABLE", "MONITORED_ONLY") else "Pass"),
-            "badge_tone": "mustard" if verdict == "PARTIALLY_PROTECTED" else ("neutral" if verdict in ("SPOOFABLE", "MONITORED_ONLY") else "sage"),
-            "decided": verdict == "PARTIALLY_PROTECTED",
+            "status": "matched" if verdict == "WEAK_ENFORCEMENT" else ("skip" if prior_mon else "pass"),
+            "badge_label": "Matched rule" if verdict == "WEAK_ENFORCEMENT" else ("Not reached" if prior_mon else "Pass"),
+            "badge_tone": "mustard" if verdict == "WEAK_ENFORCEMENT" else ("neutral" if prior_mon else "sage"),
+            "decided": verdict == "WEAK_ENFORCEMENT",
             "tone": "mustard",
             "text": (
-                f"{driver_title} ({driver_code})" if (verdict == "PARTIALLY_PROTECTED" and driver_code)
-                else "Partial enforcement check (p=quarantine, pct<100, sp=none, or SPF fault)"
+                f"{driver_title} ({driver_code})" if (verdict == "WEAK_ENFORCEMENT" and driver_code)
+                else "Bypass-gap check: pct=100, no sp=none under enforcing p, and no broad-CIDR / weak-DKIM bypass"
             ),
-            "right": "→ Partially protected (50–74)" if verdict == "PARTIALLY_PROTECTED" else "50–74",
+            "right": "→ Weak enforcement (50–69)" if verdict == "WEAK_ENFORCEMENT" else "50–69",
         },
         {
-            "status": "matched" if verdict == "ENFORCED" else "skip",
-            "badge_label": "Matched rule" if verdict == "ENFORCED" else "Not reached",
-            "badge_tone": "sage" if verdict == "ENFORCED" else "neutral",
-            "decided": verdict == "ENFORCED",
+            "status": "matched" if verdict == "PROTECTED_QUARANTINE" else ("skip" if prior_weak else "pass"),
+            "badge_label": "Matched rule" if verdict == "PROTECTED_QUARANTINE" else ("Not reached" if prior_weak else "Pass"),
+            "badge_tone": "teal" if verdict == "PROTECTED_QUARANTINE" else ("neutral" if prior_weak else "sage"),
+            "decided": verdict == "PROTECTED_QUARANTINE",
+            "tone": "teal",
+            "text": "Protected · quarantine: DMARC p=quarantine at pct=100 with no bypass gaps (forgeries sent to spam)",
+            "right": "→ Protected · quarantine (70–89)" if verdict == "PROTECTED_QUARANTINE" else "70–89",
+        },
+        {
+            "status": "matched" if verdict == "PROTECTED_REJECT" else "skip",
+            "badge_label": "Matched rule" if verdict == "PROTECTED_REJECT" else ("Not reached" if prior_quar else "Not matched"),
+            "badge_tone": "sage" if verdict == "PROTECTED_REJECT" else "neutral",
+            "decided": verdict == "PROTECTED_REJECT",
             "tone": "sage",
-            "text": "Full enforcement: DMARC p=reject at pct=100 (no sp=none) with valid SPF (-all or ~all)",
-            "right": "→ Enforced (75–100)" if verdict == "ENFORCED" else "75–100",
+            "text": "Protected · reject: DMARC p=reject at pct=100 with no bypass gaps (forgeries rejected at SMTP)",
+            "right": "→ Protected · reject (90–100)" if verdict == "PROTECTED_REJECT" else "90–100",
         },
     ]
 
@@ -1645,11 +1662,13 @@ def _explain_verdict_decision(domain: str, scan: dict, verdict_res: dict) -> dic
 
     band_tone_map = {
         "SPOOFABLE": ("Spoofable", "coral"),
-        "MONITORED_ONLY": ("Monitored only", "sblue"),
-        "PARTIALLY_PROTECTED": ("Partially protected", "mustard"),
-        "ENFORCED": ("Enforced", "sage"),
+        "MONITORING": ("Monitoring", "sblue"),
+        "WEAK_ENFORCEMENT": ("Weak enforcement", "mustard"),
+        "PROTECTED_QUARANTINE": ("Protected · quarantine", "teal"),
+        "PROTECTED_REJECT": ("Protected · reject", "sage"),
     }
     b_name, b_tone = band_tone_map.get(verdict, ("Unknown", "neutral"))
+    readiness = reject_readiness(verdict_res, scan=scan, inventory=inventory)
 
     dkim_found = (scan.get("dkim") or {}).get("found") or []
     mx_hosts = (scan.get("mx") or {}).get("hosts") or []
@@ -1677,10 +1696,12 @@ def _explain_verdict_decision(domain: str, scan: dict, verdict_res: dict) -> dic
         if mx_hosts else ("Null MX" if (scan.get("mx") or {}).get("null_mx") else "No MX")
     )
     la_val = f"{la_cnt} mail-ready" if la_cnt else ("0 mail-ready" if la_cnt == 0 else "Not checked")
+    ready_tone = "sage" if readiness["status"] in ("already_reject", "ready") else "mustard"
 
     key_facts = [
         ("Domain", domain, "mono", ""),
         ("Verdict", b_name, "", b_tone),
+        ("Ready for p=reject?", readiness["label"], "", ready_tone),
         ("Effective policy", eff_pol, "mono", "" if dmarc.get("found") else "coral"),
         ("Subdomains (sp=)", sp_val, "mono", sp_tone),
         ("Reporting (rua)", rua_val, "mono" if dmarc.get("rua") else "", "" if dmarc.get("rua") else "coral"),
@@ -1703,6 +1724,7 @@ def _explain_verdict_decision(domain: str, scan: dict, verdict_res: dict) -> dic
         "rules": rules,
         "penalties": penalties,
         "key_facts": key_facts,
+        "reject_readiness": readiness,
     }
 
 
@@ -1744,10 +1766,11 @@ async def domain_detail_page(request: Request, domain: str, tab: str = "posture"
             "active_tab": active_tab,
         }, status_code=502)
 
-    decision = await run_in_threadpool(_explain_verdict_decision, norm, scan, verdict)
     inv = await run_in_threadpool(db.latest_global_inventory)
     rua_matches = bool(inv and not inv.get("error") and inventory_matches(norm, inv))
-    plan = build_roadmap(verdict, inventory=(inv if rua_matches else None))
+    matched_inv = inv if rua_matches else None
+    decision = await run_in_threadpool(_explain_verdict_decision, norm, scan, verdict, matched_inv)
+    plan = build_roadmap(verdict, inventory=matched_inv)
     phases = dated_roadmap(plan, date.today())
     watch = await run_in_threadpool(db.get_watch, norm)
     la_ctx, _la_st = await _lookalike_ctx(norm)

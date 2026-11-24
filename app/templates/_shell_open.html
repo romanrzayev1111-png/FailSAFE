@@ -54,8 +54,8 @@
     <div class="fs-sb-group fs-quick-group" aria-label="Quick domain access">
       <div class="fs-sb-head">Domains</div>
       {% for qd in quick_doms %}
-      {% set qcol = 'var(--coral)' if qd.verdict == 'SPOOFABLE' else ('var(--sblue)' if qd.verdict == 'MONITORED_ONLY' else ('var(--mustard)' if qd.verdict == 'PARTIALLY_PROTECTED' else 'var(--sage)')) %}
-      {% set qtx = 'var(--coral-tx)' if qd.verdict == 'SPOOFABLE' else ('var(--sblue-tx)' if qd.verdict == 'MONITORED_ONLY' else ('var(--mustard-tx)' if qd.verdict == 'PARTIALLY_PROTECTED' else 'var(--sage-tx)')) %}
+      {% set qcol = 'var(--coral)' if qd.verdict == 'SPOOFABLE' else ('var(--sblue)' if qd.verdict == 'MONITORING' else ('var(--mustard)' if qd.verdict == 'WEAK_ENFORCEMENT' else ('var(--teal)' if qd.verdict == 'PROTECTED_QUARANTINE' else 'var(--sage)'))) %}
+      {% set qtx = 'var(--coral-tx)' if qd.verdict == 'SPOOFABLE' else ('var(--sblue-tx)' if qd.verdict == 'MONITORING' else ('var(--mustard-tx)' if qd.verdict == 'WEAK_ENFORCEMENT' else ('var(--teal-tx)' if qd.verdict == 'PROTECTED_QUARANTINE' else 'var(--sage-tx)'))) %}
       <a href="/domains/{{ qd.domain }}" class="fs-quick-dom{{ ' on' if active_domain == qd.domain }}" title="{{ qd.domain }} · score {{ qd.score }}">
         <span class="qdot" style="background:{{ qcol }}"></span>
         <span class="qname">{{ qd.domain }}</span>

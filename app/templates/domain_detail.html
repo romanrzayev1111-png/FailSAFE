@@ -98,6 +98,31 @@
             {% endif %}
           </section>
 
+          <!-- Separate operational indicator: Ready for p=reject? -->
+          {% set rr = decision.reject_readiness %}
+          {% set rr_tone = 'sage' if rr.status in ('already_reject', 'ready') else 'mustard' %}
+          <section id="sec-readiness" class="panel panel-pad" style="display:flex;flex-direction:column;gap:8px">
+            <div class="panel-head" style="margin-bottom:0">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <h2 class="panel-title">Ready for p=reject?</h2>
+                <span class="badge {{ rr_tone }}"><span class="dot"></span>{{ rr.label }}</span>
+              </div>
+              <span class="cap-12">Operational readiness · separate from Protection verdict</span>
+            </div>
+            {% if rr.status == 'already_reject' %}
+            <p class="body-14 tx-2" style="margin:0">This domain already enforces <span class="mono">p=reject</span> at <span class="mono">100%</span> with no active SPF faults.</p>
+            {% elif rr.status == 'ready' %}
+            <p class="body-14 tx-2" style="margin:0">SPF, DKIM, and uploaded DMARC aggregate (RUA) reports show all legitimate sending sources pass alignment — safe to tighten DMARC to <span class="mono">p=reject</span>.</p>
+            {% else %}
+            <p class="body-14 tx-2" style="margin:0">Moving to <span class="mono">p=reject</span> before resolving the items below could disrupt legitimate mail:</p>
+            <ul class="body-14 tx-2" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px">
+              {% for r_why in rr.reasons %}
+              <li>{{ r_why }}</li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+          </section>
+
           <!-- IOCtopus-inspired panel: How this verdict was decided -->
           <section id="sec-decision" class="panel panel-pad">
             <div class="panel-head">
@@ -148,18 +173,20 @@
               </div>
               <div class="bands-bar">
                 <span style="background:var(--coral);{{ '' if decision.verdict == 'SPOOFABLE' else 'opacity:.52' }}"></span>
-                <span style="background:var(--sblue);{{ '' if decision.verdict == 'MONITORED_ONLY' else 'opacity:.52' }}"></span>
-                <span style="background:var(--mustard);{{ '' if decision.verdict == 'PARTIALLY_PROTECTED' else 'opacity:.52' }}"></span>
-                <span style="background:var(--sage);{{ '' if decision.verdict == 'ENFORCED' else 'opacity:.52' }}"></span>
+                <span style="background:var(--sblue);{{ '' if decision.verdict == 'MONITORING' else 'opacity:.52' }}"></span>
+                <span style="background:var(--mustard);{{ '' if decision.verdict == 'WEAK_ENFORCEMENT' else 'opacity:.52' }}"></span>
+                <span style="background:var(--teal);{{ '' if decision.verdict == 'PROTECTED_QUARANTINE' else 'opacity:.52' }}"></span>
+                <span style="background:var(--sage);{{ '' if decision.verdict == 'PROTECTED_REJECT' else 'opacity:.52' }}"></span>
                 {% if decision.score is not none %}
                 <div class="band-marker" style="left:{{ decision.score }}%"><i></i></div>
                 {% endif %}
               </div>
               <div class="bands-labels">
                 <div><span class="mono">0–24</span><strong>Spoofable</strong></div>
-                <div><span class="mono">25–49</span><strong>Monitored only</strong></div>
-                <div><span class="mono">50–74</span><strong>Partially protected</strong></div>
-                <div><span class="mono">75–100</span><strong>Enforced</strong></div>
+                <div><span class="mono">25–49</span><strong>Monitoring</strong></div>
+                <div><span class="mono">50–69</span><strong>Weak enf.</strong></div>
+                <div><span class="mono">70–89</span><strong>Protected · q</strong></div>
+                <div><span class="mono">90–100</span><strong>Protected · r</strong></div>
               </div>
             </div>
           </section>
@@ -600,7 +627,7 @@
           </div>
         </div>
         <div class="cap-12" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--divider)">
-          Why <span class="mono">p=quarantine</span> is classed as Partially protected: forged messages still land in spam folders. <a href="/how-verdicts-work" class="link">Read more</a>
+          Under RFC 7489, <span class="mono">p=quarantine</span> at <span class="mono">100%</span> is active protection (forgeries sent to spam). <a href="/how-verdicts-work" class="link">How verdicts work</a>
         </div>
       </section>
 
@@ -622,6 +649,7 @@
         </div>
         <ul class="toc-list" id="dom-toc">
           <li><a href="#sec-headline">Posture summary &amp; fix</a></li>
+          <li><a href="#sec-readiness">Ready for p=reject?</a></li>
           <li><a href="#sec-decision">How verdict was decided</a></li>
           <li><a href="#sec-findings">Findings ({{ verdict.reason_chain|length }})</a></li>
           <li><a href="#sec-records">Published DNS records</a></li>

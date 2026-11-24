@@ -32,19 +32,14 @@ from app.smtp_demo import (
     run_local_demo,
     verify_challenge,
 )
+from app.verdict import VERDICT_LABELS, VERDICTS
 
 BAKU = ZoneInfo("Asia/Baku")
 STYLE = Path(__file__).with_suffix(".css")
 DEMO_XML = Path(__file__).resolve().parents[1] / "fixtures" / "yahoo.com!northwind.example!1794960000!1795046399.xml"
-VERDICTS = ("SPOOFABLE", "MONITORED_ONLY", "PARTIALLY_PROTECTED", "ENFORCED")
+
 # Chart marks use the validated mark steps from failsafe.css (dataviz validator, dark surface).
 BUCKET_MARKS = {"AUTHORIZED": "#33D17A", "FORWARDER": "#3A80E4", "UNAUTHORIZED": "#FF4F5E", "UNKNOWN": "#F2B52E"}
-VERDICT_LABELS = {
-    "SPOOFABLE": "Spoofable",
-    "MONITORED_ONLY": "Monitored",
-    "PARTIALLY_PROTECTED": "Partial",
-    "ENFORCED": "Enforced",
-}
 BUCKET_LABELS = {
     "AUTHORIZED": "Authorized",
     "FORWARDER": "Forwarder",

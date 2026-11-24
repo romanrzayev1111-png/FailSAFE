@@ -47,7 +47,7 @@ def test_explain_verdict_decision_matches_verdict_engine_across_all_bands():
             ),
             "SPOOFABLE",
         ),
-        # 3. MONITORED_ONLY (p=none with rua=)
+        # 3. MONITORING (p=none with rua=)
         (
             "monitored.example",
             make_scan(
@@ -58,9 +58,21 @@ def test_explain_verdict_decision_matches_verdict_engine_across_all_bands():
                 domain="monitored.example",
                 dkim=(),
             ),
-            "MONITORED_ONLY",
+            "MONITORING",
         ),
-        # 4. PARTIALLY_PROTECTED (p=quarantine)
+        # 4. WEAK_ENFORCEMENT (p=reject with sp=none bypass gap)
+        (
+            "weaksp.example",
+            make_scan(
+                dns={
+                    "weaksp.example": ["v=spf1 ip4:203.0.113.10 -all"],
+                    "_dmarc.weaksp.example": ["v=DMARC1; p=reject; sp=none; rua=mailto:dmarc@weaksp.example"],
+                },
+                domain="weaksp.example",
+            ),
+            "WEAK_ENFORCEMENT",
+        ),
+        # 5. PROTECTED_QUARANTINE (p=quarantine at pct=100, no bypass gaps)
         (
             "quar.example",
             make_scan(
@@ -70,9 +82,9 @@ def test_explain_verdict_decision_matches_verdict_engine_across_all_bands():
                 },
                 domain="quar.example",
             ),
-            "PARTIALLY_PROTECTED",
+            "PROTECTED_QUARANTINE",
         ),
-        # 5. ENFORCED (p=reject + -all + DKIM + MTA-STS)
+        # 6. PROTECTED_REJECT (p=reject + -all + DKIM + MTA-STS)
         (
             "enforced.example",
             make_scan(
@@ -83,7 +95,7 @@ def test_explain_verdict_decision_matches_verdict_engine_across_all_bands():
                 },
                 domain="enforced.example",
             ),
-            "ENFORCED",
+            "PROTECTED_REJECT",
         ),
     ]
 
@@ -228,7 +240,8 @@ def test_planned_pages_how_verdicts_work_reports_settings_and_first_login():
 
             how = await c2.get("/how-verdicts-work")
             assert how.status_code == 200
-            assert 'Why p=quarantine is classed as "Partially protected"' in how.text
+            assert "Why p=quarantine is Protected" in how.text
+            assert "Ready for p=reject?" in how.text
             assert not FORBIDDEN.search(how.text)
 
             for slug in ("email-analysis", "inbox-triage", "attachments", "credential-leaks", "integrations"):

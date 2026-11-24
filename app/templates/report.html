@@ -120,7 +120,8 @@
     </aside>
   </div>
 {% else %}
-  {% set v_tone = 'coral' if verdict.verdict == 'SPOOFABLE' else ('sblue' if verdict.verdict == 'MONITORED_ONLY' else ('mustard' if verdict.verdict == 'PARTIALLY_PROTECTED' else 'sage')) %}
+  {% set v_tone = 'coral' if verdict.verdict == 'SPOOFABLE' else ('sblue' if verdict.verdict == 'MONITORING' else ('mustard' if verdict.verdict == 'WEAK_ENFORCEMENT' else ('teal' if verdict.verdict == 'PROTECTED_QUARANTINE' else 'sage'))) %}
+  {% set v_lbl = verdict_labels.get(verdict.verdict, verdict.verdict.replace('_', ' ')|capitalize) %}
   <div class="tpl-reading-grid">
     <div class="tpl-reading-main">
       <!-- 1. Cover + executive summary -->
@@ -131,7 +132,7 @@
           {%- if input and input|lower != domain %} · requested as {{ input }}{% endif %}</div>
 
         <div class="fs-verdict avoid-break st-{{ verdict.verdict }}" style="margin-top:14px">
-          <div class="word">{{ verdict.verdict.replace('_', ' ')|capitalize }}</div>
+          <div class="word">{{ v_lbl }}</div>
           <div class="body">
             <div class="sum">{{ verdict.summary }}</div>
             {% set counts = {} %}
@@ -298,7 +299,10 @@
         </div>
         <div class="kf-list">
           <div class="kf-row"><span class="kf-k">Domain</span><span class="kf-v mono">{{ domain }}</span></div>
-          <div class="kf-row"><span class="kf-k">Verdict</span><span class="kf-v" style="color:var(--{{ v_tone }}-tx)">{{ verdict.verdict.replace('_', ' ')|capitalize }}</span></div>
+          <div class="kf-row"><span class="kf-k">Verdict</span><span class="kf-v" style="color:var(--{{ v_tone }}-tx)">{{ v_lbl }}</span></div>
+          {% if reject_readiness is defined and reject_readiness %}
+          <div class="kf-row"><span class="kf-k">Ready for p=reject?</span><span class="kf-v" style="color:var(--{{ 'sage' if reject_readiness.status in ('already_reject', 'ready') else 'mustard' }}-tx)">{{ reject_readiness.label }}</span></div>
+          {% endif %}
           {% if score is defined and score is not none %}
           <div class="kf-row"><span class="kf-k">Posture score</span><span class="kf-v mono" style="color:var(--{{ v_tone }}-tx)">{{ score }} / 100</span></div>
           {% endif %}

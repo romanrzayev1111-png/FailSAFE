@@ -544,7 +544,7 @@ def test_reset_demo_data_preserves_operator_credentials_and_sessions(monkeypatch
     raw_token, _csrf, _ = auth.create_session(user["id"])
 
     # Populate demo domain data + lockout state
-    db.save_scan("example.com", {"domain": "example.com"}, {"verdict": "ENFORCED", "score": 99, "findings": []})
+    db.save_scan("example.com", {"domain": "example.com"}, {"verdict": "PROTECTED_REJECT", "score": 99, "findings": []})
     db.add_monitored("example.com")
     auth.record_login_failure("127.0.0.1", "admin")
     assert len(db.portfolio()) == 1

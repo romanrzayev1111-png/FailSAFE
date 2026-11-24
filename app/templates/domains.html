@@ -24,9 +24,10 @@
       <select id="v-filter" class="ctrl" aria-label="Filter by verdict">
         <option value="">Verdict: All</option>
         <option value="SPOOFABLE">Verdict: Spoofable</option>
-        <option value="MONITORED_ONLY">Verdict: Monitored only</option>
-        <option value="PARTIALLY_PROTECTED">Verdict: Partially protected</option>
-        <option value="ENFORCED">Verdict: Enforced</option>
+        <option value="MONITORING">Verdict: Monitoring</option>
+        <option value="WEAK_ENFORCEMENT">Verdict: Weak enforcement</option>
+        <option value="PROTECTED_QUARANTINE">Verdict: Protected · quarantine</option>
+        <option value="PROTECTED_REJECT">Verdict: Protected · reject</option>
         <option value="ERROR">Scan errors</option>
       </select>
     </div>
@@ -188,12 +189,13 @@
     return n;
   };
 
-  const RISK = { SPOOFABLE: 0, MONITORED_ONLY: 1, PARTIALLY_PROTECTED: 2, ENFORCED: 3 };
+  const RISK = { SPOOFABLE: 0, MONITORING: 1, WEAK_ENFORCEMENT: 2, PROTECTED_QUARANTINE: 3, PROTECTED_REJECT: 4 };
   const VMETA = {
     SPOOFABLE: ["Spoofable", "coral"],
-    MONITORED_ONLY: ["Monitored only", "sblue"],
-    PARTIALLY_PROTECTED: ["Partially protected", "mustard"],
-    ENFORCED: ["Enforced", "sage"],
+    MONITORING: ["Monitoring", "sblue"],
+    WEAK_ENFORCEMENT: ["Weak enforcement", "mustard"],
+    PROTECTED_QUARANTINE: ["Protected · quarantine", "teal"],
+    PROTECTED_REJECT: ["Protected · reject", "sage"],
   };
 
   let allDomains = [];
@@ -278,9 +280,10 @@
 
   function plainHeadline(d) {
     if (d.verdict === "SPOOFABLE") return `Anyone can send email as ${d.domain}`;
-    if (d.verdict === "MONITORED_ONLY") return `${d.domain} collects DMARC reports, but does not block forged mail`;
-    if (d.verdict === "PARTIALLY_PROTECTED") return `${d.domain} enforces DMARC with gaps (${d.policy || "partial"})`;
-    if (d.verdict === "ENFORCED") return `${d.domain} enforces DMARC p=reject`;
+    if (d.verdict === "MONITORING") return `${d.domain} collects DMARC reports, but does not block forged mail`;
+    if (d.verdict === "WEAK_ENFORCEMENT") return `${d.domain} enforces DMARC with gaps (${d.policy || "partial"})`;
+    if (d.verdict === "PROTECTED_QUARANTINE") return `Forged mail as ${d.domain} is sent to spam (p=quarantine)`;
+    if (d.verdict === "PROTECTED_REJECT") return `${d.domain} enforces DMARC p=reject`;
     return d.error || "Scan error";
   }
 

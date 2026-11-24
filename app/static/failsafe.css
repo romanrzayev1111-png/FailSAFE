@@ -51,6 +51,7 @@
   --orange: #D9824C;   --orange-tx: #EEA06E;   --orange-bg: rgba(217, 130, 76, 0.14);
   --mustard: #CFA846;  --mustard-tx: #E4C26B;  --mustard-bg: rgba(207, 168, 70, 0.14);
   --sblue: #7AA6D6;    --sblue-tx: #8FB7E3;    --sblue-bg: rgba(122, 166, 214, 0.14);
+  --teal: #4FA89B;     --teal-tx: #6EC2B6;     --teal-bg: rgba(79, 168, 155, 0.14);
   --sage: #58B592;     --sage-tx: #74C9A7;     --sage-bg: rgba(88, 181, 146, 0.14);
   --neutral: #8A8F99;  --neutral-tx: #C5C9D1;  --neutral-bg: rgba(138, 143, 153, 0.14);
 
@@ -684,9 +685,10 @@ a.kpi-tile:hover { border-color: var(--line-2); }
 
 /* ---------------------------------------------------------------- Badges, Urgency Dots & Solid Score Squares */
 .st-SPOOFABLE, .b-UNAUTHORIZED, .r-fail, .r-permerror, .o-deliver { --st: var(--coral); --st-tx: var(--coral-tx); --st-bg: var(--coral-bg); }
-.st-PARTIALLY_PROTECTED, .b-UNKNOWN, .r-softfail, .r-neutral, .o-quarantine { --st: var(--mustard); --st-tx: var(--mustard-tx); --st-bg: var(--mustard-bg); }
-.st-MONITORED_ONLY, .b-FORWARDER { --st: var(--sblue); --st-tx: var(--sblue-tx); --st-bg: var(--sblue-bg); }
-.st-ENFORCED, .b-AUTHORIZED, .r-pass, .o-reject { --st: var(--sage); --st-tx: var(--sage-tx); --st-bg: var(--sage-bg); }
+.st-WEAK_ENFORCEMENT, .st-PARTIALLY_PROTECTED, .b-UNKNOWN, .r-softfail, .r-neutral, .o-quarantine { --st: var(--mustard); --st-tx: var(--mustard-tx); --st-bg: var(--mustard-bg); }
+.st-MONITORING, .st-MONITORED_ONLY, .b-FORWARDER { --st: var(--sblue); --st-tx: var(--sblue-tx); --st-bg: var(--sblue-bg); }
+.st-PROTECTED_QUARANTINE { --st: var(--teal); --st-tx: var(--teal-tx); --st-bg: var(--teal-bg); }
+.st-PROTECTED_REJECT, .st-ENFORCED, .b-AUTHORIZED, .r-pass, .o-reject { --st: var(--sage); --st-tx: var(--sage-bg); --st-tx: var(--sage-tx); --st-bg: var(--sage-bg); }
 .r-none, .r-temperror, .st-none { --st: var(--neutral); --st-tx: var(--neutral-tx); --st-bg: var(--neutral-bg); }
 .st-tx { color: var(--st-tx, var(--tx)); }
 
@@ -717,6 +719,8 @@ a.kpi-tile:hover { border-color: var(--line-2); }
 .badge.mustard .dot, .fs-badge.warn .fs-b-dot { background: var(--mustard); }
 .badge.sblue, .fs-badge.info     { background: var(--sblue-bg);   color: var(--sblue-tx); }
 .badge.sblue .dot, .fs-badge.info .fs-b-dot { background: var(--sblue); }
+.badge.teal                      { background: var(--teal-bg);    color: var(--teal-tx); }
+.badge.teal .dot                 { background: var(--teal); }
 .badge.sage, .fs-badge.ok        { background: var(--sage-bg);    color: var(--sage-tx); }
 .badge.sage .dot, .fs-badge.ok .fs-b-dot { background: var(--sage); }
 .badge.neutral, .fs-badge.neutral { background: var(--neutral-bg); color: var(--neutral-tx); }
@@ -774,6 +778,7 @@ a.kpi-tile:hover { border-color: var(--line-2); }
 .score-sq.coral   { background: var(--coral); }
 .score-sq.mustard { background: var(--mustard); }
 .score-sq.sblue   { background: var(--sblue); }
+.score-sq.teal    { background: var(--teal); }
 .score-sq.sage    { background: var(--sage); }
 .score-sq.neutral { background: var(--neutral); }
 
@@ -954,6 +959,7 @@ table.qtbl th.r, table.qtbl td.r, table.fs-table th.r, table.fs-table td.r { tex
 .rule-row.decided.coral   { background: rgba(224, 117, 112, 0.08); border-left-color: var(--coral); }
 .rule-row.decided.sblue   { background: rgba(122, 166, 214, 0.08); border-left-color: var(--sblue); }
 .rule-row.decided.mustard { background: rgba(207, 168, 70, 0.08);  border-left-color: var(--mustard); }
+.rule-row.decided.teal    { background: rgba(79, 168, 155, 0.08);  border-left-color: var(--teal); }
 .rule-row.decided.sage    { background: rgba(88, 181, 146, 0.08);  border-left-color: var(--sage); }
 
 .contrib-list { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider); }
@@ -973,7 +979,7 @@ table.qtbl th.r, table.qtbl td.r, table.fs-table th.r, table.fs-table td.r { tex
 .bands-bar {
   position: relative;
   display: grid;
-  grid-template-columns: 25fr 25fr 25fr 25fr;
+  grid-template-columns: 24.5fr 25fr 20fr 20fr 10.5fr;
   gap: 3px;
   height: 10px;
   margin-top: 8px;
@@ -998,7 +1004,7 @@ table.qtbl th.r, table.qtbl td.r, table.fs-table th.r, table.fs-table td.r { tex
 }
 .bands-labels {
   display: grid;
-  grid-template-columns: 25fr 25fr 25fr 25fr;
+  grid-template-columns: 24.5fr 25fr 20fr 20fr 10.5fr;
   gap: 3px;
   margin-top: 7px;
   font-size: 11px;
