@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Overview — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+  <script src="/static/vendor/chart.umd.min.js" defer></script>
+</head>
+<body>
+{% set active = 'overview' %}
+{% set crumb = 'Overview' %}
+{% include "_shell_open.html" %}
+
+<main class="fs-page tpl-dashboard">
+  <div class="page-bar">
+    <div class="page-bar-left">
+      <h1 class="page-title">Overview</h1>
+      <div style="display:inline-flex;align-items:center;gap:7px">
+        <span class="cap-12">Global time range</span>
+        <div class="seg" id="range-seg" role="group" aria-label="Global time range">
+          <button type="button" data-range="24h" class="on">24h</button>
+          <button type="button" data-range="7d">7d</button>
+          <button type="button" data-range="30d">30d</button>
+        </div>
+      </div>
+    </div>
+    <div class="page-bar-right">
+      <span id="last-refresh" class="cap-12">Loading…</span>
+      <button type="button" id="refresh-btn" class="btn icon-only" title="Refresh overview" aria-label="Refresh overview">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      </button>
+      <a href="/domains#scan" class="btn primary">Scan domain</a>
+    </div>
+  </div>
+
+  <div id="ov-error" class="fs-error hidden" role="alert"></div>
+
+  <!-- Row 1: 4 Splunk Dashboard Studio KPI tiles -->
+  <section class="kpi-grid" aria-label="Key posture indicators">
+    <a class="kpi-tile" id="kpi-spoof" href="/domains?verdict=SPOOFABLE">
+      <div class="kpi-top"><h2 class="panel-title">Spoofable domains</h2></div>
+      <div class="kpi-mid">
+        <span class="kpi-num" id="kpi-spoof-val">—</span>
+        <span class="kpi-delta hidden" id="kpi-spoof-delta"></span>
+      </div>
+      <div class="kpi-sub" id="kpi-spoof-sub">Loading portfolio…</div>
+      <svg class="kpi-spark" id="spark-spoof" viewBox="0 0 300 34" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </a>
+
+    <a class="kpi-tile" id="kpi-mean" href="/domains">
+      <div class="kpi-top"><h2 class="panel-title">Mean posture score</h2></div>
+      <div class="kpi-mid">
+        <span class="kpi-num" id="kpi-mean-val">—</span>
+        <span class="kpi-delta hidden" id="kpi-mean-delta"></span>
+      </div>
+      <div class="kpi-sub" id="kpi-mean-sub">Out of 100</div>
+      <svg class="kpi-spark" id="spark-mean" viewBox="0 0 300 34" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </a>
+
+    <a class="kpi-tile" id="kpi-rua" href="/senders">
+      <div class="kpi-top"><h2 class="panel-title">DMARC pass rate</h2></div>
+      <div class="kpi-mid">
+        <span class="kpi-num" id="kpi-rua-val">—</span>
+      </div>
+      <div class="kpi-sub" id="kpi-rua-sub">No RUA reports uploaded</div>
+      <svg class="kpi-spark" id="spark-rua" viewBox="0 0 300 34" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </a>
+
+    <a class="kpi-tile" id="kpi-drift" href="/monitoring">
+      <div class="kpi-top"><h2 class="panel-title">Unacknowledged drift</h2></div>
+      <div class="kpi-mid">
+        <span class="kpi-num" id="kpi-drift-val">0</span>
+        <span class="kpi-delta hidden" id="kpi-drift-delta"></span>
+      </div>
+      <div class="kpi-sub" id="kpi-drift-sub">No open drift alerts</div>
+      <svg class="kpi-spark" id="spark-drift" viewBox="0 0 300 34" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </a>
+  </section>
+
+  <!-- Row 2: Wide time-series chart + Verdict distribution horizontal stacked bar -->
+  <section class="charts-row">
+    <div class="panel panel-pad">
+      <div class="panel-head">
+        <h2 class="panel-title">Posture score over time</h2>
+        <span class="cap-12" id="trend-meta">—</span>
+      </div>
+      <div id="trend-empty" class="cap-12 hidden" style="padding:36px 0">No scan history in the selected window yet. Scan or watch a domain to track posture over time.</div>
+      <div id="trend-box" style="position:relative;height:205px;width:100%">
+        <canvas id="ch-trend" aria-label="Posture score over time"></canvas>
+      </div>
+    </div>
+
+    <div class="panel panel-pad">
+      <div class="panel-head">
+        <h2 class="panel-title">Verdict distribution</h2>
+        <span class="cap-12" id="dist-meta">0 domains</span>
+      </div>
+      <div class="hbar" id="dist-bar" role="img" aria-label="Domain verdict distribution"></div>
+      <div class="hbar-legend" id="dist-legend"></div>
+    </div>
+  </section>
+
+  <!-- Row 3: Needs attention queue table (max 5 rows + View all) -->
+  <section class="panel panel-pad" style="padding-bottom:6px">
+    <div class="panel-head" style="margin-bottom:8px">
+      <div style="display:flex;align-items:center;gap:8px">
+        <h2 class="panel-title">Needs attention</h2>
+        <span class="count-pill" id="attn-count">0</span>
+      </div>
+      <a href="/monitoring" class="link">View all</a>
+    </div>
+    <div id="attn-empty" class="cap-12 hidden" style="padding:12px 0 14px">No open drift alerts, spoofable domains, unauthorized senders, or mail-ready lookalikes require action.</div>
+    <div id="attn-wrap" class="table-wrap" style="border-bottom:0">
+      <table class="qtbl">
+        <colgroup>
+          <col style="width:12%">
+          <col style="width:16%">
+          <col style="width:13%">
+          <col style="width:40%">
+          <col style="width:10%">
+          <col style="width:9%">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Urgency <span class="sort">▾</span></th>
+            <th>Entity</th>
+            <th>Category</th>
+            <th>Summary</th>
+            <th>Detected</th>
+            <th class="r">Action</th>
+          </tr>
+        </thead>
+        <tbody id="attn-rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+{% include "_shell_close.html" %}
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const fmt = (n) => (n == null ? "—" : Number(n).toLocaleString("en-US"));
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  };
+
+  let activeRange = "24h";
+  let trendChart = null;
+  let inFlight = false;
+
+  function drawSpark(svgEl, values, stroke, fill) {
+    const ns = "http://www.w3.org/2000/svg";
+    svgEl.replaceChildren();
+    const pts = values && values.length >= 2 ? values : [0.5, 0.5];
+    const min = Math.min(...pts), max = Math.max(...pts);
+    const span = max - min || 1;
+    const coords = pts.map((v, i) => {
+      const x = (i / (pts.length - 1)) * 300;
+      const y = max === min ? 22 : (30 - ((v - min) / span) * 22);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    const poly = document.createElementNS(ns, "polygon");
+    poly.setAttribute("points", `0,34 ${coords.join(" ")} 300,34`);
+    poly.setAttribute("fill", fill);
+    const line = document.createElementNS(ns, "polyline");
+    line.setAttribute("points", coords.join(" "));
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke", stroke);
+    line.setAttribute("stroke-width", "1.5");
+    svgEl.append(poly, line);
+  }
+
+  function relTime(iso) {
+    if (!iso) return "Snapshot";
+    const diff = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
+    if (diff < 60) return `${diff}s ago`;
+    if (diff < 3600) return `${Math.round(diff / 60)}m ago`;
+    if (diff < 86400) return `${Math.round(diff / 3600)}h ago`;
+    return iso.slice(0, 10);
+  }
+
+  function renderDist(p) {
+    const total = Math.max(1, p.total || 0);
+    $("dist-meta").textContent = `${p.total || 0} domain${p.total === 1 ? "" : "s"}`;
+    const bar = $("dist-bar");
+    const leg = $("dist-legend");
+    bar.replaceChildren();
+    leg.replaceChildren();
+    const specs = [
+      ["ENFORCED", "Enforced (p=reject)", "var(--sage)", ""],
+      ["PARTIALLY_PROTECTED", "Partially protected", "var(--mustard)", ""],
+      ["MONITORED_ONLY", "Monitored only", "var(--sblue)", ""],
+      ["SPOOFABLE", "Spoofable", "var(--coral)", "var(--coral-tx)"],
+    ];
+    specs.forEach(([key, lbl, col, valCol]) => {
+      const n = (p.counts && p.counts[key]) || 0;
+      const pct = p.total ? Math.round((n / total) * 100) : 0;
+      if (n > 0) {
+        const seg = el("div");
+        seg.style.width = `${(n / total * 100).toFixed(2)}%`;
+        seg.style.background = col;
+        seg.title = `${lbl}: ${n} (${pct}%)`;
+        bar.append(seg);
+      }
+      const row = el("div", "hbar-row");
+      const left = el("span");
+      const sw = el("i", "swatch"); sw.style.background = col;
+      left.append(sw, document.createTextNode(lbl));
+      const right = el("span", "num");
+      const st = el("strong", "", String(n));
+      if (valCol && n > 0) st.style.color = valCol;
+      const ps = el("span", "tx-3", ` (${pct}%)`);
+      right.append(st, ps);
+      row.append(left, right);
+      leg.append(row);
+    });
+  }
+
+  function renderTrend(tr, meanScore) {
+    const empty = $("trend-empty");
+    const box = $("trend-box");
+    const meta = $("trend-meta");
+    if (!tr || !tr.points || !tr.points.length) {
+      if (trendChart) { trendChart.destroy(); trendChart = null; }
+      meta.textContent = `No scans in ${activeRange}`;
+      empty.classList.remove("hidden");
+      box.classList.add("hidden");
+      return;
+    }
+    empty.classList.add("hidden");
+    box.classList.remove("hidden");
+    const deltaTxt = tr.delta != null ? ` (${tr.prev_score} → ${tr.last_score})` : ` (score ${tr.last_score})`;
+    meta.textContent = `${tr.domain}${deltaTxt}${meanScore != null ? " · Portfolio mean " + meanScore.toFixed(1) : ""}`;
+
+    if (typeof Chart === "undefined") return;
+    if (trendChart) trendChart.destroy();
+    const labels = tr.points.map((pt) => pt.scanned_at.slice(5, 16).replace("T", " "));
+    const values = tr.points.map((pt) => pt.score);
+
+    const thresholdPlugin = {
+      id: "verdictThresholdLines",
+      beforeDatasetsDraw(chart) {
+        const { ctx, chartArea: a, scales: { y } } = chart;
+        ctx.save();
+        [
+          [75, "Enforced"],
+          [50, "Partially protected"],
+          [25, "Monitored only"],
+          [0, "Spoofable"],
+        ].forEach(([val, name]) => {
+          const py = y.getPixelForValue(val);
+          if (val > 0) {
+            ctx.strokeStyle = "#2A2D34";
+            ctx.lineWidth = 1;
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath(); ctx.moveTo(a.left, py); ctx.lineTo(a.right, py); ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          ctx.fillStyle = "#8A8F99";
+          ctx.font = "400 10.5px Inter, sans-serif";
+          ctx.textAlign = "right";
+          ctx.fillText(name, a.right - 4, py - 5);
+        });
+        if (meanScore != null) {
+          const my = y.getPixelForValue(meanScore);
+          ctx.strokeStyle = "rgba(160, 165, 174, 0.35)";
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(a.left, my); ctx.lineTo(a.right, my); ctx.stroke();
+        }
+        ctx.restore();
+      },
+    };
+
+    trendChart = new Chart($("ch-trend").getContext("2d"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [{
+          data: values,
+          stepped: true,
+          borderColor: "#D8DCE3",
+          borderWidth: 2,
+          fill: false,
+          pointRadius: values.length <= 16 ? 3 : 1.5,
+          pointBackgroundColor: values.map((v) => v < 25 ? "#E07570" : "#D8DCE3"),
+          pointBorderWidth: 0,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "#181A1E",
+            borderColor: "#2A2D34",
+            borderWidth: 1,
+            titleColor: "#EDEDEF",
+            bodyColor: "#A0A5AE",
+            callbacks: { label: (ctx) => `Score: ${ctx.parsed.y} / 100` },
+          },
+        },
+        scales: {
+          x: {
+            grid: { color: "rgba(42, 45, 52, 0.35)" },
+            ticks: { color: "#8A8F99", font: { family: "Inter, sans-serif", size: 11 }, maxTicksLimit: 5 },
+          },
+          y: {
+            min: 0,
+            max: 100,
+            ticks: { stepSize: 25, color: "#8A8F99", font: { family: "Inter, sans-serif", size: 11 } },
+            grid: { display: false },
+          },
+        },
+      },
+      plugins: [thresholdPlugin],
+    });
+  }
+
+  function renderAttention(data) {
+    const items = [];
+    const driftEvs = ((data.drift && data.drift.events) || []).filter((e) => !e.acknowledged_at);
+    const p = data.portfolio || {};
+    const spoofDoms = (p.domains || []).filter((d) => d.verdict === "SPOOFABLE");
+    const rua = data.rua;
+    const la = (data.lookalikes && data.lookalikes.primary) || null;
+
+    // Prioritise diverse top actionable items (max 5 rows)
+    driftEvs.slice(0, 2).forEach((ev) => {
+      const sevMap = { critical: ["crit", "Critical", "coral"], high: ["high", "High", "orange"], medium: ["med", "Medium", "mustard"], low: ["low", "Low", "sblue"] };
+      const [uCls, uLbl, bTone] = sevMap[ev.severity] || ["info", "Info", "neutral"];
+      items.push({
+        uCls, uLbl, entity: ev.domain, entityHref: "/domains/" + encodeURIComponent(ev.domain), entityMono: false,
+        cat: "Drift", catTone: bTone,
+        summary: ev.description,
+        when: relTime(ev.detected_at),
+        ackId: ev.id,
+        actionLabel: "Ack",
+        actionHref: null,
+      });
+    });
+
+    spoofDoms.slice(0, 2).forEach((d) => {
+      items.push({
+        uCls: "crit", uLbl: "Critical", entity: d.domain, entityHref: "/domains/" + encodeURIComponent(d.domain), entityMono: false,
+        cat: "Posture", catTone: "coral",
+        summary: `Anyone can send email as ${d.domain} — DMARC ${d.policy || "missing"}`,
+        when: relTime(d.scanned_at),
+        ackId: null,
+        actionLabel: "View fix",
+        actionHref: "/domains/" + encodeURIComponent(d.domain),
+      });
+    });
+
+    if (rua && rua.unauthorized_senders > 0) {
+      const unauthVol = ((rua.buckets && rua.buckets.UNAUTHORIZED) || {}).volume || 0;
+      const pDom = (rua.policy_domains && rua.policy_domains[0]) || "RUA";
+      items.push({
+        uCls: "med", uLbl: "Medium", entity: `${rua.unauthorized_senders} source${rua.unauthorized_senders === 1 ? "" : "s"}`, entityHref: "/senders", entityMono: true,
+        cat: "RUA sender", catTone: "mustard",
+        summary: `${fmt(unauthVol)} unauthorized messages for ${pDom} failed SPF and DKIM`,
+        when: (rua.date_range && rua.date_range.end ? rua.date_range.end.slice(0, 10) : "Report"),
+        ackId: null,
+        actionLabel: "Inspect",
+        actionHref: "/senders",
+      });
+    }
+
+    if (la && la.mail_ready > 0) {
+      items.push({
+        uCls: "med", uLbl: "Medium", entity: la.domain, entityHref: `/domains/${encodeURIComponent(la.domain)}?tab=lookalikes`, entityMono: false,
+        cat: "Lookalikes", catTone: "mustard",
+        summary: `${la.mail_ready} lookalike domain${la.mail_ready === 1 ? "" : "s"} resolve in DNS with active MX records`,
+        when: "Snapshot",
+        ackId: null,
+        actionLabel: "Review",
+        actionHref: `/domains/${encodeURIComponent(la.domain)}?tab=lookalikes`,
+      });
+    }
+
+    const top5 = items.slice(0, 5);
+    $("attn-count").textContent = String(top5.length);
+    $("attn-empty").classList.toggle("hidden", top5.length > 0);
+    $("attn-wrap").classList.toggle("hidden", top5.length === 0);
+
+    $("attn-rows").replaceChildren(...top5.map((it) => {
+      const tr = el("tr");
+      const tdUrg = el("td");
+      const spUrg = el("span", "urg " + it.uCls);
+      spUrg.append(el("i"), document.createTextNode(it.uLbl));
+      tdUrg.append(spUrg);
+
+      const tdEnt = el("td");
+      const aEnt = el("a", "link trunc" + (it.entityMono ? " mono" : ""), it.entity);
+      aEnt.href = it.entityHref;
+      if (!it.entityMono) aEnt.style.fontWeight = "600";
+      tdEnt.append(aEnt);
+
+      const tdCat = el("td");
+      tdCat.append(el("span", "badge " + it.catTone, it.cat));
+
+      const tdSum = el("td");
+      const spSum = el("span", "trunc", it.summary);
+      spSum.title = it.summary;
+      tdSum.append(spSum);
+
+      const tdWhen = el("td", "tx-2", it.when);
+
+      const tdAct = el("td", "r");
+      if (it.ackId != null) {
+        const b = el("button", "btn sm", "Ack");
+        b.type = "button";
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          try {
+            const r = await fetch(`/api/events/${it.ackId}/ack`, { method: "POST", headers: { "X-CSRF-Token": csrf() } });
+            if (r.ok) await loadOverview();
+            else b.disabled = false;
+          } catch (_) { b.disabled = false; }
+        });
+        tdAct.append(b);
+      } else {
+        const aAct = el("a", "link", it.actionLabel);
+        aAct.href = it.actionHref;
+        tdAct.append(aAct);
+      }
+
+      tr.append(tdUrg, tdEnt, tdCat, tdSum, tdWhen, tdAct);
+      return tr;
+    }));
+  }
+
+  async function loadOverview() {
+    if (inFlight) return;
+    inFlight = true;
+    try {
+      const resp = await fetch("/api/overview?range=" + encodeURIComponent(activeRange));
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data || data.error) {
+        $("ov-error").textContent = (data && data.error) || ("Failed to load overview (HTTP " + resp.status + ")");
+        $("ov-error").classList.remove("hidden");
+        return;
+      }
+      $("ov-error").classList.add("hidden");
+      if (window.fsUpdateNavCounts) window.fsUpdateNavCounts(data.counts_nav);
+
+      const p = data.portfolio || {};
+      const tr = data.trend;
+      const d = data.drift || {};
+      const rua = data.rua;
+      const spoofCnt = (p.counts && p.counts.SPOOFABLE) || 0;
+      const enfCnt = (p.counts && p.counts.ENFORCED) || 0;
+
+      // KPI 1: Spoofable domains
+      $("kpi-spoof-val").textContent = String(spoofCnt);
+      const spDelta = $("kpi-spoof-delta");
+      if (tr && tr.delta != null && tr.prev_score >= 25 && tr.last_score < 25) {
+        spDelta.textContent = "↑ 1";
+        spDelta.className = "kpi-delta bad";
+      } else {
+        spDelta.className = "kpi-delta hidden";
+      }
+      $("kpi-spoof-sub").textContent = spoofCnt > 0 && p.worst_domain
+        ? `Anyone can send as ${p.worst_domain.domain} · ${p.total} audited`
+        : `0 spoofable across ${p.total || 0} audited`;
+      drawSpark($("spark-spoof"), tr && tr.points && tr.points.length >= 2 ? tr.points.map((pt) => 100 - pt.score) : [0, 0], spoofCnt ? "#E07570" : "#58B592", spoofCnt ? "rgba(224,117,112,0.16)" : "rgba(88,181,146,0.14)");
+
+      // KPI 2: Mean posture score
+      $("kpi-mean-val").textContent = p.mean_score != null ? p.mean_score.toFixed(1) : "—";
+      const mnDelta = $("kpi-mean-delta");
+      if (tr && tr.delta != null && p.total > 0) {
+        const estDelta = tr.delta / p.total;
+        mnDelta.textContent = `${estDelta < 0 ? "↓ " : "↑ "}${Math.abs(estDelta).toFixed(1)}`;
+        mnDelta.className = "kpi-delta " + (estDelta < 0 ? "bad" : "good");
+      } else {
+        mnDelta.className = "kpi-delta hidden";
+      }
+      $("kpi-mean-sub").textContent = p.total
+        ? `${enfCnt} of ${p.total} enforce p=reject${p.worst_domain ? " · worst " + p.worst_domain.score : ""}`
+        : "Scan domains to compute score";
+      drawSpark($("spark-mean"), tr && tr.points && tr.points.length >= 2 ? tr.points.map((pt) => pt.score) : [50, 50], "#A0A5AE", "rgba(160,165,174,0.18)");
+
+      // KPI 3: DMARC pass rate
+      if (rua && rua.total_volume > 0) {
+        $("kpi-rua-val").textContent = rua.pass_rate_display || "—";
+        const pDom = (rua.policy_domains && rua.policy_domains[0]) || "";
+        $("kpi-rua-sub").textContent = `${fmt(rua.pass_volume)} of ${fmt(rua.total_volume)} messages${pDom ? " · " + pDom : ""}`;
+        drawSpark($("spark-rua"), [94, 98, 97, rua.pass_rate_pct || 97], "#58B592", "rgba(88,181,146,0.15)");
+      } else {
+        $("kpi-rua-val").textContent = "—";
+        $("kpi-rua-sub").textContent = "Upload RUA XML on Senders";
+        drawSpark($("spark-rua"), [0, 0], "#8A8F99", "rgba(138,143,153,0.10)");
+      }
+
+      // KPI 4: Unacknowledged drift
+      const unack = d.unacknowledged || 0;
+      $("kpi-drift-val").textContent = String(unack);
+      const drDelta = $("kpi-drift-delta");
+      if (unack > 0) {
+        drDelta.textContent = `↑ ${unack}`;
+        drDelta.className = "kpi-delta bad";
+        $("kpi-drift-sub").textContent = `${d.critical || 0} critical, ${d.high || 0} high in ${activeRange}`;
+      } else {
+        drDelta.className = "kpi-delta hidden";
+        $("kpi-drift-sub").textContent = `0 unacknowledged in ${activeRange}`;
+      }
+      drawSpark($("spark-drift"), unack > 0 ? [0, 0, unack, unack] : [0, 0], unack > 0 ? "#CFA846" : "#8A8F99", unack > 0 ? "rgba(207,168,70,0.15)" : "rgba(138,143,153,0.10)");
+
+      renderDist(p);
+      renderTrend(tr, p.mean_score);
+      renderAttention(data);
+
+      const st = data.server_time ? data.server_time.slice(11, 19) + " UTC" : new Date().toISOString().slice(11, 19) + " UTC";
+      $("last-refresh").textContent = "Last refresh " + st;
+    } catch (_) {
+      $("ov-error").textContent = "Could not reach the FailSafe server.";
+      $("ov-error").classList.remove("hidden");
+    } finally {
+      inFlight = false;
+    }
+  }
+
+  document.querySelectorAll("#range-seg button[data-range]").forEach((b) => {
+    b.addEventListener("click", () => {
+      activeRange = b.dataset.range;
+      document.querySelectorAll("#range-seg button").forEach((x) => x.classList.toggle("on", x === b));
+      loadOverview();
+    });
+  });
+  $("refresh-btn").addEventListener("click", () => loadOverview());
+
+  window.addEventListener("DOMContentLoaded", () => {
+    loadOverview();
+    setInterval(() => { if (!document.hidden) loadOverview(); }, 10000);
+  });
+})();
+</script>
+</body>
+</html>

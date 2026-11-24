@@ -43,7 +43,7 @@ _EPHEMERAL_KEY = secrets.token_bytes(32)
 
 PUBLIC_EXACT_PATHS = frozenset({"/login", "/static/failsafe.css"})
 PUBLIC_PREFIXES = ("/static/brand/", "/static/vendor/fonts/")
-MUST_CHANGE_ALLOWED_PATHS = frozenset({"/account", "/account/password", "/logout"})
+MUST_CHANGE_ALLOWED_PATHS = frozenset({"/account", "/settings", "/account/password", "/logout"})
 FORM_CSRF_PATHS = frozenset({"/login", "/logout", "/account/password", "/account/username"})
 STATE_CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 ALLOWED_WS_HOSTS = frozenset({"127.0.0.1", "localhost"})

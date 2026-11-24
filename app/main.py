@@ -39,6 +39,7 @@ import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -47,9 +48,8 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, db
+from app import auth, db, smtp_demo
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
-from app.dashboard import mount_dashboard
 from app.dmarc import organizational_domain
 from app.lookalike import MARKS as LOOKALIKE_MARKS
 from app.lookalike import TECHNIQUE_LABELS
@@ -59,11 +59,11 @@ from app.lookalike import panel_counts as lookalike_panel_counts
 from app.lookalike import scan as lookalike_scan
 from app.monitor import ALLOWED_INTERVALS, Monitor, interval_label, interval_options, monitor_enabled, monitor_interval, posture_report
 from app.pdf_report import build_pdf
-from app.roadmap import build_roadmap, executive_summary, inventory_matches
+from app.roadmap import build_roadmap, dated_roadmap, executive_summary, inventory_matches
 from app.rua import MAX_UPLOAD_BYTES, analyze_files
 from app.simulator import simulate
 from app.vendors import dkim_selector_hint, spf_includes
-from app.verdict import VERDICTS, evaluate
+from app.verdict import SCORE_BANDS, SCORE_PENALTY, VERDICTS, evaluate, posture_score
 
 log = logging.getLogger("failsafe")
 
@@ -72,7 +72,7 @@ MAX_UPLOAD_FILES = 20
 SESSION_COOKIE = "fs_session"
 SESSION_MAX_AGE = 8 * 3600
 SESSION_PATTERN = re.compile(r"[\w-]{32}", flags=re.ASCII)
-SESSION_ROUTES = {"/", "/api/scan", "/api/rua", "/report", "/api/report/pdf"}
+SESSION_ROUTES = {"/", "/domains", "/reports", "/api/scan", "/api/rua", "/api/rua/demo", "/report", "/api/report/pdf"}
 SIMULATOR_SCAN_MAX_AGE = 600          # reuse a scan this recent instead of querying DNS again
 BATCH_MAX_DOMAINS = 50
 BATCH_CONCURRENCY = 6
@@ -119,14 +119,17 @@ templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 async def audit_session(request: Request, call_next):
     path = request.url.path
     if path == "/" and request.method == "GET" and "domain" in request.query_params:
-        return RedirectResponse(f"/scan?{request.url.query}")
-    if path not in SESSION_ROUTES:
+        raw_dom = request.query_params.get("domain", "").strip()
+        dest = f"/domains/{quote(raw_dom, safe='')}" if raw_dom else "/domains"
+        return RedirectResponse(dest, status_code=302)
+    needs_session = path in SESSION_ROUTES or path.startswith(("/domains/", "/api/smtp-demo/"))
+    if not needs_session:
         return await call_next(request)
     existing = request.cookies.get(SESSION_COOKIE, "")
     valid = SESSION_PATTERN.fullmatch(existing)
     request.state.audit_session = existing if valid else secrets.token_urlsafe(24)
     response = await call_next(request)
-    if not valid or path == "/api/rua":
+    if not valid or path in ("/api/rua", "/api/rua/demo"):
         response.set_cookie(SESSION_COOKIE, request.state.audit_session, max_age=SESSION_MAX_AGE,
                             httponly=True, secure=request.url.scheme == "https", samesite="strict")
     return response
@@ -169,33 +172,63 @@ templates.env.globals["la_bucket"] = lookalike_bucket
 templates.env.globals["la_technique"] = TECHNIQUE_LABELS
 
 
+def _pick_quick_domains(scored: list[dict], limit: int = 5) -> list[dict]:
+    """Select up to `limit` representative domains spanning verdict bands (worst posture first)."""
+    if len(scored) <= limit:
+        return [{"domain": d["domain"], "verdict": d["verdict"], "score": d.get("score")} for d in scored]
+    picked: list[dict] = []
+    seen: set[str] = set()
+    for band in ("SPOOFABLE", "MONITORED_ONLY", "PARTIALLY_PROTECTED", "ENFORCED"):
+        for d in scored:
+            if d["verdict"] == band and d["domain"] not in seen:
+                picked.append({"domain": d["domain"], "verdict": d["verdict"], "score": d.get("score")})
+                seen.add(d["domain"])
+                break
+    for d in scored:
+        if len(picked) >= limit:
+            break
+        if d["domain"] not in seen:
+            picked.append({"domain": d["domain"], "verdict": d["verdict"], "score": d.get("score")})
+            seen.add(d["domain"])
+    rank = {"SPOOFABLE": 0, "MONITORED_ONLY": 1, "PARTIALLY_PROTECTED": 2, "ENFORCED": 3}
+    picked.sort(key=lambda d: (rank.get(d["verdict"], 4), d["score"] if d["score"] is not None else 999, d["domain"]))
+    return picked
+
+
 def _nav_context() -> dict:
-    """Real sidebar badge counters & default report target for authenticated pages (never called on /login)."""
+    """Real sidebar badge counters & quick domain jump list for authenticated pages (never called on /login)."""
     try:
         inv = db.latest_global_inventory()
         unauth = int(((inv or {}).get("buckets") or {}).get("UNAUTHORIZED", {}).get("senders") or 0)
+        senders_cnt = len((inv or {}).get("senders") or []) if inv and not inv.get("error") else 0
         la = db.latest_lookalike_overview()
         mail_ready = int(la.get("total_mail_ready") or 0)
         unack = db.count_unack_events()
-        doms = db.portfolio(limit_domains=50)
+        doms = db.portfolio(limit_domains=200)
         risk_rank = {"SPOOFABLE": 0, "MONITORED_ONLY": 1, "PARTIALLY_PROTECTED": 2, "ENFORCED": 3}
         scored = [d for d in doms if d.get("verdict")]
         scored.sort(key=lambda d: (risk_rank.get(d["verdict"], 4), d.get("score") if d.get("score") is not None else 999, d["domain"]))
         default_dom = scored[0]["domain"] if scored else (doms[0]["domain"] if doms else "")
         return {
+            "domains_count": len(doms),
+            "senders_count": senders_cnt,
             "unauthorized_senders": unauth,
             "mail_ready_lookalikes": mail_ready,
             "unack_drift": unack,
             "default_report_domain": default_dom,
             "primary_lookalike_domain": (la.get("primary") or {}).get("domain") or default_dom,
+            "quick_domains": _pick_quick_domains(scored, limit=5),
         }
     except Exception:
         return {
+            "domains_count": 0,
+            "senders_count": 0,
             "unauthorized_senders": 0,
             "mail_ready_lookalikes": 0,
             "unack_drift": 0,
             "default_report_domain": "",
             "primary_lookalike_domain": "",
+            "quick_domains": [],
         }
 
 
@@ -219,7 +252,8 @@ async def _scan_and_save(domain: str) -> tuple[dict, dict]:
     """Collect + evaluate + persist. Returns (scan, verdict)."""
     scan = await run_in_threadpool(collect, domain)
     verdict = evaluate(scan)
-    await run_in_threadpool(db.save_scan, domain, scan, verdict)
+    if not (offline_mode() and scan.get("error") and "not in the offline demo cache" in scan["error"]):
+        await run_in_threadpool(db.save_scan, domain, scan, verdict)
     return scan, verdict
 
 
@@ -254,9 +288,17 @@ async def unhandled(request: Request, exc: Exception):
 
 # ---------------------------------------------------------------- single scan
 
+@app.get("/", response_class=HTMLResponse)
+async def overview_page(request: Request):
+    return _page(request, "overview.html", {"verdicts": VERDICTS})
+
+
 @app.get("/scan", response_class=HTMLResponse)
-async def index(request: Request):
-    return _page(request, "scan.html")
+async def legacy_scan_redirect(domain: str = ""):
+    raw = (domain or "").strip()
+    if raw:
+        return RedirectResponse(f"/domains/{quote(raw, safe='')}", status_code=302)
+    return RedirectResponse("/domains", status_code=302)
 
 
 @app.post("/api/scan")
@@ -287,6 +329,7 @@ async def _record_scan(domain: str, raw: str, session_id: str):
     result["spf_includes"] = spf_includes(scan.get("spf"))
     result["dkim_hints"] = {k["selector"]: h["name"] for k in ((scan.get("dkim") or {}).get("found") or [])
                             if (h := dkim_selector_hint(k.get("selector")))}
+    await run_in_threadpool(history.initialize)
     entry = await run_in_threadpool(history.save, session_id, "scan", domain, result["verdict"] or "ERROR", result)
     return result, 502 if result["error"] else 200, entry
 
@@ -376,8 +419,8 @@ async def api_scan_batch(request: Request):
 
 
 @app.get("/dashboard", response_class=HTMLResponse)
-async def dashboard(request: Request):
-    return _page(request, "dashboard.html", {"verdicts": VERDICTS})
+async def legacy_dashboard_redirect():
+    return RedirectResponse("/", status_code=302)
 
 
 OVERVIEW_RANGES = {
@@ -533,6 +576,8 @@ def _build_overview(range_key: str) -> dict:
         "rua": rua,
         "lookalikes": lookalikes,
         "counts_nav": {
+            "domains_count": len(domains),
+            "senders_count": rua["senders_count"] if rua else 0,
             "unauthorized_senders": rua["unauthorized_senders"] if rua else 0,
             "mail_ready_lookalikes": lookalikes["total_mail_ready"],
             "unack_drift": unack_total,
@@ -611,6 +656,7 @@ async def analyze_rua(files: list[tuple[str, bytes]], session_id: str, *, demo: 
         return result, 422, None
     subject = ", ".join(result["policy_domains"]) or "RUA"
     await run_in_threadpool(db.save_inventory, session_id, result)
+    await run_in_threadpool(history.initialize)
     entry = await run_in_threadpool(history.save, session_id, "rua", subject, f"{result['total_volume']:,} messages", result)
     return result, 200, entry
 
@@ -619,7 +665,9 @@ async def analyze_rua(files: list[tuple[str, bytes]], session_id: str, *, demo: 
 
 @app.get("/report", response_class=HTMLResponse)
 async def report(request: Request, domain: str = "", inventory: str = ""):
+    p_doms = await run_in_threadpool(db.portfolio, 200)
     ctx = {"input": domain.strip()[:MAX_DOMAIN_INPUT], "error": None,
+           "portfolio_domains": [d["domain"] for d in p_doms],
            "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}
     name, err = normalize_domain(domain) if domain.strip() else (None, "no domain given")
     if err or len(domain) > MAX_DOMAIN_INPUT:
@@ -637,7 +685,7 @@ async def report(request: Request, domain: str = "", inventory: str = ""):
         inv = await run_in_threadpool(db.latest_global_inventory)
     plan = build_roadmap(verdict, inventory=inv, force_inventory=(inventory == "any"))
     used = inv if plan["inventory_used"] else None
-    ctx.update(domain=name, verdict=verdict, roadmap=plan, inventory=used,
+    ctx.update(domain=name, verdict=verdict, score=posture_score(verdict), roadmap=plan, inventory=used,
                lookalike=await run_in_threadpool(db.lookalike_report, name),
                summary=executive_summary(verdict, plan, used),
                mismatch=bool(used) and not inventory_matches(name, used), **_offline_fields(verdict))
@@ -1342,7 +1390,518 @@ async def account_change_username(request: Request):
     return RedirectResponse("/account?saved=username", status_code=303)
 
 
-# Mount the NiceGUI app last: its catch-all at / must not shadow the routes above.
-mount_dashboard(app, history, scan_domain, analyze_rua)
-# Outermost ASGI middleware: protects HTTP routes, NiceGUI pages, WebSocket upgrades, and Socket.IO polling.
+@app.get("/settings", response_class=HTMLResponse)
+async def settings_page(request: Request, first_login: str = "", saved: str = ""):
+    return await account_page(request, first_login=first_login, saved=saved)
+
+
+# ---------------------------------------------------------------- unified UI v2 routes & APIs
+
+PLANNED_PAGES: dict[str, dict] = {
+    "email-analysis": {
+        "title": "Suspicious email analysis",
+        "summary": (
+            "Parse reported suspicious email headers, authentication results, and embedded links offline "
+            "to identify impersonation targeting your domains. Findings will correlate directly with your "
+            "domain posture and lookalike DNS checks so analysts can separate unauthenticated spoofing from "
+            "lookalike domain mail."
+        ),
+        "capabilities": [
+            "Parse raw .eml headers (Received chain, Authentication-Results, From, Return-Path, DKIM-Signature) locally.",
+            "Compare message alignment against your domain's published SPF, DKIM, and DMARC posture in FailSafe.",
+            "Highlight cousin/lookalike sender domains and cross-reference stored DNS lookalike scans.",
+            "Extract URLs for passive offline inspection without fetching remote links or tracking pixels.",
+        ],
+        "note": "Scheduled for a future milestone — not active in this build.",
+    },
+    "inbox-triage": {
+        "title": "Inbox and spam triage",
+        "summary": (
+            "Review user-reported suspicious messages in a structured triage queue with header alignment "
+            "verdicts and sender history context. Triage dispositions will stay completely local with no "
+            "automatic outbound mail actions."
+        ),
+        "capabilities": [
+            "Queue employee-forwarded suspicious submissions by alignment failure and impersonation signal.",
+            "Group duplicate campaign submissions sharing identical header fingerprints or sending IPs.",
+            "Record analyst dispositions locally in SQLite with full audit timestamps.",
+            "Zero outbound SMTP or mailbox mutation — read-only offline triage workflow.",
+        ],
+        "note": "Scheduled for a future milestone — not active in this build.",
+    },
+    "attachments": {
+        "title": "Attachment analysis",
+        "summary": (
+            "Inspect suspicious email attachments using offline static structure checks and isolated "
+            "sandboxed analysis summaries. File hashes, archive contents, and macro indicators will be "
+            "presented without executing untrusted payloads on the host."
+        ),
+        "capabilities": [
+            "Compute SHA-256 digests, MIME type mismatches, and archive member listings statically.",
+            "Surface Office macro streams, embedded scripts, and double-extension indicators offline.",
+            "Enforce strict file size caps and safe decompression limits against archive bombs.",
+            "Never execute untrusted binaries or open network connections during inspection.",
+        ],
+        "note": "Scheduled for a future milestone — not active in this build.",
+    },
+    "credential-leaks": {
+        "title": "Credential leak monitoring",
+        "summary": (
+            "Track exposed addresses and domain-scoped credential breach notifications relevant to your "
+            "monitored domains. Imported breach feeds will be matched locally so domain names and employee "
+            "addresses are not sent to external third parties."
+        ),
+        "capabilities": [
+            "Import sanitized domain breach notifications and match affected accounts locally.",
+            "Correlate exposed corporate addresses with high-priority domain spoofing posture.",
+            "Track remediation acknowledgment per breach dataset in the local database.",
+            "Respect FAILSAFE_OFFLINE=1 with zero external API queries.",
+        ],
+        "note": "Scheduled for a future milestone — not active in this build.",
+    },
+    "integrations": {
+        "title": "Integrations",
+        "summary": (
+            "Forward posture drift events and high-risk lookalike alerts to Telegram, SIEM receivers, "
+            "and ticketing workflows. Outbound webhooks will enforce strict allowlists, timeouts, and "
+            "disabled redirects, and remain completely off when offline mode is enabled."
+        ),
+        "capabilities": [
+            "Deliver structured JSON alerts when watched domains regress in DMARC/SPF posture.",
+            "Block loopback, private, and link-local webhook targets with disabled HTTP redirects.",
+            "Enforce strict request timeouts, payload size caps, and explicit operator opt-in.",
+            "Automatically suppress all outbound notifications whenever FAILSAFE_OFFLINE=1 is set.",
+        ],
+        "note": "Scheduled for a future milestone — not active in this build.",
+    },
+}
+
+_DEMO_CHALLENGES: dict[tuple[str, str], smtp_demo.Challenge] = {}
+_DEMO_VERIFIED: dict[tuple[str, str], float] = {}
+_MAX_CHALLENGES = 128
+
+
+def _prune_challenges() -> None:
+    now = time.monotonic()
+    for k in [k for k, ch in _DEMO_CHALLENGES.items() if now >= ch.expires_at]:
+        _DEMO_CHALLENGES.pop(k, None)
+    for k in [k for k, exp in _DEMO_VERIFIED.items() if now >= exp]:
+        _DEMO_VERIFIED.pop(k, None)
+    while len(_DEMO_CHALLENGES) > _MAX_CHALLENGES:
+        _DEMO_CHALLENGES.pop(next(iter(_DEMO_CHALLENGES)), None)
+
+
+def _build_domains_list() -> dict:
+    domains = db.portfolio(limit_domains=500)
+    watches = {w["domain"]: w for w in db.list_watches()}
+    for d in domains:
+        dom = d["domain"]
+        d.update(_lookalike_cols(db.lookalike_mail_ready(dom)))
+        d["watched"] = dom in watches
+        d["watch_enabled"] = bool(watches[dom]["enabled"]) if dom in watches else False
+        latest = db.latest_scan(dom, 365 * 86400)
+        scan_obj = (latest or {}).get("scan") or {}
+        spf_obj = scan_obj.get("spf") or {}
+        dmarc_obj = scan_obj.get("dmarc") or {}
+        dkim_obj = scan_obj.get("dkim") or {}
+        d["spf_record"] = spf_obj.get("record") or ("No SPF record" if not d.get("error") else "")
+        d["spf_qualifier"] = spf_obj.get("all_qualifier")
+        d["spf_lookups"] = spf_obj.get("lookup_count")
+        d["has_rua"] = bool(dmarc_obj.get("rua"))
+        d["dmarc_record"] = dmarc_obj.get("record") or ""
+        found_dkim = dkim_obj.get("found") or []
+        d["dkim_summary"] = (
+            f"{found_dkim[0].get('selector')} ({found_dkim[0].get('key_bits')}-bit)"
+            if found_dkim else "No selector matched"
+        )
+    domains.sort(key=lambda d: (
+        _PORTFOLIO_RISK_ORDER.get(d["verdict"], 4),
+        d["score"] if d.get("score") is not None else 999,
+        d["domain"],
+    ))
+    counts = {v: sum(1 for d in domains if d["verdict"] == v) for v in VERDICTS}
+    return {
+        "domains": domains,
+        "total": len(domains),
+        "counts": counts,
+        "errors": sum(1 for d in domains if d.get("error")),
+        "server_time": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "offline": offline_info(),
+        "error": None,
+    }
+
+
+@app.get("/domains", response_class=HTMLResponse)
+async def domains_page(request: Request):
+    return _page(request, "domains.html", {"verdicts": VERDICTS})
+
+
+@app.get("/api/domains")
+async def api_domains():
+    return await run_in_threadpool(_build_domains_list)
+
+
+def _plain_verdict_headline(domain: str, verdict: str | None, scan: dict) -> str:
+    if verdict == "SPOOFABLE":
+        return f"Anyone can send email as {domain}"
+    if verdict == "MONITORED_ONLY":
+        return f"{domain} collects DMARC reports, but does not block forged mail"
+    if verdict == "PARTIALLY_PROTECTED":
+        dmarc = scan.get("dmarc") or {}
+        if dmarc.get("effective_policy") == "quarantine":
+            return f"Forged email as {domain} goes to spam instead of being rejected"
+        if dmarc.get("sp") == "none":
+            return f"{domain} is protected, but its subdomains allow spoofing (sp=none)"
+        return f"{domain} enforces DMARC with gaps that still let some forgeries through"
+    if verdict == "ENFORCED":
+        return f"{domain} rejects unauthenticated email at the mail gateway"
+    return f"Could not determine spoofing posture for {domain}"
+
+
+def _explain_verdict_decision(domain: str, scan: dict, verdict_res: dict) -> dict:
+    """Mirror app/verdict.py's exact 2-stage decision tree + band penalty formula with zero invented numbers."""
+    verdict = verdict_res.get("verdict")
+    chain = verdict_res.get("reason_chain") or []
+    by_code = {f["code"]: f for f in chain if isinstance(f, dict) and f.get("code")}
+    drivers = [f for f in chain if f.get("drives_verdict")]
+    driver_code = drivers[0]["code"] if drivers else ""
+    driver_title = drivers[0]["title"] if drivers else ""
+
+    dmarc = scan.get("dmarc") or {}
+    spf = scan.get("spf") or {}
+    dmarc_where = f"_dmarc.{dmarc.get('policy_domain') or domain}"
+    syntax_bad = any(c in by_code for c in ("DMARC_MISSING", "DMARC_MULTIPLE", "DMARC_MALFORMED"))
+
+    rules = [
+        {
+            "status": "fail" if syntax_bad else "pass",
+            "badge_label": "Failed" if syntax_bad else "Pass",
+            "badge_tone": "coral" if syntax_bad else "sage",
+            "decided": bool(verdict == "SPOOFABLE" and syntax_bad),
+            "tone": "coral",
+            "text": (
+                driver_title if syntax_bad else
+                f"Single syntactically valid DMARC record ({dmarc.get('record') or 'v=DMARC1'})"
+            ),
+            "right": "→ Spoofable (0–24)" if (verdict == "SPOOFABLE" and syntax_bad) else dmarc_where,
+        },
+        {
+            "status": "matched" if (verdict == "SPOOFABLE" and not syntax_bad) else ("skip" if syntax_bad else "pass"),
+            "badge_label": "Matched rule" if (verdict == "SPOOFABLE" and not syntax_bad) else ("Not reached" if syntax_bad else "Pass"),
+            "badge_tone": "coral" if (verdict == "SPOOFABLE" and not syntax_bad) else ("neutral" if syntax_bad else "sage"),
+            "decided": bool(verdict == "SPOOFABLE" and not syntax_bad),
+            "tone": "coral",
+            "text": (
+                f"{driver_title} ({driver_code})" if (verdict == "SPOOFABLE" and not syntax_bad and driver_code)
+                else "Baseline check: DMARC has reporting or enforcement, and SPF does not allow +all/?all"
+            ),
+            "right": "→ Spoofable (0–24)" if (verdict == "SPOOFABLE" and not syntax_bad) else "0–24",
+        },
+        {
+            "status": "matched" if verdict == "MONITORED_ONLY" else ("skip" if verdict == "SPOOFABLE" else "pass"),
+            "badge_label": "Matched rule" if verdict == "MONITORED_ONLY" else ("Not reached" if verdict == "SPOOFABLE" else "Pass"),
+            "badge_tone": "sblue" if verdict == "MONITORED_ONLY" else ("neutral" if verdict == "SPOOFABLE" else "sage"),
+            "decided": verdict == "MONITORED_ONLY",
+            "tone": "sblue",
+            "text": "Monitor-only check: DMARC policy is p=none with rua= aggregate reporting configured",
+            "right": "→ Monitored only (25–49)" if verdict == "MONITORED_ONLY" else "25–49",
+        },
+        {
+            "status": "matched" if verdict == "PARTIALLY_PROTECTED" else ("skip" if verdict in ("SPOOFABLE", "MONITORED_ONLY") else "pass"),
+            "badge_label": "Matched rule" if verdict == "PARTIALLY_PROTECTED" else ("Not reached" if verdict in ("SPOOFABLE", "MONITORED_ONLY") else "Pass"),
+            "badge_tone": "mustard" if verdict == "PARTIALLY_PROTECTED" else ("neutral" if verdict in ("SPOOFABLE", "MONITORED_ONLY") else "sage"),
+            "decided": verdict == "PARTIALLY_PROTECTED",
+            "tone": "mustard",
+            "text": (
+                f"{driver_title} ({driver_code})" if (verdict == "PARTIALLY_PROTECTED" and driver_code)
+                else "Partial enforcement check (p=quarantine, pct<100, sp=none, or SPF fault)"
+            ),
+            "right": "→ Partially protected (50–74)" if verdict == "PARTIALLY_PROTECTED" else "50–74",
+        },
+        {
+            "status": "matched" if verdict == "ENFORCED" else "skip",
+            "badge_label": "Matched rule" if verdict == "ENFORCED" else "Not reached",
+            "badge_tone": "sage" if verdict == "ENFORCED" else "neutral",
+            "decided": verdict == "ENFORCED",
+            "tone": "sage",
+            "text": "Full enforcement: DMARC p=reject at pct=100 (no sp=none) with valid SPF (-all or ~all)",
+            "right": "→ Enforced (75–100)" if verdict == "ENFORCED" else "75–100",
+        },
+    ]
+
+    low_b, high_b = SCORE_BANDS.get(verdict, (0, 24))
+    score = posture_score(verdict_res)
+    sev_tone = {"critical": "coral", "high": "orange", "medium": "mustard", "low": "sblue", "info": "neutral"}
+    penalties = []
+    for f in chain:
+        pen = SCORE_PENALTY.get(f.get("severity"), 0)
+        penalties.append({
+            "severity": (f.get("severity") or "info").capitalize(),
+            "code": f.get("code") or "",
+            "penalty": pen,
+            "tone": sev_tone.get(f.get("severity"), "neutral"),
+            "bar_pct": round(min(100.0, (pen / max(high_b, 1)) * 100.0), 1) if pen else 0.0,
+        })
+
+    band_tone_map = {
+        "SPOOFABLE": ("Spoofable", "coral"),
+        "MONITORED_ONLY": ("Monitored only", "sblue"),
+        "PARTIALLY_PROTECTED": ("Partially protected", "mustard"),
+        "ENFORCED": ("Enforced", "sage"),
+    }
+    b_name, b_tone = band_tone_map.get(verdict, ("Unknown", "neutral"))
+
+    dkim_found = (scan.get("dkim") or {}).get("found") or []
+    mx_hosts = (scan.get("mx") or {}).get("hosts") or []
+    mta_sts = scan.get("mta_sts") or {}
+    la_info = db.lookalike_mail_ready(domain)
+    la_cnt = la_info["mail_ready"] if la_info else None
+
+    eff_pol = (
+        f"p={dmarc.get('effective_policy') or 'none'} (pct={dmarc.get('pct', 100)})"
+        if dmarc.get("found") else "No DMARC record"
+    )
+    sp_val = f"{dmarc.get('sp') or 'inherits p'}" if dmarc.get("found") else "Unprotected"
+    sp_tone = "coral" if dmarc.get("sp") == "none" and dmarc.get("p") in ("quarantine", "reject") else ""
+    rua_val = ", ".join(dmarc.get("rua") or []) if dmarc.get("rua") else "None configured"
+    spf_val = (
+        f"{spf.get('all_qualifier') or 'none'} ({spf.get('lookup_count', 0)} / {spf.get('lookup_limit', 10)} lookups)"
+        if spf.get("found") else "No SPF record"
+    )
+    dkim_val = (
+        f"{dkim_found[0]['selector']} · RSA {dkim_found[0].get('key_bits')}-bit"
+        if dkim_found else "None at common selectors"
+    )
+    mx_val = (
+        f"{mx_hosts[0]['exchange']} ({mx_hosts[0]['preference']})"
+        if mx_hosts else ("Null MX" if (scan.get("mx") or {}).get("null_mx") else "No MX")
+    )
+    la_val = f"{la_cnt} mail-ready" if la_cnt else ("0 mail-ready" if la_cnt == 0 else "Not checked")
+
+    key_facts = [
+        ("Domain", domain, "mono", ""),
+        ("Verdict", b_name, "", b_tone),
+        ("Effective policy", eff_pol, "mono", "" if dmarc.get("found") else "coral"),
+        ("Subdomains (sp=)", sp_val, "mono", sp_tone),
+        ("Reporting (rua)", rua_val, "mono" if dmarc.get("rua") else "", "" if dmarc.get("rua") else "coral"),
+        ("SPF qualifier", spf_val, "mono", ""),
+        ("DKIM key", dkim_val, "mono" if dkim_found else "", ""),
+        ("Inbound MX", mx_val, "mono", ""),
+        ("MTA-STS", mta_sts.get("record") or "Not published", "mono" if mta_sts.get("found") else "tx-3", ""),
+        ("Lookalikes", la_val, "", "mustard" if la_cnt else ""),
+    ]
+
+    return {
+        "verdict": verdict,
+        "verdict_label": b_name,
+        "verdict_tone": b_tone,
+        "band_low": low_b,
+        "band_high": high_b,
+        "score": score,
+        "total_penalty": sum(p["penalty"] for p in penalties),
+        "score_bar_pct": round(((score or 0) / max(high_b, 1)) * 100.0, 1) if score is not None else 0.0,
+        "rules": rules,
+        "penalties": penalties,
+        "key_facts": key_facts,
+    }
+
+
+@app.get("/domains/{domain:path}", response_class=HTMLResponse)
+async def domain_detail_page(request: Request, domain: str, tab: str = "posture", rescan: str = ""):
+    norm, err = _domain_input(domain, "inspect")
+    valid_tabs = ("posture", "spoof", "senders", "roadmap", "lookalikes", "history")
+    active_tab = tab if tab in valid_tabs else "posture"
+    if err:
+        return _page(request, "domain_detail.html", {
+            "domain": domain.strip()[:80],
+            "error": err,
+            "active_tab": active_tab,
+        }, status_code=400)
+
+    session_id = getattr(request.state, "audit_session", "") or secrets.token_urlsafe(24)
+    recent = None if rescan == "1" else await run_in_threadpool(db.latest_scan, norm, SIMULATOR_SCAN_MAX_AGE)
+    if recent and recent["offline"] == offline_mode() and not recent.get("error"):
+        scan = recent["scan"]
+        verdict = (await run_in_threadpool(evaluate, scan)) | {
+            "scanned_domain": norm,
+            "records": {k: scan.get(k) for k in RAW_SECTIONS},
+            "spf_includes": spf_includes(scan.get("spf")),
+            "dkim_hints": {k["selector"]: h["name"] for k in ((scan.get("dkim") or {}).get("found") or [])
+                           if (h := dkim_selector_hint(k.get("selector")))},
+            **_offline_fields(scan),
+        }
+        scanned_at = recent.get("scanned_at")
+    else:
+        verdict, _st, _entry = await _record_scan(norm, norm, session_id)
+        scan = verdict.get("records") or {}
+        latest_row = await run_in_threadpool(db.latest_scan, norm, 365 * 86400)
+        scanned_at = (latest_row or {}).get("scanned_at")
+
+    if verdict.get("error"):
+        return _page(request, "domain_detail.html", {
+            "domain": norm,
+            "error": verdict["error"],
+            "active_tab": active_tab,
+        }, status_code=502)
+
+    decision = await run_in_threadpool(_explain_verdict_decision, norm, scan, verdict)
+    inv = await run_in_threadpool(db.latest_global_inventory)
+    rua_matches = bool(inv and not inv.get("error") and inventory_matches(norm, inv))
+    plan = build_roadmap(verdict, inventory=(inv if rua_matches else None))
+    phases = dated_roadmap(plan, date.today())
+    watch = await run_in_threadpool(db.get_watch, norm)
+    la_ctx, _la_st = await _lookalike_ctx(norm)
+    domain_events = await run_in_threadpool(db.list_events, norm, None, None, None, 50)
+    unack_dom_events = sum(1 for ev in domain_events if not ev.get("acknowledged_at"))
+
+    first_fix = None
+    for st in plan.get("steps") or []:
+        if st.get("records"):
+            first_fix = st["records"][0]
+            break
+
+    return _page(request, "domain_detail.html", {
+        **la_ctx,
+        "domain": norm,
+        "error": None,
+        "active_tab": active_tab,
+        "active_domain": norm,
+        "scanned_at": scanned_at,
+        "verdict": verdict,
+        "scan": scan,
+        "headline": _plain_verdict_headline(norm, verdict.get("verdict"), scan),
+        "decision": decision,
+        "first_fix": first_fix,
+        "roadmap": plan,
+        "dated_phases": phases,
+        "rua_inventory": inv if (inv and not inv.get("error")) else None,
+        "rua_matches": rua_matches,
+        "watch": watch,
+        "intervals": interval_options(),
+        "default_interval": monitor_interval(),
+        "domain_events": domain_events,
+        "unack_dom_events": unack_dom_events,
+        "penalty_map": SCORE_PENALTY,
+    })
+
+
+@app.post("/api/rua/demo")
+async def api_rua_demo(request: Request):
+    """Load the bundled fictional northwind.example RUA fixtures into the inventory."""
+    root = APP_DIR.parent / "fixtures"
+    paths = sorted(root.glob("*northwind.example*"))
+    if not paths:
+        fallback = root.parent / "tests" / "fixtures" / "rua" / "yahoo_northwind.xml"
+        paths = [fallback] if fallback.exists() else []
+    if not paths:
+        return JSONResponse({"error": "demo RUA fixtures not found"}, status_code=404)
+    files = [(p.name, p.read_bytes()) for p in paths]
+    result, status, _entry = await analyze_rua(files, request.state.audit_session)
+    return JSONResponse(result, status_code=status)
+
+
+@app.post("/api/smtp-demo/challenge")
+async def api_smtp_challenge(request: Request):
+    domain, _raw, bad = await _json_domain(request, "verify")
+    if bad:
+        return bad
+    res = smtp_demo.create_challenge(domain)
+    if res["error"] or not res["challenge"]:
+        return JSONResponse({"error": res["error"] or "could not create challenge"}, status_code=400)
+    _prune_challenges()
+    ch = res["challenge"]
+    session_id = getattr(request.state, "audit_session", "") or "default"
+    _DEMO_CHALLENGES[(session_id, domain)] = ch
+    return {"domain": domain, "name": ch.name.rstrip("."), "value": ch.value, "ttl_seconds": smtp_demo.CHALLENGE_TTL, "error": None}
+
+
+@app.post("/api/smtp-demo/verify")
+async def api_smtp_verify(request: Request):
+    domain, _raw, bad = await _json_domain(request, "verify")
+    if bad:
+        return bad
+    _prune_challenges()
+    session_id = getattr(request.state, "audit_session", "") or "default"
+    ch = _DEMO_CHALLENGES.get((session_id, domain))
+    if not ch:
+        return JSONResponse({"verified": False, "error": "Generate a TXT token first."}, status_code=400)
+    res = await run_in_threadpool(smtp_demo.verify_challenge, ch)
+    if res.get("verified"):
+        _DEMO_VERIFIED[(session_id, domain)] = time.monotonic() + smtp_demo.CHALLENGE_TTL
+    return JSONResponse(res, status_code=200 if res.get("verified") else 422)
+
+
+@app.post("/api/smtp-demo/run")
+async def api_smtp_run(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "request body must be JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "request body must be a JSON object"}, status_code=400)
+    policy = str(body.get("policy") or "reject").strip().lower().removeprefix("p=")
+    bypass = bool(body.get("demo_bypass", True))
+    raw_dom = str(body.get("domain") or "").strip()
+    if not bypass:
+        domain, err = _domain_input(raw_dom, "verify")
+        if err:
+            return JSONResponse({"error": err}, status_code=400)
+        _prune_challenges()
+        session_id = getattr(request.state, "audit_session", "") or "default"
+        if (session_id, domain) not in _DEMO_VERIFIED:
+            return JSONResponse({
+                "error": "Verify the _failsafe TXT token first, or enable Local demo bypass (.example addresses on 127.0.0.1).",
+            }, status_code=403)
+    res = await smtp_demo.run_local_demo(policy)
+    return JSONResponse(res, status_code=400 if res.get("error") else 200)
+
+
+@app.get("/monitoring", response_class=HTMLResponse)
+async def monitoring_page(request: Request):
+    return _page(request, "monitoring.html", {
+        "intervals": interval_options(),
+        "default_interval": monitor_interval(),
+    })
+
+
+@app.get("/reports", response_class=HTMLResponse)
+async def reports_hub(request: Request, domain: str = "", inventory: str = "any"):
+    chosen = (domain or "").strip()
+    if not chosen:
+        doms = await run_in_threadpool(db.portfolio, 200)
+        scored = [d for d in doms if d.get("verdict")]
+        scored.sort(key=lambda d: (_PORTFOLIO_RISK_ORDER.get(d["verdict"], 4), d.get("score") if d.get("score") is not None else 999, d["domain"]))
+        chosen = scored[0]["domain"] if scored else (doms[0]["domain"] if doms else "")
+    if not chosen:
+        return _page(request, "report.html", {
+            "input": "",
+            "domain": None,
+            "error": None,
+            "empty_reports": True,
+            "portfolio_domains": [],
+            "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        })
+    return await report(request, domain=chosen, inventory=inventory or "any")
+
+
+@app.get("/how-verdicts-work", response_class=HTMLResponse)
+async def how_verdicts_work_page(request: Request):
+    return _page(request, "how_verdicts_work.html", {
+        "score_bands": SCORE_BANDS,
+        "score_penalty": SCORE_PENALTY,
+    })
+
+
+@app.get("/planned/{slug}", response_class=HTMLResponse)
+async def planned_module_page(request: Request, slug: str):
+    key = (slug or "").strip().lower()
+    if key == "phishing":
+        return RedirectResponse("/planned/email-analysis", status_code=302)
+    spec = PLANNED_PAGES.get(key)
+    if not spec:
+        return JSONResponse({"error": "planned module not found"}, status_code=404)
+    return _page(request, "planned.html", {"slug": key, "spec": spec, "all_planned": PLANNED_PAGES})
+
+
+# Outermost ASGI middleware: protects HTTP routes, WebSocket upgrades, and CSRF enforcement.
 app.add_middleware(auth.AuthMiddleware)

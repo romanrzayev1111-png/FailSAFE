@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>How verdicts work — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+</head>
+<body>
+{% set active = 'how' %}
+{% set crumb = 'How verdicts work' %}
+{% include "_shell_open.html" %}
+{% set nc = nav_counts or {} %}
+{% set ob = offline_banner() %}
+
+<main class="fs-page tpl-reading">
+  <div class="tpl-reading-grid">
+    <div class="tpl-reading-main">
+      <div class="page-bar">
+        <div class="page-bar-left">
+          <h1 class="page-title">How verdicts work</h1>
+          <span class="cap-12">Plain-language guide to FailSafe verdicts and posture scores</span>
+        </div>
+      </div>
+
+      <section id="two-stage" class="panel panel-pad" style="display:flex;flex-direction:column;gap:12px">
+        <h2 class="panel-title">Two-stage evaluation: decision tree first, score inside the band second</h2>
+        <p class="body-14 tx-2">
+          FailSafe never lets a numeric score contradict a security verdict. First, an ordered decision tree evaluates your published DMARC and SPF records and assigns one of four verdict bands. Second, individual findings subtract fixed severity points from the top of that band so you can compare domains and track progress over time.
+        </p>
+        <div class="bands-bar" style="margin-top:4px">
+          <span style="background:var(--coral)"></span>
+          <span style="background:var(--sblue)"></span>
+          <span style="background:var(--mustard)"></span>
+          <span style="background:var(--sage)"></span>
+        </div>
+        <div class="bands-labels">
+          <div><span class="mono">0–24</span><strong>Spoofable</strong></div>
+          <div><span class="mono">25–49</span><strong>Monitored only</strong></div>
+          <div><span class="mono">50–74</span><strong>Partially protected</strong></div>
+          <div><span class="mono">75–100</span><strong>Enforced</strong></div>
+        </div>
+      </section>
+
+      <section id="decision-tree" class="panel panel-pad">
+        <div class="panel-head">
+          <h2 class="panel-title">1. Verdict decision tree (first matching rule wins)</h2>
+          <span class="cap-12">Source: app/verdict.py</span>
+        </div>
+        <div class="table-wrap" style="border-bottom:0">
+          <table class="qtbl">
+            <colgroup>
+              <col style="width:23%">
+              <col style="width:13%">
+              <col style="width:64%">
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Verdict</th>
+                <th>Score band</th>
+                <th>When a domain lands here</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="badge coral"><span class="dot"></span>Spoofable</span></td>
+                <td class="mono">0 – 24</td>
+                <td class="tx-2">DMARC is missing, duplicated, or malformed; or DMARC is <span class="mono">p=none</span> with no <span class="mono">rua=</span> reporting address; or SPF allows unauthorized servers (<span class="mono">+all</span>, <span class="mono">?all</span>, or no <span class="mono">all</span>) without DMARC enforcement.</td>
+              </tr>
+              <tr>
+                <td><span class="badge sblue"><span class="dot"></span>Monitored only</span></td>
+                <td class="mono">25 – 49</td>
+                <td class="tx-2">DMARC is <span class="mono">p=none</span> and includes a valid <span class="mono">rua=</span> reporting address. Aggregate reports arrive, but receivers are still told not to block forged mail.</td>
+              </tr>
+              <tr>
+                <td><span class="badge mustard"><span class="dot"></span>Partially protected</span></td>
+                <td class="mono">50 – 74</td>
+                <td class="tx-2">DMARC uses <span class="mono">p=quarantine</span>, applies to fewer than 100% of messages (<span class="mono">pct&lt;100</span>), leaves subdomains at <span class="mono">sp=none</span>, or SPF has a lookup/syntax fault.</td>
+              </tr>
+              <tr>
+                <td><span class="badge sage"><span class="dot"></span>Enforced</span></td>
+                <td class="mono">75 – 100</td>
+                <td class="tx-2">DMARC enforces <span class="mono">p=reject</span> at <span class="mono">pct=100</span> (without <span class="mono">sp=none</span>) alongside a valid SPF record ending in <span class="mono">-all</span> or <span class="mono">~all</span> within the 10-DNS-lookup limit.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="why-quarantine" class="panel panel-pad" style="border-left:3px solid var(--mustard);display:flex;flex-direction:column;gap:8px">
+        <h2 class="panel-title">Why p=quarantine is classed as "Partially protected"</h2>
+        <p class="body-14 tx-2">
+          Under <span class="mono">p=quarantine</span>, receiving mail providers accept unauthenticated messages and place them in the recipient's spam or junk folder rather than rejecting them during the SMTP transaction. Because users regularly check spam folders for missed messages, forged emails remain visible and clickable. Full anti-spoofing protection requires <span class="mono">p=reject</span>, where receivers refuse the message outright so it never reaches any folder.
+        </p>
+      </section>
+
+      <section id="band-scoring" class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+        <div class="panel-head" style="margin-bottom:0">
+          <h2 class="panel-title">2. Score calculation within the band</h2>
+          <span class="mono cap-12">score = clamp(band_top − sum(penalties), band_bottom, band_top)</span>
+        </div>
+        <p class="body-14 tx-2">
+          Each recorded finding subtracts a fixed number of points from the top of the verdict's band, clamped so the score never crosses into a lower band:
+        </p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px">
+          <div class="panel" style="padding:10px 12px;background:var(--bg)"><div class="urg crit"><i></i>Critical</div><div class="mono" style="font-size:18px;font-weight:600;margin-top:4px;color:var(--coral-tx)">−8 pts</div></div>
+          <div class="panel" style="padding:10px 12px;background:var(--bg)"><div class="urg high"><i></i>High</div><div class="mono" style="font-size:18px;font-weight:600;margin-top:4px;color:var(--orange-tx)">−5 pts</div></div>
+          <div class="panel" style="padding:10px 12px;background:var(--bg)"><div class="urg med"><i></i>Medium</div><div class="mono" style="font-size:18px;font-weight:600;margin-top:4px;color:var(--mustard-tx)">−3 pts</div></div>
+          <div class="panel" style="padding:10px 12px;background:var(--bg)"><div class="urg low"><i></i>Low</div><div class="mono" style="font-size:18px;font-weight:600;margin-top:4px;color:var(--sblue-tx)">−1 pt</div></div>
+          <div class="panel" style="padding:10px 12px;background:var(--bg)"><div class="urg info"><i></i>Info</div><div class="mono" style="font-size:18px;font-weight:600;margin-top:4px">0 pts</div></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="tpl-reading-rail no-print" aria-label="Scoring reference and navigation">
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px">
+          <h2 class="panel-title">Key facts</h2>
+        </div>
+        <div class="kf-list">
+          <div class="kf-row"><span class="kf-k">Verdict bands</span><span class="kf-v mono">4</span></div>
+          <div class="kf-row"><span class="kf-k">Score scale</span><span class="kf-v mono">0 – 100</span></div>
+          <div class="kf-row"><span class="kf-k">Target policy</span><span class="kf-v mono" style="color:var(--sage-tx)">p=reject (100%)</span></div>
+          <div class="kf-row"><span class="kf-k">SPF lookup cap</span><span class="kf-v mono">10 DNS lookups</span></div>
+          <div class="kf-row"><span class="kf-k">Audited domains</span><span class="kf-v mono">{{ nc.get('domains_count', 0) }}</span></div>
+          <div class="kf-row"><span class="kf-k">Data mode</span><span class="kf-v">{{ 'DNS snapshot' if ob else 'Live DNS' }}</span></div>
+        </div>
+      </section>
+
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px">
+          <h2 class="panel-title">Quick actions</h2>
+        </div>
+        <div class="rail-actions">
+          {% if nc.get('default_report_domain') %}
+          <a href="/domains/{{ nc.get('default_report_domain')|urlencode }}" class="btn primary">Inspect {{ nc.get('default_report_domain') }}</a>
+          {% endif %}
+          <a href="/domains" class="btn">Open Domains queue</a>
+          <a href="/reports" class="btn">Executive reports</a>
+          <button type="button" onclick="window.print()" class="btn">Print guide</button>
+        </div>
+      </section>
+
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px">
+          <h2 class="panel-title">On this page</h2>
+        </div>
+        <ul class="toc-list">
+          <li><a href="#two-stage">Two-stage evaluation</a></li>
+          <li><a href="#decision-tree">1. Verdict decision tree</a></li>
+          <li><a href="#why-quarantine">Why p=quarantine is partial</a></li>
+          <li><a href="#band-scoring">2. Score within the band</a></li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+</main>
+
+{% include "_shell_close.html" %}
+</body>
+</html>

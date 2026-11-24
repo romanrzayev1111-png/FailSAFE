@@ -135,7 +135,7 @@ def page(path):
 
 
 def test_dashboard_has_the_lookalike_option_in_the_form_and_rows():
-    html = page("/dashboard")
+    html = page("/monitoring")
     assert 'id="watch-lookalikes"' in html and "Also watch lookalikes" in html
     assert "lookalikes_enabled: box.checked" in html
 
@@ -308,9 +308,11 @@ def test_dashboard_apis_carry_the_lookalike_count():
 
 
 def test_dashboard_tables_have_the_lookalikes_column():
-    html = page("/dashboard")
-    assert html.count(">Lookalikes</th>") == 2
-    assert '"/lookalike?domain=" + encodeURIComponent(d.domain)' in html and '"—"' in html
+    dom_html = page("/domains")
+    mon_html = page("/monitoring")
+    assert ">Lookalikes</th>" in dom_html and ">Lookalikes</th>" in mon_html
+    assert "?tab=lookalikes" in dom_html and '"—"' in dom_html
+    assert "?tab=lookalikes" in mon_html and '"—"' in mon_html
 
 
 # ---------------------------------------------------------------- step 4: scripts/seed_lookalike.py

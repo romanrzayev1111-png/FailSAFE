@@ -6,12 +6,12 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <link rel="icon" href="/static/brand/favicon.ico?v=3" sizes="16x16 32x32 48x48">
   <title>{{ product }} · Lookalikes{% if la_domain %} · {{ la_domain }}{% endif %}</title>
-  <link rel="stylesheet" href="/static/failsafe.css?v=4">
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
 </head>
 <body class="fs{% if embed %} la-embed{% endif %}">
-{% if not embed %}{% set active = "lookalike" %}{% set crumb = "Lookalikes" %}{% set crumb_sub = la_domain or "" %}{% include "_shell_open.html" %}{% endif %}
+{% if not embed %}{% set active = "domains" %}{% set crumb = "Domains" %}{% set crumb_href = "/domains" %}{% set crumb_sub = la_domain or "Lookalikes" %}{% include "_shell_open.html" %}{% endif %}
 
-<main class="fs-shell">
+<main class="fs-shell tpl-table">
   {% if not embed %}
   <div class="fs-page-head">
     <div>
@@ -56,7 +56,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const slot = $("la-slot");
-  let domain = {{ (la_domain or "")|tojson }}, filter = "resolving", timer = null;
+  let domain = {{ (la_domain or "")|tojson }}, filter = "resolving", query = "", timer = null;
 
   function applyFilter() {
     const res = $("la-results");
@@ -64,6 +64,14 @@
     res.classList.toggle("la-all", filter === "all");
     const sel = res.querySelector("[data-la-filter]");
     if (sel) sel.value = filter;
+    const qIn = res.querySelector("[data-la-search]");
+    if (qIn && qIn.value !== query) qIn.value = query;
+    const q = query.trim().toLowerCase();
+    res.querySelectorAll("tbody tr.la-row").forEach((tr) => {
+      if (!q) { tr.style.display = ""; return; }
+      const hay = (tr.textContent || "").toLowerCase();
+      tr.style.display = hay.includes(q) ? "" : "none";
+    });
   }
 
   function swap(html) {
@@ -151,6 +159,9 @@
   });
   slot.addEventListener("change", (ev) => {
     if (ev.target.matches("[data-la-filter]")) { filter = ev.target.value; applyFilter(); postHeight(); }
+  });
+  slot.addEventListener("input", (ev) => {
+    if (ev.target.matches("[data-la-search]")) { query = ev.target.value; applyFilter(); postHeight(); }
   });
 
   const form = $("la-form");

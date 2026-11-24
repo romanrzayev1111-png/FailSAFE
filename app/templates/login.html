@@ -3,23 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="/static/brand/favicon.ico?v=3" sizes="16x16 32x32 48x48">
-  <title>{{ product }} · Sign In</title>
-  <link rel="stylesheet" href="/static/failsafe.css?v=4">
+  <title>Sign in — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
 </head>
-<body class="fs fs-auth-body">
+<body class="fs-auth-body">
   <div class="fs-auth-hero">
     <div class="fs-auth-logo-halo">
-      <img class="fs-auth-logo" src="/static/brand/FAILSAFE_logo.png" alt="">
+      <img class="fs-auth-logo" src="/static/brand/FAILSAFE_logo.png" alt="FailSafe">
     </div>
     <img class="fs-auth-word" src="/static/brand/FAILSAFE_wordmark.png" alt="FailSafe">
-    <div class="fs-auth-sub">Email authentication &amp; anti-spoofing console</div>
+    <span class="fs-auth-sub">Email authentication and spoofing audit</span>
   </div>
 
   <main class="fs-auth-wrap">
-    <section class="fs-grad-card fs-login-card" aria-labelledby="login-title">
-      <h1 id="login-title" class="fs-login-title">Operator sign in</h1>
-      <p class="fs-login-sub">Local loopback instance · 127.0.0.1</p>
+    <section class="fs-login-card" aria-label="Sign in">
+      <div>
+        <h1 class="fs-login-title">Sign in</h1>
+        <p class="fs-login-sub">Enter your local operator credentials.</p>
+      </div>
 
       {% if error %}
       <div class="fs-error" role="alert">{{ error }}</div>
@@ -31,25 +33,20 @@
 
         <div class="fs-field">
           <label for="username">Username</label>
-          <input id="username" name="username" type="text" class="fs-in" value="{{ username or '' }}"
-                 autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required autofocus>
+          <input id="username" name="username" type="text" class="fs-in" value="{{ username or '' }}" required maxlength="64" autocomplete="username" autofocus>
         </div>
 
         <div class="fs-field">
           <label for="password">Password</label>
-          <input id="password" name="password" type="password" class="fs-in"
-                 autocomplete="current-password" maxlength="256" required>
+          <input id="password" name="password" type="password" class="fs-in" required maxlength="256" autocomplete="current-password">
         </div>
 
-        <button type="submit" class="fs-btn primary" style="width:100%;height:40px;margin-top:6px">
-          <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          Sign in
-        </button>
+        <button type="submit" class="btn primary" style="width:100%;height:36px;margin-top:2px">Sign in</button>
       </form>
 
       <div class="fs-auth-foot">
-        <span>{{ "OFFLINE DEMO" if offline_banner() else "LIVE DNS" }}</span>
-        <span>OWASP SCRYPT · LOOPBACK ONLY</span>
+        <span>127.0.0.1 loopback</span>
+        <span>Local operator console</span>
       </div>
     </section>
   </main>

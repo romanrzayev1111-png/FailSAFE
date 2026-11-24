@@ -259,7 +259,8 @@ def test_first_run_generates_random_password_and_forces_change(capsys, caplog):
             assert rotated_cookie != old_cookie
             assert auth.lookup_session(old_cookie) is None
             # App is now unlocked
-            assert (await c.get("/scan")).status_code == 200
+            assert (await c.get("/domains")).status_code == 200
+            assert (await c.get("/scan")).status_code == 302
 
     asyncio.run(go())
     assert generated not in caplog.text
@@ -437,9 +438,9 @@ def test_security_headers_on_all_responses():
             assert r_css.headers["x-content-type-options"] == "nosniff"
             assert r_css.headers["referrer-policy"] == "same-origin"
 
-            # Authenticated pages and APIs
+            # Authenticated pages, APIs, and legacy redirects
             authenticate_client(c)
-            for path in ("/", "/scan", "/dashboard", "/senders", "/lookalike", "/account", "/api/dashboard"):
+            for path in ("/", "/domains", "/senders", "/monitoring", "/reports", "/how-verdicts-work", "/lookalike", "/settings", "/account", "/api/dashboard"):
                 r = await c.get(path)
                 assert r.status_code == 200, path
                 assert r.headers["x-frame-options"] == "DENY", path
@@ -447,6 +448,11 @@ def test_security_headers_on_all_responses():
                 assert r.headers["x-content-type-options"] == "nosniff", path
                 assert r.headers["referrer-policy"] == "same-origin", path
                 assert "no-store" in r.headers["cache-control"], path
+            for legacy in ("/scan", "/dashboard"):
+                rl = await c.get(legacy)
+                assert rl.status_code == 302, legacy
+                assert rl.headers["x-frame-options"] == "DENY", legacy
+                assert "frame-ancestors 'none'" in rl.headers["content-security-policy"], legacy
 
             # Embedded lookalike iframe allows SAMEORIGIN only
             r_embed = await c.get("/lookalike?embed=1")

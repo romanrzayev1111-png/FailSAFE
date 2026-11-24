@@ -376,7 +376,8 @@ def test_api_endpoints(monkeypatch):
             posture = (await client.get("/api/posture", params={"period": 3600})).json()
             assert posture["regressed"][0]["domain"] == "x.test" and posture["monitor"]["enabled"] is True
 
-            page = await client.get("/dashboard")
+            assert (await client.get("/dashboard")).status_code == 302
+            page = await client.get("/monitoring")
             assert page.status_code == 200 and 'id="fsm-alerts"' in page.text and "/api/changes" in page.text
 
     asyncio.run(exercise())

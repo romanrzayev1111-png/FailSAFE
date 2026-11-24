@@ -57,9 +57,11 @@ def counter(html, name):
 def test_page_without_a_domain_and_nav_link_on_every_classic_page():
     (code, html), = call(("GET", "/lookalike", None))
     assert code == 200 and 'id="la-form"' in html and 'id="la-results"' not in html
-    for path in ("/scan", "/dashboard", "/senders", "/lookalike"):
-        (_, page), = call(("GET", path, None))
-        assert '<a href="/lookalike"' in page, path
+    for path in ("/", "/domains", "/senders", "/monitoring", "/lookalike"):
+        (pcode, page), = call(("GET", path, None))
+        assert pcode == 200, path
+        for href in ('href="/domains"', 'href="/senders"', 'href="/monitoring"', 'href="/reports"'):
+            assert href in page, (path, href)
 
 
 def test_page_without_a_stored_scan_offers_the_check_and_does_not_run_it(monkeypatch):
@@ -213,25 +215,26 @@ def test_wording_rule_on_the_rendered_html_and_the_report():
         assert not hit, html[max(0, hit.start() - 80):hit.end() + 80]
 
 
-# ---------------------------------------------------------------- NiceGUI tab
+# ---------------------------------------------------------------- unified domain detail tab
 
 def test_nicegui_tab_embeds_the_page_for_the_scanned_domain(monkeypatch):
     monkeypatch.setenv("FAILSAFE_MONITOR", "0")
+    s = make_scan(domain=DOMAIN)
+    from app.verdict import evaluate
+    db.save_scan(DOMAIN, s, evaluate(s))
 
     async def go():
         ensure_test_user()
         async with main.app.router.lifespan_context(main.app), AsyncClient(
                 transport=ASGITransport(app=main.app), base_url="http://test") as c:
             authenticate_client(c)
-            before = (await c.get("/")).text
-            await c.post("/api/scan", json={"domain": DOMAIN})
-            after = (await c.get("/")).text
+            before = (await c.get(f"/domains/{DOMAIN}?tab=lookalikes")).text
+            stored_scan()
+            after = (await c.get(f"/domains/{DOMAIN}?tab=lookalikes")).text
             return before, after
     before, after = asyncio.run(go())
-    assert "Lookalike Domains" in before and "Scan a domain on the DNS tab first" in before
-    assert re.search(r'"tag":"nicegui-link","text":"Lookalikes","class":\["nicegui-link"\],"props":\{"href":"/lookalike"',
-                     before)                                                   # top menu link
-    assert "fs-la-frame" in after and f"/lookalike?embed=1&domain={DOMAIN}" in after.replace("&amp;", "&")
+    assert "Check lookalikes" in before and f'data-domain="{DOMAIN}"' in before
+    assert counter(after, "mail") == 5 and "n0rthwind.example" in after
 
 
 def test_embed_mode_hides_the_page_frame():

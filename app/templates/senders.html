@@ -4,131 +4,174 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token }}">
-  <link rel="icon" href="/static/brand/favicon.ico?v=3" sizes="16x16 32x32 48x48">
-  <title>{{ product }} · Sender Inventory</title>
-  <link rel="stylesheet" href="/static/failsafe.css?v=4">
-  <script src="{{ asset_url('chartjs') }}"></script>
+  <title>Senders — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
 </head>
-<body class="fs">
-{% set active = "senders" %}{% set crumb = "Sender Inventory" %}{% set crumb_sub = "" %}{% include "_shell_open.html" %}
-{% set nc = nav_counts or {} %}
-{% set ob = offline_banner() %}
+<body>
+{% set active = 'senders' %}
+{% set crumb = 'Senders' %}
+{% include "_shell_open.html" %}
 
-<main class="fs-shell" data-default-report-domain="{{ nc.get('default_report_domain', '') }}" data-offline-domains="{{ (ob.domains if ob else [])|join(',') }}">
-  <div class="fs-page-head">
-    <div>
-      <h1 class="fs-page-title">DMARC RUA Sender Inventory</h1>
-      <p id="rua-subtitle" class="fs-page-sub">Upload DMARC aggregate reports (.xml, .xml.gz, .zip) to classify sending sources offline via defusedxml</p>
+<main class="fs-page tpl-table">
+  <input id="rua-file-input" type="file" accept=".xml,.gz,.zip" multiple class="hidden">
+
+  <div class="page-bar">
+    <div class="page-bar-left">
+      <h1 class="page-title">Senders</h1>
+      <div class="ctrl" style="width:225px">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="s-filter" type="text" placeholder="Filter IP, provider, or PTR..." spellcheck="false" aria-label="Filter senders">
+      </div>
+      <select id="b-filter" class="ctrl" aria-label="Filter by classification">
+        <option value="ALL">Classification: All</option>
+        <option value="AUTHORIZED">Authorized</option>
+        <option value="FORWARDER">Forwarder</option>
+        <option value="UNAUTHORIZED">Unauthorized</option>
+        <option value="UNKNOWN">Unknown</option>
+      </select>
     </div>
-    <div class="fs-page-actions">
-      <label for="file" class="fs-btn" id="upload-btn">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        Upload RUA (.xml / .gz / .zip)
-      </label>
-      <a id="build-roadmap-btn" class="fs-btn primary" href="{{ '/report?domain=' ~ nc.get('default_report_domain', '') ~ '&inventory=any' if nc.get('default_report_domain') else '/scan' }}">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-        Build Roadmap
-      </a>
+    <div class="page-bar-right">
+      <a id="build-roadmap-btn" href="/reports?inventory=any" class="btn">Build roadmap</a>
+      <button type="button" id="upload-rua-btn" class="btn primary">Upload RUA report</button>
     </div>
   </div>
 
-  <form id="upload-form">
-    <label id="drop" for="file" class="fs-drop">
-      <span class="k">Drop DMARC aggregate reports here or click to browse</span>
-      <span class="mono t3" style="font-size:12px">.xml · .xml.gz · .zip · multiple files merged · max 10 MB each</span>
-      <span id="file-names" class="mono t2" style="font-size:12px;margin-left:auto"></span>
-    </label>
-    <input id="file" type="file" multiple accept=".xml,.gz,.zip,application/xml,text/xml,application/gzip,application/zip" class="hidden">
-  </form>
+  <div id="rua-err" class="fs-error hidden" role="alert"></div>
+  <div id="rua-ok" class="fs-ok hidden" role="status"></div>
 
-  <div id="loading" class="hidden">
-    <div class="fs-status"><span id="loading-text">parsing</span><span id="loading-timer">0.0s</span></div>
-    <div class="fs-progress"><i></i></div>
-  </div>
-  <div id="error" class="fs-error hidden"><strong>Report could not be read:</strong> <span id="error-text"></span></div>
+  <!-- Empty state -->
+  <section id="rua-empty" class="panel panel-pad hidden" style="max-width:680px;display:flex;flex-direction:column;gap:10px">
+    <h2 class="panel-title">No DMARC aggregate reports uploaded yet</h2>
+    <p class="body-14 tx-2">
+      Upload one or more <span class="mono">.xml</span>, <span class="mono">.xml.gz</span>, or <span class="mono">.zip</span> DMARC aggregate reports (parsed offline with <span class="mono">defusedxml</span>) to classify every sending IP before enforcing <span class="mono">p=reject</span>.
+    </p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" id="empty-upload-btn" class="btn primary">Choose RUA files</button>
+      <button type="button" id="load-demo-rua-btn" class="btn">Load sample northwind.example reports</button>
+    </div>
+  </section>
 
-  <div id="result" class="hidden" style="display:flex;flex-direction:column;gap:16px">
-    <div id="warnings" class="fs-banner st-PARTIALLY_PROTECTED hidden"></div>
-
-    <!-- 4 Bucket KPI Cards -->
-    <section id="bucket-kpis" class="fs-kpi-grid"></section>
-
-    <!-- Filter Chips + Volume Distribution Bar -->
-    <section class="fs-panel">
-      <div class="fs-panel-body" style="padding:14px 18px">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:12px;flex-wrap:wrap">
-          <div id="filter-chips" class="fs-filter-bar" role="group" aria-label="Filter sending sources by bucket"></div>
-          <div class="mono t3" style="font-size:11.5px">Parsed offline via defusedxml · static provider attribution</div>
+  <!-- Main inventory view -->
+  <div id="rua-content" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+    <section class="kpi-grid">
+      <div class="panel panel-pad" style="padding:13px 15px">
+        <div class="panel-title">Authorized</div>
+        <div style="display:flex;align-items:baseline;gap:8px;margin-top:5px">
+          <span class="num" id="k-auth-vol" style="font-size:30px;font-weight:600">0</span>
+          <span class="cap-12" id="k-auth-sub" style="color:var(--sage-tx)">0 sources</span>
         </div>
-        <div id="dist-bar" class="fs-stack-bar"></div>
+      </div>
+      <div class="panel panel-pad" style="padding:13px 15px">
+        <div class="panel-title">Forwarders</div>
+        <div style="display:flex;align-items:baseline;gap:8px;margin-top:5px">
+          <span class="num" id="k-fwd-vol" style="font-size:30px;font-weight:600">0</span>
+          <span class="cap-12" id="k-fwd-sub">0 sources</span>
+        </div>
+      </div>
+      <div class="panel panel-pad" style="padding:13px 15px">
+        <div class="panel-title">Unauthorized</div>
+        <div style="display:flex;align-items:baseline;gap:8px;margin-top:5px">
+          <span class="num" id="k-unauth-vol" style="font-size:30px;font-weight:600;color:var(--coral-tx)">0</span>
+          <span class="cap-12" id="k-unauth-sub" style="color:var(--coral-tx)">0 sources</span>
+        </div>
+      </div>
+      <div class="panel panel-pad" style="padding:13px 15px">
+        <div class="panel-title">DMARC pass rate</div>
+        <div style="display:flex;align-items:baseline;gap:8px;margin-top:5px">
+          <span class="num" id="k-pass-pct" style="font-size:30px;font-weight:600">—</span>
+          <span class="cap-12" id="k-pass-sub">0 msgs</span>
+        </div>
       </div>
     </section>
 
-    <!-- Sending Sources Table (8 cols) + Sender Inspector Drawer (4 cols) -->
-    <section class="fs-grid">
-      <div class="fs-panel span-8">
-        <div class="fs-panel-h">
-          <span class="fs-panel-title">
-            <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-            <span id="sources-title">Sending Sources</span>
-          </span>
-          <span id="sender-count" class="fs-panel-meta">Sorted by volume · click row to inspect</span>
+    <div class="tpl-table-body">
+      <div class="tpl-table-main">
+        <!-- Top Splunk queue bar -->
+        <div class="queue-bar">
+          <div class="queue-bar-left">
+            <span class="panel-title">Sending sources</span>
+            <span class="count-pill" id="s-total-pill">0</span>
+            <span class="cap-12" id="s-meta-lbl">—</span>
+          </div>
+          <div class="queue-bar-right">
+            <span id="s-refresh-lbl">Last refresh —</span>
+            <button type="button" id="s-refresh-btn" class="btn icon-only sm" title="Refresh" aria-label="Refresh">
+              <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            </button>
+            <div class="pager" id="s-top-pager"></div>
+            <select id="s-page-size" class="ctrl" style="height:25px;font-size:12px;padding:0 6px" aria-label="Rows per page">
+              <option value="10">Show 10</option>
+              <option value="20" selected>Show 20</option>
+              <option value="50">Show 50</option>
+            </select>
+            <span id="s-top-range" class="cap-12">0 – 0 of 0</span>
+          </div>
         </div>
-        <div class="fs-scroll">
-          <table class="fs-table compact fixed">
+
+        <div class="table-wrap">
+          <table class="qtbl">
             <colgroup>
-              <col style="width:18%">
-              <col style="width:16%">
-              <col style="width:17%">
+              <col style="width:28px">
               <col style="width:14%">
-              <col style="width:9.5%">
-              <col style="width:8.5%">
-              <col style="width:17%">
+              <col style="width:15%">
+              <col style="width:14%">
+              <col style="width:10%">
+              <col style="width:8%">
+              <col style="width:8%">
+              <col style="width:8%">
+              <col style="width:18%">
+              <col style="width:28px">
             </colgroup>
             <thead>
               <tr>
-                <th data-key="source_ip">Source IP</th>
-                <th data-key="provider">Provider</th>
-                <th data-key="bucket">Bucket</th>
-                <th data-key="volume" class="r">Volume</th>
-                <th data-key="spf_result">SPF</th>
-                <th data-key="dkim_result">DKIM</th>
-                <th data-key="rdns" title="Reverse DNS (PTR)">rDNS</th>
+                <th class="c" aria-label="Expand"></th>
+                <th data-sort="source_ip">Source IP <span class="sort">↕</span></th>
+                <th data-sort="provider">Provider <span class="sort">↕</span></th>
+                <th data-sort="bucket">Classification <span class="sort">↕</span></th>
+                <th data-sort="volume" class="r sorted">Messages <span class="sort">▾</span></th>
+                <th class="r">Share</th>
+                <th data-sort="spf_result">SPF <span class="sort">↕</span></th>
+                <th data-sort="dkim_result">DKIM <span class="sort">↕</span></th>
+                <th data-sort="rdns">Reverse DNS <span class="sort">↕</span></th>
+                <th class="c" aria-label="Row actions"></th>
               </tr>
             </thead>
-            <tbody id="rows"></tbody>
+            <tbody id="s-rows"></tbody>
           </table>
         </div>
+
+        <div class="queue-bar">
+          <div class="queue-bar-left"><span class="cap-12">Parsed safely with defusedxml · click › on any source to inspect assessment</span></div>
+          <div class="queue-bar-right">
+            <div class="pager" id="s-bot-pager"></div>
+            <span id="s-bot-range" class="cap-12">0 – 0 of 0</span>
+          </div>
+        </div>
       </div>
 
-      <aside id="inspector" class="fs-drawer span-4" aria-live="polite">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <span class="mono t3" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em">Sender Inspector</span>
-          <span id="ins-bucket"></span>
+      <!-- Sticky Right Detail Panel on >=1920px -->
+      <aside id="snd-inspector" class="panel panel-pad tpl-inspector" aria-label="Selected sender details">
+        <div class="panel-head" style="margin-bottom:4px">
+          <h2 class="panel-title mono" id="snd-insp-ip">Source inspector</h2>
+          <span id="snd-insp-badge"></span>
         </div>
-        <div>
-          <div id="ins-ip" class="mono" style="font-size:20px;font-weight:700">—</div>
-          <div id="ins-provider" class="t2" style="font-size:12.5px;margin-top:2px">Click a sending source row to inspect details</div>
+        <p class="body-14 tx-2" id="snd-insp-reason">Select any sending source row to inspect alignment and enforcement guidance.</p>
+        <div id="snd-insp-body" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+          <div class="kf-list" id="snd-insp-facts"></div>
+          <div id="snd-insp-blocker" class="blocker-box hidden"></div>
+          <div class="rail-actions">
+            <button type="button" id="snd-insp-copy" class="btn">Copy IP address</button>
+            <a id="snd-insp-roadmap" href="/reports?inventory=any" class="btn primary">Build roadmap</a>
+          </div>
         </div>
-        <dl id="ins-kv" class="fs-kv"></dl>
-        <div id="ins-blocker" class="fs-blocker-box hidden"></div>
       </aside>
-    </section>
-
-    <!-- Report Metadata Summary -->
-    <section class="fs-panel">
-      <div class="fs-panel-h">
-        <span class="fs-panel-title">Report Metadata</span>
-        <span id="meta-period" class="fs-panel-meta"></span>
-      </div>
-      <div class="fs-panel-body">
-        <dl id="meta" class="fs-kv"></dl>
-      </div>
-    </section>
+    </div>
   </div>
 
-  <div class="fs-foot">
-    Reports are parsed safely with defusedxml. The aggregated sender inventory is saved in the local SQLite database so Overview and Executive Reports can reference it across reloads.
+  <div id="dropzone" class="fs-drop" role="button" tabindex="0" aria-label="Drop DMARC aggregate reports here">
+    <span>Drop DMARC aggregate reports (<span class="mono">.xml</span>, <span class="mono">.xml.gz</span>, <span class="mono">.zip</span>) here or click to browse</span>
+    <span class="cap-12">Multiple files merged · max 10 MB each</span>
   </div>
 </main>
 
@@ -136,327 +179,426 @@
 
 <script>
 (() => {
-  const BUCKETS = ["AUTHORIZED", "FORWARDER", "UNAUTHORIZED", "UNKNOWN"];
-  const BMETA = {
-    AUTHORIZED: ["Authorized", "ok", "var(--green-tx)", "var(--green)"],
-    FORWARDER: ["Forwarder", "info", "var(--blue-tx)", "var(--blue)"],
-    UNAUTHORIZED: ["Unauthorized", "danger", "var(--red-tx)", "var(--red)"],
-    UNKNOWN: ["Unknown", "warn", "var(--amber-tx)", "var(--amber)"],
-  };
-  const RISK = { UNAUTHORIZED: 3, UNKNOWN: 2, FORWARDER: 1, AUTHORIZED: 0 };
-
   const $ = (id) => document.getElementById(id);
   const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
-  const input = $("file"), drop = $("drop");
-  const shellEl = document.querySelector("main.fs-shell");
-  const defaultReportDomain = shellEl?.dataset.defaultReportDomain || "";
-  const offlineDomains = new Set((shellEl?.dataset.offlineDomains || "").split(",").filter(Boolean));
-
-  let currentInv = null, senders = [], bucketFilter = "ALL", sortKey = "volume", sortDir = -1, selectedIp = null;
-
-  // Report contents are untrusted: textContent only, never innerHTML.
-  function el(tag, cls, text) {
+  const fmt = (n) => (n == null ? "—" : Number(n).toLocaleString("en-US"));
+  const el = (tag, cls, text) => {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
     if (text !== undefined && text !== null) n.textContent = String(text);
     return n;
-  }
-  function badge(label, tone, dot = true) {
-    const s = el("span", "fs-badge " + tone);
-    if (dot) s.append(el("span", "fs-b-dot"));
-    s.append(document.createTextNode(label));
-    return s;
-  }
-  function authChip(res) {
-    const r = (res || "none").toLowerCase();
-    const tone = r === "pass" ? "ok" : (r === "softfail" || r === "neutral" ? "warn" : (r === "fail" || r === "permerror" ? "danger" : "neutral"));
-    const lbl = r.charAt(0).toUpperCase() + r.slice(1);
-    return badge(lbl, tone, false);
-  }
-  const fmt = (n) => (n ?? 0).toLocaleString("en-US");
-  const topDisposition = (s) => Object.entries(s.dispositions || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + " " + fmt(n)).join(", ") || "none";
+  };
 
-  let timer = null;
-  function setLoading(on, label) {
-    $("loading").classList.toggle("hidden", !on);
-    drop.style.pointerEvents = on ? "none" : "";
-    drop.style.opacity = on ? ".55" : "";
-    clearInterval(timer);
-    if (on) {
-      const t0 = performance.now();
-      $("loading-text").textContent = "parsing " + label + " via defusedxml";
-      timer = setInterval(() => $("loading-timer").textContent = ((performance.now() - t0) / 1000).toFixed(1) + "s", 100);
+  const BMETA = {
+    AUTHORIZED: ["Authorized", "sage"],
+    FORWARDER: ["Forwarder", "sblue"],
+    UNAUTHORIZED: ["Unauthorized", "coral"],
+    UNKNOWN: ["Unknown", "mustard"],
+  };
+  const RISK = { UNAUTHORIZED: 0, UNKNOWN: 1, FORWARDER: 2, AUTHORIZED: 3 };
+  const ATONE = { pass: "sage", fail: "coral", softfail: "mustard", none: "neutral" };
+
+  let currentInv = null;
+  let senders = [];
+  let knownDomains = new Set();
+  let expandedIps = new Set();
+  let focusedIp = null;
+  let openMenuIp = null;
+  let sortKey = "volume";
+  let sortDir = -1;
+  let page = 1;
+  let pageSize = 20;
+
+  function flash(msg, isErr = false) {
+    $("rua-err").classList.toggle("hidden", !isErr || !msg);
+    $("rua-ok").classList.toggle("hidden", isErr || !msg);
+    if (msg) (isErr ? $("rua-err") : $("rua-ok")).textContent = msg;
+  }
+
+  function roadmapHrefFor(pDom) {
+    if (pDom && knownDomains.has(pDom)) {
+      return `/reports?domain=${encodeURIComponent(pDom)}&inventory=any`;
     }
+    return "/reports?inventory=any";
   }
-  function showError(msg) { $("error-text").textContent = msg; $("error").classList.remove("hidden"); }
 
-  function renderInspector(s) {
-    if (!s) return;
-    selectedIp = s.source_ip;
+  function filtered() {
+    const q = $("s-filter").value.trim().toLowerCase();
+    const bf = $("b-filter").value;
+    return senders.filter((s) => {
+      if (bf !== "ALL" && s.bucket !== bf) return false;
+      if (q && !((s.source_ip || "").toLowerCase().includes(q) || (s.provider || "").toLowerCase().includes(q) || (s.rdns || "").toLowerCase().includes(q))) return false;
+      return true;
+    }).sort((a, b) => {
+      let x, y;
+      if (sortKey === "bucket") { x = RISK[a.bucket] ?? 9; y = RISK[b.bucket] ?? 9; }
+      else if (sortKey === "provider") { x = a.provider || "~"; y = b.provider || "~"; }
+      else { x = a[sortKey]; y = b[sortKey]; }
+      if (x === y) return (b.volume || 0) - (a.volume || 0);
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), "en", { numeric: true })) * sortDir;
+    });
+  }
+
+  function renderPagers(totalPages) {
+    ["s-top-pager", "s-bot-pager"].forEach((id) => {
+      const host = $(id);
+      host.replaceChildren();
+      const prev = el("button", "page-num", "‹ Prev");
+      prev.type = "button";
+      prev.disabled = page <= 1;
+      prev.addEventListener("click", () => { page = Math.max(1, page - 1); renderTable(); });
+      host.append(prev);
+      for (let p = 1; p <= totalPages; p++) {
+        const b = el("button", "page-num" + (p === page ? " active" : ""), String(p));
+        b.type = "button";
+        b.addEventListener("click", () => { page = p; renderTable(); });
+        host.append(b);
+      }
+      const next = el("button", "page-num", "Next ›");
+      next.type = "button";
+      next.disabled = page >= totalPages;
+      next.addEventListener("click", () => { page = Math.min(totalPages, page + 1); renderTable(); });
+      host.append(next);
+    });
+  }
+
+  function renderInspector(rows, pDom, totVol) {
+    if (!focusedIp || !rows.some((r) => r.source_ip === focusedIp)) {
+      const unauth = rows.find((r) => r.bucket === "UNAUTHORIZED");
+      focusedIp = unauth ? unauth.source_ip : (rows.length ? rows[0].source_ip : null);
+    }
+    const s = rows.find((r) => r.source_ip === focusedIp);
+    if (!s) {
+      $("snd-insp-ip").textContent = "Source inspector";
+      $("snd-insp-badge").replaceChildren();
+      $("snd-insp-reason").textContent = "No matching sending sources.";
+      $("snd-insp-body").classList.add("hidden");
+      return;
+    }
     const [bLbl, bTone] = BMETA[s.bucket] || [s.bucket, "neutral"];
-    $("ins-bucket").replaceChildren(badge(bLbl, bTone, true));
-    $("ins-ip").textContent = s.source_ip || "unknown";
-    $("ins-provider").textContent = s.provider
-      ? `${s.provider}${s.provider_category ? " · " + s.provider_category : ""}`
-      : "Unrecognised operator (no PTR/SPF match)";
+    $("snd-insp-ip").textContent = s.source_ip || "unknown";
+    const bEl = el("span", "badge " + bTone);
+    bEl.append(el("span", "dot"), document.createTextNode(bLbl));
+    $("snd-insp-badge").replaceChildren(bEl);
+    $("snd-insp-reason").textContent = s.reason || `${bLbl} source (${fmt(s.volume)} messages)`;
+    $("snd-insp-body").classList.remove("hidden");
 
-    const kv = $("ins-kv");
-    kv.replaceChildren();
-    const row = (k, valNode) => {
-      kv.append(el("dt", "", k));
-      const dd = el("dd");
-      if (typeof valNode === "string") dd.textContent = valNode;
-      else dd.append(valNode);
-      kv.append(dd);
-    };
-    const volSpan = el("span", "mono", fmt(s.volume) + " messages"); volSpan.style.fontWeight = "600";
-    row("Volume", volSpan);
-    const spfWrap = el("span");
-    spfWrap.append(authChip(s.spf_result));
-    if (s.spf_domain) spfWrap.append(el("span", "mono t3", " " + s.spf_domain + (s.spf_aligned ? " (aligned)" : "")));
-    row("SPF Result", spfWrap);
-    const dkimWrap = el("span");
-    dkimWrap.append(authChip(s.dkim_result));
-    if (s.dkim_domain) dkimWrap.append(el("span", "mono t3", " " + s.dkim_domain + (s.dkim_aligned ? " (aligned)" : "")));
-    row("DKIM Result", dkimWrap);
-    row("Reverse DNS", el("span", "mono t2", s.rdns || "none"));
-    row("Disposition", el("span", "mono t2", topDisposition(s)));
-    row("Assessment", el("span", "t2 fs-sans", s.reason || "—"));
+    const rowsFacts = [
+      ["Provider", s.provider || "Unrecognised"],
+      ["Messages", `${fmt(s.volume)} (${((s.volume || 0) / totVol * 100).toFixed(1)}%)`],
+      ["SPF", `${s.spf_result || "none"} (${s.spf_aligned ? "aligned" : "unaligned"})`],
+      ["DKIM", `${s.dkim_result || "none"} (${s.dkim_aligned ? "aligned" : "unaligned"})`],
+      ["Reverse DNS", s.rdns || "—"],
+      ["Header From", pDom || "—"],
+    ];
+    $("snd-insp-facts").replaceChildren(...rowsFacts.map(([k, v]) => {
+      const r = el("div", "kf-row");
+      r.append(el("span", "kf-k", k), el("span", "kf-v mono", v));
+      return r;
+    }));
 
-    const blk = $("ins-blocker");
-    const policyDom = ((currentInv && currentInv.policy_domains) || [])[0] || "this domain";
+    const blk = $("snd-insp-blocker");
     if (s.bucket === "UNAUTHORIZED" || s.bucket === "UNKNOWN") {
-      blk.replaceChildren(
-        el("strong", "", s.bucket === "UNAUTHORIZED" ? "Enforcement blocker" : "Verification required"),
-        document.createTextNode(`Verify whether ${s.source_ip || "this source"} belongs to an approved internal service before moving ${policyDom} to p=reject.`),
-      );
+      blk.textContent = `Enforcement blocker: verify whether ${s.source_ip} is an approved sending service before moving ${pDom || "the domain"} to p=reject.`;
       blk.classList.remove("hidden");
     } else {
       blk.classList.add("hidden");
     }
-    document.querySelectorAll("#rows tr").forEach((tr) => tr.classList.toggle("selected", tr.dataset.ip === selectedIp));
-  }
 
-  function cmp(a, b) {
-    let x, y;
-    if (sortKey === "bucket") { x = RISK[a.bucket]; y = RISK[b.bucket]; }
-    else if (sortKey === "provider") { x = a.provider || "~"; y = b.provider || "~"; }
-    else { x = a[sortKey]; y = b[sortKey]; }
-    if (x === y) return b.volume - a.volume;
-    if (x == null) return 1;
-    if (y == null) return -1;
-    return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), "en", { numeric: true })) * sortDir;
+    $("snd-insp-copy").onclick = async () => {
+      try { await navigator.clipboard.writeText(s.source_ip || ""); $("snd-insp-copy").textContent = "Copied"; setTimeout(() => { $("snd-insp-copy").textContent = "Copy IP address"; }, 1200); } catch (_) {}
+    };
+    $("snd-insp-roadmap").href = roadmapHrefFor(pDom);
   }
 
   function renderTable() {
-    const filtered = senders.filter((s) => bucketFilter === "ALL" || s.bucket === bucketFilter).sort(cmp);
-    const maxVol = Math.max(1, ...senders.map((s) => s.volume || 0));
-    $("sources-title").textContent = `Sending Sources (${filtered.length})`;
-    $("rows").replaceChildren(...filtered.map((s) => {
-      const [bLbl, bTone, _txCol, barCol] = BMETA[s.bucket] || [s.bucket, "neutral", "var(--tx)", "var(--line-2)"];
-      const isSel = s.source_ip === selectedIp;
-      const cls = (isSel ? "selected " : "") + (s.bucket === "UNAUTHORIZED" ? "sev-danger" : "");
-      const tr = el("tr", cls);
-      tr.dataset.ip = s.source_ip || "";
-      tr.style.cursor = "pointer";
-      tr.addEventListener("click", () => renderInspector(s));
+    const rows = filtered();
+    const total = rows.length;
+    const totVol = Math.max(1, (currentInv && currentInv.total_volume) || 1);
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    if (page > totalPages) page = totalPages;
+    const start = (page - 1) * pageSize;
+    const slice = rows.slice(start, start + pageSize);
 
-      const ipTd = el("td", "mono"); ipTd.style.fontWeight = "600";
-      const ipSpan = el("span", "fs-cell-trunc", s.source_ip || "unknown");
-      if (s.source_ip) ipSpan.title = s.source_ip;
-      ipTd.append(ipSpan);
-      const pvTd = el("td", s.provider ? "t1 fs-sans" : "t3 fs-sans");
-      const pvSpan = el("span", "fs-cell-trunc", s.provider || "Unrecognised");
-      if (s.provider) pvSpan.title = s.provider;
-      pvTd.append(pvSpan);
-      const bkTd = el("td"); bkTd.append(badge(bLbl, bTone, true));
+    $("s-total-pill").textContent = String(total);
+    const rangeTxt = total ? `${start + 1} – ${start + slice.length} of ${total}` : "0 – 0 of 0";
+    $("s-top-range").textContent = rangeTxt;
+    $("s-bot-range").textContent = rangeTxt;
+    renderPagers(totalPages);
 
-      const volTd = el("td", "r mono");
-      volTd.style.whiteSpace = "nowrap";
-      const bar = el("span", "fs-bar-mini");
-      const fill = el("b");
-      fill.style.width = `${Math.max(2, Math.round((s.volume || 0) / maxVol * 100))}%`;
-      fill.style.background = barCol;
-      bar.append(fill);
-      volTd.append(bar, el("b", "", fmt(s.volume)));
+    const pDom = (currentInv && currentInv.policy_domains && currentInv.policy_domains[0]) || "";
+    const outNodes = [];
 
-      const spfTd = el("td"); spfTd.append(authChip(s.spf_result));
-      const dkimTd = el("td"); dkimTd.append(authChip(s.dkim_result));
-      const rdnsTd = el("td", "mono t2");
-      const rdnsSpan = el("span", "fs-cell-trunc", s.rdns || "—");
-      if (s.rdns) rdnsSpan.title = s.rdns;
-      rdnsTd.append(rdnsSpan);
+    slice.forEach((s) => {
+      const ip = s.source_ip || "unknown";
+      const isExp = expandedIps.has(ip);
+      const [bLbl, bTone] = BMETA[s.bucket] || [s.bucket, "neutral"];
+      const tr = el("tr", isExp ? "expanded" : "");
+      tr.addEventListener("click", (ev) => {
+        if (ev.target.closest("button, a")) return;
+        focusedIp = ip;
+        renderInspector(rows, pDom, totVol);
+      });
 
-      tr.append(ipTd, pvTd, bkTd, volTd, spfTd, dkimTd, rdnsTd);
-      return tr;
-    }));
-    document.querySelectorAll("th[data-key]").forEach((th) => {
-      th.dataset.label = th.dataset.label || th.textContent;
-      th.textContent = th.dataset.label + (th.dataset.key === sortKey ? (sortDir < 0 ? " ↓" : " ↑") : "");
+      const tdChev = el("td", "c");
+      const cBtn = el("button", "chev-btn", isExp ? "∨" : "›");
+      cBtn.type = "button";
+      cBtn.title = isExp ? "Collapse details" : "Inspect source";
+      cBtn.addEventListener("click", () => {
+        if (expandedIps.has(ip)) expandedIps.delete(ip);
+        else expandedIps.add(ip);
+        focusedIp = ip;
+        renderTable();
+      });
+      tdChev.append(cBtn);
+
+      const tdIp = el("td");
+      const spIp = el("span", "mono trunc", ip);
+      spIp.style.fontWeight = "600";
+      spIp.title = ip;
+      tdIp.append(spIp);
+
+      const tdProv = el("td");
+      const provTxt = s.provider || "Unrecognised";
+      const spProv = el("span", "trunc" + (s.provider ? "" : " tx-3"), provTxt);
+      spProv.title = provTxt;
+      tdProv.append(spProv);
+
+      const tdCls = el("td");
+      const bEl = el("span", "badge " + bTone);
+      bEl.append(el("span", "dot"), document.createTextNode(bLbl));
+      tdCls.append(bEl);
+
+      const tdVol = el("td", "r mono", fmt(s.volume));
+      tdVol.style.fontWeight = "600";
+
+      const tdShare = el("td", "r num tx-2", `${((s.volume || 0) / totVol * 100).toFixed(1)}%`);
+
+      const spfRes = (s.spf_result || "none").toLowerCase();
+      const dkimRes = (s.dkim_result || "none").toLowerCase();
+      const tdSpf = el("td");
+      tdSpf.append(el("span", "badge " + (ATONE[spfRes] || "neutral"), spfRes.charAt(0).toUpperCase() + spfRes.slice(1)));
+      const tdDkim = el("td");
+      tdDkim.append(el("span", "badge " + (ATONE[dkimRes] || "neutral"), dkimRes.charAt(0).toUpperCase() + dkimRes.slice(1)));
+
+      const tdRdns = el("td");
+      const spRdns = el("span", "mono tx-2 trunc", s.rdns || "—");
+      if (s.rdns) spRdns.title = s.rdns;
+      tdRdns.append(spRdns);
+
+      const tdMenu = el("td", "c");
+      const wrap = el("div", "kebab-wrap");
+      const kBtn = el("button", "kebab-btn", "⋮");
+      kBtn.type = "button";
+      kBtn.setAttribute("aria-label", "Actions for " + ip);
+      kBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        openMenuIp = openMenuIp === ip ? null : ip;
+        renderTable();
+      });
+      wrap.append(kBtn);
+      if (openMenuIp === ip) {
+        const menu = el("div", "row-menu");
+        const cp = el("button", "", "Copy IP address");
+        cp.type = "button";
+        cp.addEventListener("click", async () => {
+          try { await navigator.clipboard.writeText(ip); } catch (_) {}
+          openMenuIp = null; renderTable();
+        });
+        const tog = el("button", "", isExp ? "Hide details" : "Inspect source");
+        tog.type = "button";
+        tog.addEventListener("click", () => {
+          if (expandedIps.has(ip)) expandedIps.delete(ip); else expandedIps.add(ip);
+          focusedIp = ip;
+          openMenuIp = null; renderTable();
+        });
+        menu.append(cp, tog);
+        if (pDom && knownDomains.has(pDom)) {
+          const domA = el("a", "", "Open " + pDom);
+          domA.href = "/domains/" + encodeURIComponent(pDom);
+          menu.append(domA);
+        }
+        wrap.append(menu);
+      }
+      tdMenu.append(wrap);
+
+      tr.append(tdChev, tdIp, tdProv, tdCls, tdVol, tdShare, tdSpf, tdDkim, tdRdns, tdMenu);
+      outNodes.push(tr);
+
+      if (isExp) {
+        const expTr = el("tr", "expand-detail");
+        const expTd = el("td");
+        expTd.colSpan = 10;
+        const grid = el("div");
+        grid.style.cssText = "display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.2fr);gap:16px;align-items:center;padding-top:8px;border-top:1px solid var(--divider)";
+
+        const col1 = el("div");
+        const headLine = el("div", "", s.reason || `${bLbl} source (${fmt(s.volume)} messages)`);
+        headLine.style.fontWeight = "600";
+        const dispTxt = s.dispositions ? Object.entries(s.dispositions).map(([k, v]) => `${k}: ${v}`).join(", ") : "none";
+        col1.append(headLine, el("div", "cap-12", `Header From: ${pDom || "—"} · PTR: ${s.rdns || "none"} · Disposition: ${dispTxt}`));
+
+        const col2 = el("div", "cap-12", `SPF domain: ${s.spf_domain || "—"} (${s.spf_aligned ? "aligned" : "unaligned"}) · DKIM: ${s.dkim_aligned ? "aligned" : "unaligned"}`);
+
+        const col3 = el("div");
+        if (s.bucket === "UNAUTHORIZED" || s.bucket === "UNKNOWN") {
+          const blk = el("div", "blocker-box");
+          blk.style.marginTop = "0";
+          const st = el("strong", "", "Enforcement blocker: ");
+          st.style.color = "var(--coral-tx)";
+          blk.append(st, document.createTextNode(`Verify whether ${ip} is an approved sending service before moving ${pDom || "the domain"} to p=reject.`));
+          col3.append(blk);
+        } else {
+          col3.append(el("span", "cap-12", "Passes DMARC alignment — safe under p=reject."));
+        }
+
+        grid.append(col1, col2, col3);
+        expTd.append(grid);
+        expTr.append(expTd);
+        outNodes.push(expTr);
+      }
     });
-    if (filtered.length && !filtered.some((s) => s.source_ip === selectedIp)) {
-      renderInspector(filtered[0]);
-    }
+
+    $("s-rows").replaceChildren(...outNodes);
+    renderInspector(rows, pDom, totVol);
+    document.querySelectorAll("th[data-sort]").forEach((th) => {
+      th.classList.toggle("sorted", th.dataset.sort === sortKey);
+      const sp = th.querySelector(".sort");
+      if (sp) sp.textContent = th.dataset.sort === sortKey ? (sortDir > 0 ? "▴" : "▾") : "↕";
+    });
   }
 
-  function renderFilterChips(r) {
-    const host = $("filter-chips");
-    const mk = (key, label, dotCol) => {
-      const btn = el("button", "fs-chip" + (bucketFilter === key ? " on" : ""));
-      btn.type = "button";
-      if (dotCol) {
-        const d = el("span", "fs-b-dot"); d.style.background = dotCol;
-        btn.append(d);
+  function applyInventory(inv) {
+    currentInv = inv;
+    if (!inv || !inv.senders || !inv.senders.length) {
+      $("rua-empty").classList.remove("hidden");
+      $("rua-content").classList.add("hidden");
+      return;
+    }
+    $("rua-empty").classList.add("hidden");
+    $("rua-content").classList.remove("hidden");
+
+    senders = inv.senders;
+    const b = inv.buckets || {};
+    const tot = Math.max(1, inv.total_volume || 0);
+    const passPct = inv.total_volume ? (inv.pass_volume / tot * 100) : 0;
+
+    $("k-auth-vol").textContent = fmt((b.AUTHORIZED || {}).volume || 0);
+    $("k-auth-sub").textContent = `${(((b.AUTHORIZED || {}).volume || 0) / tot * 100).toFixed(1)}% · ${(b.AUTHORIZED || {}).senders || 0} sources`;
+    $("k-fwd-vol").textContent = fmt((b.FORWARDER || {}).volume || 0);
+    $("k-fwd-sub").textContent = `${(((b.FORWARDER || {}).volume || 0) / tot * 100).toFixed(1)}% · ${(b.FORWARDER || {}).senders || 0} sources`;
+    $("k-unauth-vol").textContent = fmt((b.UNAUTHORIZED || {}).volume || 0);
+    $("k-unauth-sub").textContent = `${(((b.UNAUTHORIZED || {}).volume || 0) / tot * 100).toFixed(1)}% · ${(b.UNAUTHORIZED || {}).senders || 0} sources`;
+    $("k-pass-pct").textContent = `${passPct.toFixed(1)}%`;
+    $("k-pass-sub").textContent = `${fmt(inv.pass_volume)} / ${fmt(inv.total_volume)} msgs`;
+
+    const pDomList = (inv.policy_domains && inv.policy_domains.join(", ")) || "RUA";
+    const orgs = (inv.reporting_orgs && inv.reporting_orgs.join(", ")) || "";
+    const repCnt = Array.isArray(inv.reports) ? inv.reports.length : (Number(inv.reports) || 1);
+    $("s-meta-lbl").textContent = `${pDomList}${orgs ? " · " + orgs : ""} · ${repCnt} report${repCnt === 1 ? "" : "s"}`;
+    const firstDom = (inv.policy_domains && inv.policy_domains[0]) || "";
+    $("build-roadmap-btn").href = roadmapHrefFor(firstDom);
+
+    if (!applyInventory._expandedOnce) {
+      applyInventory._expandedOnce = true;
+      const unauth = senders.find((s) => s.bucket === "UNAUTHORIZED");
+      if (unauth && unauth.source_ip) {
+        expandedIps.add(unauth.source_ip);
+        focusedIp = unauth.source_ip;
       }
-      btn.append(document.createTextNode(label));
-      btn.addEventListener("click", () => {
-        bucketFilter = key;
-        renderFilterChips(r);
-        renderTable();
-      });
-      return btn;
-    };
-    host.replaceChildren(
-      mk("ALL", `All (${r.senders.length})`, null),
-      mk("AUTHORIZED", `Authorized (${r.buckets.AUTHORIZED.senders})`, "var(--green)"),
-      mk("UNAUTHORIZED", `Unauthorized (${r.buckets.UNAUTHORIZED.senders})`, "var(--red)"),
-      mk("FORWARDER", `Forwarder (${r.buckets.FORWARDER.senders})`, "var(--blue)"),
-      mk("UNKNOWN", `Unknown (${r.buckets.UNKNOWN.senders})`, "var(--amber)"),
-    );
-  }
-
-  function render(r) {
-    currentInv = r;
-    senders = r.senders || [];
-    const total = r.total_volume || 0;
-    const passed = r.pass_volume || 0;
-    const exactPct = total ? (passed / total) * 100 : null;
-    const pctStr = exactPct != null ? exactPct.toFixed(1) + "%" : "n/a";
-    const domStr = (r.policy_domains || []).join(", ") || "RUA";
-    const orgStr = (r.reporting_orgs || []).join(", ") || "reporting orgs";
-    const formula = total
-      ? `DMARC pass rate = pass_volume / total_volume = (${fmt(r.buckets.AUTHORIZED.volume)} Authorized + ${fmt(r.buckets.FORWARDER.volume)} Forwarder) / ${fmt(total)} = ${fmt(passed)} / ${fmt(total)} (${exactPct.toFixed(2)}%)`
-      : "";
-
-    const sub = $("rua-subtitle");
-    sub.title = formula;
-    sub.textContent = `Aggregated from ${(r.reports || []).length} report(s) (${orgStr}) for ${domStr} · ${fmt(total)} messages · ${pctStr} DMARC pass (${fmt(passed)}/${fmt(total)} Authorized + Forwarder)`;
-
-    // Update Build Roadmap target (use policy domain if live or in offline cache, else worst portfolio domain with inventory=any)
-    const firstPolicy = (r.policy_domains || [])[0] || "";
-    const targetDomain = (firstPolicy && (offlineDomains.size === 0 || offlineDomains.has(firstPolicy)))
-      ? firstPolicy
-      : (defaultReportDomain || firstPolicy);
-    if (targetDomain) {
-      $("build-roadmap-btn").href = `/report?domain=${encodeURIComponent(targetDomain)}&inventory=any`;
     }
 
-    // 4 bucket KPI cards
-    $("bucket-kpis").replaceChildren(...BUCKETS.map((bk) => {
-      const [lbl, tone, txCol] = BMETA[bk];
-      const info = r.buckets[bk] || { volume: 0, senders: 0 };
-      const pct = total ? (info.volume / total * 100).toFixed(1) + "%" : "0.0%";
-      const card = el("div", "fs-kpi");
-      card.style.cursor = "pointer";
-      card.addEventListener("click", () => {
-        bucketFilter = bucketFilter === bk ? "ALL" : bk;
-        renderFilterChips(r);
-        renderTable();
-      });
-      const top = el("div", "fs-kpi-top");
-      top.append(el("span", "fs-kpi-lbl", lbl), badge(`${info.senders} sender${info.senders === 1 ? "" : "s"}`, tone, false));
-      const mid = el("div", "fs-kpi-mid");
-      const val = el("span", "fs-kpi-val", fmt(info.volume)); val.style.color = txCol;
-      mid.append(val, el("span", "mono t3", pct));
-      const foot = el("div", "fs-kpi-foot");
-      foot.append(el("span", "", "messages"), el("span", "", bk));
-      card.append(top, mid, foot);
-      return card;
-    }));
-
-    // Distribution stacked bar
-    const bar = $("dist-bar");
-    bar.replaceChildren(...BUCKETS.map((bk) => {
-      const [lbl, _t, _tx, col] = BMETA[bk];
-      const vol = (r.buckets[bk] || {}).volume || 0;
-      const pct = total ? (vol / total) * 100 : 0;
-      const seg = el("div");
-      seg.style.width = `${Math.max(pct, vol ? 1.2 : 0).toFixed(2)}%`;
-      seg.style.background = col;
-      seg.title = `${lbl}: ${fmt(vol)} (${pct.toFixed(1)}%)`;
-      return seg;
-    }));
-
-    // Warnings
-    const warns = [...(r.errors || []), ...(r.reports || []).flatMap((x) => (x.warnings || []).map((m) => x.source + ": " + m))];
-    const wBox = $("warnings");
-    wBox.replaceChildren(...warns.map((m) => el("div", "", m)));
-    wBox.classList.toggle("hidden", warns.length === 0);
-
-    // Metadata
-    const meta = $("meta");
-    meta.replaceChildren();
-    const addMeta = (k, val) => { meta.append(el("dt", "", k)); meta.append(el("dd", "", val)); };
-    addMeta("Policy domain", domStr);
-    addMeta("Reporting orgs", orgStr);
-    addMeta("Date range", `${(r.date_range || {}).begin || "?"} to ${(r.date_range || {}).end || "?"}`);
-    const pols = [...new Set((r.reports || []).map((x) => "p=" + ((x.policy || {}).p || "?") + ((x.policy || {}).pct != null ? " pct=" + x.policy.pct : "")))];
-    addMeta("Published policy", pols.join(" | ") || "—");
-    addMeta("Reports merged", `${(r.reports || []).length} report(s) from ${(r.files || []).length} file(s)`);
-    $("meta-period").textContent = `${fmt(total)} messages · ${pctStr} pass`;
-
-    bucketFilter = "ALL";
-    renderFilterChips(r);
-    // Default select first UNAUTHORIZED sender (or highest volume)
-    const defSender = senders.find((s) => s.bucket === "UNAUTHORIZED") || senders[0];
-    selectedIp = defSender ? defSender.source_ip : null;
-    $("result").classList.remove("hidden");
+    $("s-refresh-lbl").textContent = "Last refresh " + new Date().toISOString().slice(11, 19) + " UTC";
     renderTable();
-    if (defSender) renderInspector(defSender);
   }
 
-  document.querySelectorAll("th[data-key]").forEach((th) => th.addEventListener("click", () => {
-    const k = th.dataset.key;
-    if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = (k === "volume" || k === "bucket") ? -1 : 1; }
-    renderTable();
-  }));
-
-  async function upload(files) {
-    if (!files || !files.length) return;
-    $("file-names").textContent = [...files].map((f) => f.name).join(" · ");
-    $("error").classList.add("hidden");
-    setLoading(true, files.length === 1 ? files[0].name : files.length + " files");
-    const fd = new FormData();
-    [...files].forEach((f) => fd.append("file", f, f.name));
+  async function loadLatest() {
     try {
-      const resp = await fetch("/api/rua", { method: "POST", headers: { "X-CSRF-Token": csrf() }, body: fd });
-      const data = await resp.json().catch(() => null);
-      if (!data) showError("server returned HTTP " + resp.status + " with no readable body");
-      else if (data.error) showError(data.error);
-      else {
-        render(data);
-        // Refresh sidebar counts
-        fetch("/api/overview?range=24h").then((r) => r.json()).then((ov) => {
-          if (ov && ov.counts_nav && window.fsUpdateNavCounts) window.fsUpdateNavCounts(ov.counts_nav);
-        }).catch(() => {});
+      const [r, domR] = await Promise.all([
+        fetch("/api/rua/latest"),
+        fetch("/api/domains").catch(() => null),
+      ]);
+      if (domR && domR.ok) {
+        const dj = await domR.json().catch(() => null);
+        if (dj && Array.isArray(dj.domains)) {
+          knownDomains = new Set(dj.domains.filter((x) => !x.error).map((x) => x.domain));
+        }
       }
+      const d = await r.json().catch(() => null);
+      applyInventory(d && d.inventory ? d.inventory : null);
     } catch (_) {
-      showError("could not reach the FailSafe server");
-    } finally {
-      setLoading(false);
-      input.value = "";
+      flash("Could not load stored RUA inventory.", true);
     }
   }
 
-  input.addEventListener("change", () => upload(input.files));
-  ["dragenter", "dragover"].forEach((evName) => drop.addEventListener(evName, (ev) => { ev.preventDefault(); drop.classList.add("over"); }));
-  ["dragleave", "drop"].forEach((evName) => drop.addEventListener(evName, (ev) => { ev.preventDefault(); drop.classList.remove("over"); }));
-  drop.addEventListener("drop", (ev) => upload(ev.dataTransfer.files));
+  async function uploadFiles(fileList) {
+    if (!fileList || !fileList.length) return;
+    flash("Parsing DMARC aggregate reports…", false);
+    const fd = new FormData();
+    Array.from(fileList).forEach((f) => fd.append("file", f));
+    try {
+      const r = await fetch("/api/rua", { method: "POST", headers: { "X-CSRF-Token": csrf() }, body: fd });
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d || d.error) {
+        flash((d && d.error) || ("Upload failed (HTTP " + r.status + ")"), true);
+        return;
+      }
+      flash(`Loaded ${fmt(d.total_volume)} messages across ${d.senders.length} sending sources.`, false);
+      expandedIps.clear();
+      applyInventory._expandedOnce = false;
+      applyInventory(d);
+      fetch("/api/overview?range=24h").then((x) => x.json()).then((ov) => {
+        if (ov && ov.counts_nav && window.fsUpdateNavCounts) window.fsUpdateNavCounts(ov.counts_nav);
+      }).catch(() => {});
+    } catch (_) {
+      flash("Upload failed.", true);
+    }
+  }
 
-  // Hydrate latest stored RUA inventory immediately on page open
-  fetch("/api/rua/latest").then((r) => r.json()).then((d) => {
-    if (d && d.inventory && !d.inventory.error) render(d.inventory);
-  }).catch(() => {});
+  const fileInput = $("rua-file-input");
+  $("upload-rua-btn").addEventListener("click", () => fileInput.click());
+  $("empty-upload-btn").addEventListener("click", () => fileInput.click());
+  $("dropzone").addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => { if (fileInput.files.length) uploadFiles(fileInput.files); fileInput.value = ""; });
+
+  const dz = $("dropzone");
+  dz.addEventListener("dragover", (ev) => { ev.preventDefault(); dz.classList.add("over"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("over"));
+  dz.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    dz.classList.remove("over");
+    if (ev.dataTransfer && ev.dataTransfer.files.length) uploadFiles(ev.dataTransfer.files);
+  });
+
+  $("load-demo-rua-btn").addEventListener("click", async () => {
+    $("load-demo-rua-btn").disabled = true;
+    const r = await fetch("/api/rua/demo", { method: "POST", headers: { "X-CSRF-Token": csrf() } });
+    const d = await r.json().catch(() => null);
+    $("load-demo-rua-btn").disabled = false;
+    if (r.ok && d && !d.error) {
+      flash(`Loaded ${fmt(d.total_volume)} sample messages for ${(d.policy_domains || []).join(", ")}.`, false);
+      applyInventory(d);
+    } else {
+      flash((d && d.error) || "Could not load sample RUA.", true);
+    }
+  });
+
+  document.addEventListener("click", () => { if (openMenuIp) { openMenuIp = null; renderTable(); } });
+  $("s-filter").addEventListener("input", () => { page = 1; renderTable(); });
+  $("b-filter").addEventListener("change", () => { page = 1; renderTable(); });
+  $("s-page-size").addEventListener("change", (ev) => { pageSize = Number(ev.target.value) || 20; page = 1; renderTable(); });
+  $("s-refresh-btn").addEventListener("click", () => loadLatest());
+  document.querySelectorAll("th[data-sort]").forEach((th) => {
+    th.addEventListener("click", () => {
+      if (sortKey === th.dataset.sort) sortDir = -sortDir;
+      else { sortKey = th.dataset.sort; sortDir = th.dataset.sort === "volume" ? -1 : 1; }
+      renderTable();
+    });
+  });
+
+  loadLatest();
 })();
 </script>
 </body>

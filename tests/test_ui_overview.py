@@ -207,7 +207,20 @@ def test_pages_render_offline_with_security_headers_and_no_preauth_leak(monkeypa
             assert login_resp.headers.get("cache-control") == "no-store"
 
             authenticate_client(c)
-            for path in ("/dashboard", "/scan", "/senders", "/lookalike", "/account", "/report?domain=secret-tenant.example"):
+            for path in (
+                "/",
+                "/domains",
+                "/domains/secret-tenant.example",
+                "/senders",
+                "/monitoring",
+                "/reports",
+                "/how-verdicts-work",
+                "/planned/email-analysis",
+                "/settings",
+                "/account",
+                "/lookalike",
+                "/report?domain=secret-tenant.example",
+            ):
                 r = await c.get(path)
                 assert r.status_code == 200, path
                 assert r.headers.get("x-frame-options") == "DENY", path
@@ -215,6 +228,12 @@ def test_pages_render_offline_with_security_headers_and_no_preauth_leak(monkeypa
                 assert r.headers.get("cache-control") == "no-store", path
                 assert "fonts.googleapis.com" not in r.text, path
                 assert "cdn.jsdelivr.net" not in r.text, path
+
+            for legacy in ("/dashboard", "/scan", "/scan?domain=secret-tenant.example", "/planned/phishing"):
+                rl = await c.get(legacy)
+                assert rl.status_code == 302, legacy
+                assert rl.headers.get("x-frame-options") == "DENY", legacy
+                assert "frame-ancestors 'none'" in (rl.headers.get("content-security-policy") or ""), legacy
 
             # Direct PDF download returns valid PDF bytes
             pdf_r = await c.get("/api/report/pdf?domain=secret-tenant.example&inventory=any")

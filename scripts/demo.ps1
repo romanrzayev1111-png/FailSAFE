@@ -1,16 +1,21 @@
-# One-command stage demo: offline data, separate demo database, seeded state, server on 8765.
+﻿# One-command stage demo: offline data, separate demo database, seeded state, server on 8765.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
 #
 # Safe to run repeatedly: demo.db is rebuilt from scratch on every run, so seeded data never
 # duplicates, and the real failsafe.db is never touched. Ctrl+C stops the server.
 
+param(
+    [int]$Port = 8765,
+    [string]$DbName = ""
+)
+
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $Py = Join-Path $Root ".venv\Scripts\python.exe"
-$Port = 8765
 $Base = "http://127.0.0.1:$Port"
-$DemoDb = Join-Path $Root "demo.db"
+$ResolvedDb = if ($DbName) { $DbName } elseif ($Port -eq 8765) { "demo.db" } else { "demo-$Port.db" }
+$DemoDb = Join-Path $Root $ResolvedDb
 
 Set-Location $Root
 if (-not (Test-Path $Py)) { Write-Host "missing $Py - create the .venv first" -ForegroundColor Red; exit 1 }
@@ -165,12 +170,12 @@ Write-Host "  [ ] in a second window: powershell -ExecutionPolicy Bypass -File s
 Write-Host "      then open demo-out\FailSafe-innoway.az.pdf in a browser tab"
 Write-Host "  [ ] browser zoom 90-100%"
 Write-Host "  [ ] open these tabs in this order:"
-Write-Host "        1. $Base/scan?domain=innoway.az"
-Write-Host "        2. $Base/"
-Write-Host "        3. $Base/senders"
-Write-Host "        4. $Base/lookalike?domain=innoway.az"
-Write-Host "        5. $Base/dashboard"
-Write-Host "        6. the PDF (demo-out\FailSafe-innoway.az.pdf)"
+Write-Host "        1. $Base/                          (Overview)"
+Write-Host "        2. $Base/domains                   (Domains queue)"
+Write-Host "        3. $Base/domains/innoway.az        (Domain detail · Posture, Spoof proof, Roadmap, Lookalikes)"
+Write-Host "        4. $Base/senders                   (DMARC RUA Senders)"
+Write-Host "        5. $Base/monitoring                (Scheduled watches & drift events)"
+Write-Host "        6. $Base/reports?domain=innoway.az (Executive report & PDF)"
 Write-Host "  [ ] do not upload the RUA samples until the senders step"
 Write-Host "      (fixtures\google.com!northwind.example!*.zip)"
 Write-Host ""
