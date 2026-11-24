@@ -510,3 +510,97 @@ def test_report_escapes_malicious_txt_record_in_rendered_html(monkeypatch):
             assert "&lt;script&gt;alert(2)&lt;/script&gt;" in r.text
 
     asyncio.run(go())
+
+
+# ---------------------------------------------------------------- persistent credentials & sessions across restarts
+
+def test_secret_key_persists_in_sqlite_across_process_restarts(monkeypatch):
+    monkeypatch.delenv("FAILSAFE_SECRET_KEY", raising=False)
+    auth._DB_SECRET_CACHE.clear()
+    user = ensure_test_user()
+    raw_token, _csrf, _ = auth.create_session(user["id"])
+    lcsrf = auth.make_login_csrf()
+
+    # Simulate a fresh Python process restart (in-memory cache & fallback key wiped)
+    auth._DB_SECRET_CACHE.clear()
+    monkeypatch.setattr(auth, "_EPHEMERAL_KEY", b"different-ephemeral-fallback-key")
+
+    session_after = auth.lookup_session(raw_token)
+    assert session_after is not None
+    assert session_after["username"] == TEST_USERNAME
+    assert auth.verify_login_csrf(lcsrf, lcsrf) is True
+
+
+def test_reset_demo_data_preserves_operator_credentials_and_sessions(monkeypatch):
+    monkeypatch.delenv("FAILSAFE_SECRET_KEY", raising=False)
+    auth._DB_SECRET_CACHE.clear()
+
+    chosen_pw = "OperatorChosen!2026"
+    u1, p1, pres1 = auth.ensure_demo_user("admin", chosen_pw)
+    assert (u1, p1, pres1) == ("admin", chosen_pw, False)
+
+    user = auth.authenticate_user("admin", chosen_pw)
+    assert user is not None
+    raw_token, _csrf, _ = auth.create_session(user["id"])
+
+    # Populate demo domain data + lockout state
+    db.save_scan("example.com", {"domain": "example.com"}, {"verdict": "ENFORCED", "score": 99, "findings": []})
+    db.add_monitored("example.com")
+    auth.record_login_failure("127.0.0.1", "admin")
+    assert len(db.portfolio()) == 1
+    assert auth.check_login_lockout("127.0.0.1", "admin") == 0
+
+    # Simulate re-running scripts/demo.ps1 without -ResetAuth
+    assert db.reset_demo_data() is True
+    second = auth.ensure_demo_user("admin", None)
+    assert second == ("admin", None, True)
+    assert db.portfolio() == []
+    assert db.list_watches() == []
+    assert db.get_login_attempt("ip:127.0.0.1") is None
+
+    # Saved password AND active browser session still work
+    assert auth.authenticate_user("admin", chosen_pw) is not None
+    assert auth.lookup_session(raw_token) is not None
+
+    # Explicit -ResetAuth rotates password and revokes old session
+    rot_u, rot_pw, rot_pres = auth.ensure_demo_user("admin", None, reset=True)
+    assert rot_u == "admin" and rot_pres is False
+    assert rot_pw and rot_pw != chosen_pw
+    assert auth.authenticate_user("admin", chosen_pw) is None
+    assert auth.authenticate_user("admin", rot_pw) is not None
+    assert auth.lookup_session(raw_token) is None
+
+
+def test_sync_auth_from_propagates_newest_credentials_across_demo_dbs(tmp_path, monkeypatch):
+    monkeypatch.delenv("FAILSAFE_SECRET_KEY", raising=False)
+    db_a = tmp_path / "demo.db"
+    db_b = tmp_path / "demo-8766.db"
+
+    monkeypatch.setenv("FAILSAFE_DB_PATH", str(db_a))
+    auth._DB_SECRET_CACHE.clear()
+    pw_v1 = "InitialOperator!2026"
+    auth.ensure_demo_user("admin", pw_v1)
+    key_a = auth.secret_key()
+
+    # Brand-new port DB inherits credentials and signing key from demo.db
+    monkeypatch.setenv("FAILSAFE_DB_PATH", str(db_b))
+    auth._DB_SECRET_CACHE.clear()
+    synced = auth.ensure_demo_user("admin", None, fallback_dbs=(str(db_a),))
+    assert synced == ("admin", None, True)
+    assert auth.authenticate_user("admin", pw_v1) is not None
+    assert auth.secret_key() == key_a
+
+    # Password updated on db_b with a newer timestamp propagates back to db_a on next startup
+    u_b = db.get_user_by_username("admin")
+    assert u_b is not None
+    pw_v2 = "UpdatedOperator!2027"
+    db._execute(
+        "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
+        (auth.hash_password(pw_v2), "2099-01-01T00:00:00Z", u_b["id"]),
+    )
+
+    monkeypatch.setenv("FAILSAFE_DB_PATH", str(db_a))
+    auth._DB_SECRET_CACHE.clear()
+    _u, _p, pres_back = auth.ensure_demo_user("admin", None, fallback_dbs=(str(db_b),))
+    assert pres_back is True
+    assert auth.authenticate_user("admin", pw_v2) is not None

@@ -2,12 +2,14 @@
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
 #
-# Safe to run repeatedly: demo.db is rebuilt from scratch on every run, so seeded data never
-# duplicates, and the real failsafe.db is never touched. Ctrl+C stops the server.
+# Safe to run repeatedly: domain/audit tables in demo.db are reset on every run while operator
+# credentials and active sessions are preserved (pass -ResetAuth to rotate credentials).
+# The real failsafe.db is never modified. Ctrl+C stops the server.
 
 param(
     [int]$Port = 8765,
-    [string]$DbName = ""
+    [string]$DbName = "",
+    [switch]$ResetAuth
 )
 
 $ErrorActionPreference = "Stop"
@@ -65,13 +67,26 @@ if ($owners.Count -eq 0) {
     Write-Host "port $Port is free"
 }
 
-# 3. Fresh demo database every run (this is what makes a second run identical to the first)
-foreach ($f in @($DemoDb, "$DemoDb-wal", "$DemoDb-shm")) { if (Test-Path $f) { Remove-Item $f -Force } }
-Write-Host "demo.db reset"
-
 # Native commands from here on: their stderr (warnings, uvicorn logs) must never abort the script;
 # success is judged by exit codes.
 $ErrorActionPreference = "Continue"
+
+# 3. Reset demo domain/audit tables while preserving operator credentials & active sessions
+#    (pass -ResetAuth to wipe users/sessions and generate a new password).
+if ($ResetAuth) {
+    foreach ($f in @($DemoDb, "$DemoDb-wal", "$DemoDb-shm")) { if (Test-Path $f) { Remove-Item $f -Force } }
+    Write-Host "$ResolvedDb + auth reset (-ResetAuth)"
+} else {
+    & $Py -c "import sys; from app import db; sys.exit(0 if db.reset_demo_data() else 1)"
+    if ($LASTEXITCODE -ne 0) {
+        foreach ($f in @($DemoDb, "$DemoDb-wal", "$DemoDb-shm")) { if (Test-Path $f) { Remove-Item $f -Force } }
+        & $Py -c "import sys; from app import db; sys.exit(0 if db.init_db() else 1)"
+        if ($LASTEXITCODE -ne 0) { Write-Host "could not initialise $DemoDb" -ForegroundColor Red; exit 1 }
+        Write-Host "$ResolvedDb recreated"
+    } else {
+        Write-Host "$ResolvedDb data reset (operator credentials & sessions preserved)"
+    }
+}
 
 # 4. Seed: posture drift for innoway.az (12h earlier p=reject, now p=none -> change events inside 24h view, watched)
 & $Py scripts\seed_drift.py innoway.az --hours-ago 12
@@ -145,25 +160,45 @@ print("RUA sender inventory seeded: %d messages across %d senders (%s)"
 $seedRua | & $Py -
 if ($LASTEXITCODE -ne 0) { Write-Host "RUA seed failed" -ForegroundColor Red; exit 1 }
 
-# 6c. Seed demo login user (fresh random password per run, never hardcoded)
+# 6c. Ensure persistent demo login user (preserves saved password across restarts; never hardcoded)
+$env:FAILSAFE_RESET_AUTH = if ($ResetAuth) { "1" } else { "0" }
 $seedUser = @'
-import os
-from app.auth import seed_demo_user
-user, pw = seed_demo_user("admin", os.environ.get("FAILSAFE_DEMO_PASSWORD") or None)
-print(f"{user}\t{pw}")
+import glob, os
+from pathlib import Path
+from app.auth import ensure_demo_user
+
+root = Path.cwd()
+candidates = [str(root / "failsafe.db"), str(root / "demo.db")]
+candidates.extend(sorted(glob.glob(str(root / "demo-*.db"))))
+user, pw, preserved = ensure_demo_user(
+    "admin",
+    os.environ.get("FAILSAFE_DEMO_PASSWORD") or None,
+    reset=(os.environ.get("FAILSAFE_RESET_AUTH") == "1"),
+    fallback_dbs=tuple(candidates),
+)
+state = "preserved" if preserved else "set"
+print(f"{user}\t{state}\t{pw or ''}")
 '@
 $credLine = ($seedUser | & $Py - | Select-Object -Last 1)
 if ($LASTEXITCODE -ne 0 -or -not $credLine) { Write-Host "demo user seed failed" -ForegroundColor Red; exit 1 }
-$credParts = $credLine.Split("`t", 2)
+$credParts = $credLine.Split("`t", 3)
 $DemoUser = $credParts[0]
-$DemoPass = $credParts[1]
+$DemoState = $credParts[1]
+$DemoPass = $credParts[2]
 
 # 7. Pre-stage checklist and URLs
 Write-Host ""
-Write-Host "Demo credentials (generated for this run):" -ForegroundColor Green
-Write-Host "  Login URL : $Base/login"
-Write-Host "  Username  : $DemoUser"
-Write-Host "  Password  : $DemoPass"
+if ($DemoState -eq "preserved") {
+    Write-Host "Demo credentials (persisted across restarts):" -ForegroundColor Green
+    Write-Host "  Login URL : $Base/login"
+    Write-Host "  Username  : $DemoUser"
+    Write-Host "  Password  : (unchanged - saved in $ResolvedDb; pass -ResetAuth to generate a new password)"
+} else {
+    Write-Host "Demo credentials (saved persistently in $ResolvedDb):" -ForegroundColor Green
+    Write-Host "  Login URL : $Base/login"
+    Write-Host "  Username  : $DemoUser"
+    Write-Host "  Password  : $DemoPass"
+}
 Write-Host ""
 Write-Host "Before you go on stage:" -ForegroundColor Cyan
 Write-Host "  [ ] in a second window: powershell -ExecutionPolicy Bypass -File scripts\render_report.ps1"

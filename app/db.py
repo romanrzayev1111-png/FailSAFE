@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import secrets
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -811,7 +812,143 @@ CREATE TABLE IF NOT EXISTS login_attempts (
     first_failed_at REAL NOT NULL,
     locked_until    REAL NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS auth_meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
+
+
+def get_or_create_secret_key() -> bytes | None:
+    """Return a persistent 32-byte signing key stored in SQLite (created once on first use)."""
+    for attempt in (1, 2):
+        try:
+            with closing(_connect()) as conn:
+                conn.execute("CREATE TABLE IF NOT EXISTS auth_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                candidate = secrets.token_hex(32)
+                conn.execute("INSERT OR IGNORE INTO auth_meta (key, value) VALUES ('secret_key', ?)", (candidate,))
+                conn.commit()
+                row = conn.execute("SELECT value FROM auth_meta WHERE key = 'secret_key'").fetchone()
+                if row and row["value"]:
+                    return bytes.fromhex(row["value"])
+                return None
+        except (sqlite3.Error, ValueError) as exc:
+            if attempt == 1 and init_db():
+                continue
+            log.error("could not read/create auth secret key: %s", exc)
+            return None
+    return None
+
+
+def reset_demo_data() -> bool:
+    """Reset demo domain/audit tables while preserving users, active sessions, and signing keys."""
+    if not init_db():
+        return False
+    try:
+        with closing(_connect()) as conn:
+            conn.executescript(
+                """
+                DELETE FROM change_events;
+                DELETE FROM scans;
+                DELETE FROM inventories;
+                DELETE FROM monitored_domains;
+                DELETE FROM lookalike_scans;
+                DELETE FROM lookalike_marks;
+                DELETE FROM login_attempts;
+                """
+            )
+            has_seq = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'"
+            ).fetchone()
+            if has_seq:
+                conn.execute(
+                    "DELETE FROM sqlite_sequence WHERE name IN ('scans', 'change_events', 'lookalike_scans')"
+                )
+            conn.commit()
+        return True
+    except sqlite3.Error as exc:
+        log.error("could not reset demo data: %s", exc)
+        return False
+
+
+def clear_all_login_attempts() -> bool:
+    return _execute("DELETE FROM login_attempts") is not None
+
+
+def first_user() -> dict | None:
+    r = _execute("SELECT * FROM users ORDER BY id ASC LIMIT 1", fetch="one")
+    return _user_row(r) if r else None
+
+
+def sync_auth_from(source_path: str) -> bool:
+    """Sync configured users (must_change_password=0) and signing key when target is empty or older."""
+    if not source_path or not os.path.isfile(source_path):
+        return False
+    if os.path.abspath(source_path) == os.path.abspath(db_path()):
+        return False
+    if not init_db():
+        return False
+    try:
+        with closing(sqlite3.connect(source_path, timeout=5)) as src:
+            src.row_factory = sqlite3.Row
+            has_users = src.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'"
+            ).fetchone()
+            if not has_users:
+                return False
+            src_users = src.execute(
+                "SELECT username, password_hash, must_change_password, created_at, updated_at, last_login_at "
+                "FROM users WHERE must_change_password = 0 ORDER BY updated_at DESC, id ASC"
+            ).fetchall()
+            if not src_users:
+                return False
+            src_newest = max((u["updated_at"] or "" for u in src_users), default="")
+            has_meta = src.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'auth_meta'"
+            ).fetchone()
+            src_secret = (
+                src.execute("SELECT value FROM auth_meta WHERE key = 'secret_key'").fetchone()
+                if has_meta else None
+            )
+        with closing(_connect()) as dst:
+            dst_row = dst.execute(
+                "SELECT COUNT(*) AS cnt, COALESCE(MAX(updated_at), '') AS newest "
+                "FROM users WHERE must_change_password = 0"
+            ).fetchone()
+            dst_cnt = int(dst_row["cnt"]) if dst_row else 0
+            dst_newest = str(dst_row["newest"] or "") if dst_row else ""
+            if dst_cnt > 0 and src_newest <= dst_newest:
+                return False
+            if src_secret and src_secret["value"]:
+                dst.execute(
+                    "INSERT INTO auth_meta (key, value) VALUES ('secret_key', ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (src_secret["value"],),
+                )
+            if dst_cnt == 1 and len(src_users) == 1:
+                u0 = src_users[0]
+                dst.execute(
+                    "UPDATE users SET username = ?, password_hash = ?, must_change_password = 0, "
+                    "updated_at = ?, last_login_at = ? WHERE id = (SELECT id FROM users ORDER BY id ASC LIMIT 1)",
+                    (u0["username"], u0["password_hash"], u0["updated_at"], u0["last_login_at"]),
+                )
+            else:
+                for u in src_users:
+                    dst.execute(
+                        "INSERT INTO users "
+                        "(username, password_hash, must_change_password, created_at, updated_at, last_login_at) "
+                        "VALUES (?, ?, 0, ?, ?, ?) "
+                        "ON CONFLICT(username) DO UPDATE SET "
+                        "password_hash = excluded.password_hash, must_change_password = 0, "
+                        "updated_at = excluded.updated_at, last_login_at = excluded.last_login_at",
+                        (u["username"], u["password_hash"], u["created_at"], u["updated_at"], u["last_login_at"]),
+                    )
+            dst.commit()
+        return user_count() > 0
+    except sqlite3.Error as exc:
+        log.error("could not sync auth from %s: %s", source_path, exc)
+        return False
 
 
 def _user_row(r) -> dict:

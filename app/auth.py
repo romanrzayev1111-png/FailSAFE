@@ -37,9 +37,9 @@ DEFAULT_SESSION_MAX_AGE = 8 * 3600
 DEFAULT_LOGIN_MAX_ATTEMPTS = 5
 DEFAULT_LOGIN_LOCKOUT_SECONDS = 900
 
-# Ephemeral per-process fallback when FAILSAFE_SECRET_KEY is not configured.
-# Unset = all active sessions become invalid after a server restart (documented in README & .env.example).
+# Per-process fallback used only if SQLite cannot persist auth_meta.secret_key.
 _EPHEMERAL_KEY = secrets.token_bytes(32)
+_DB_SECRET_CACHE: dict[tuple[str, int], bytes] = {}
 
 PUBLIC_EXACT_PATHS = frozenset({"/login", "/static/failsafe.css"})
 PUBLIC_PREFIXES = ("/static/brand/", "/static/vendor/fonts/")
@@ -61,7 +61,25 @@ def _int_env(name: str, default: int, lo: int, hi: int) -> int:
 
 def secret_key() -> bytes:
     configured = os.environ.get("FAILSAFE_SECRET_KEY", "").strip()
-    return configured.encode("utf-8") if configured else _EPHEMERAL_KEY
+    if configured:
+        return configured.encode("utf-8")
+    path = os.path.abspath(db.db_path())
+    try:
+        st = os.stat(path)
+        cached = _DB_SECRET_CACHE.get((path, st.st_ctime_ns))
+        if cached is not None:
+            return cached
+    except OSError:
+        pass
+    persisted = db.get_or_create_secret_key()
+    if persisted:
+        try:
+            st = os.stat(path)
+            _DB_SECRET_CACHE[(path, st.st_ctime_ns)] = persisted
+        except OSError:
+            pass
+        return persisted
+    return _EPHEMERAL_KEY
 
 
 def session_max_age() -> int:
@@ -212,6 +230,29 @@ def seed_demo_user(username: str = "admin", raw_secret: str | None = None) -> tu
     else:
         db.create_user(username, hash_password(generated), must_change_password=False)
     return username, generated
+
+
+def ensure_demo_user(
+    username: str = "admin",
+    raw_secret: str | None = None,
+    *,
+    reset: bool = False,
+    fallback_dbs: tuple[str, ...] = (),
+) -> tuple[str, str | None, bool]:
+    """Ensure a persistent demo operator exists; returns (username, new_secret_or_none, preserved)."""
+    db.init_db()
+    db.clear_all_login_attempts()
+    if raw_secret or reset:
+        user, pw = seed_demo_user(username, raw_secret)
+        return user, pw, False
+    for src in fallback_dbs:
+        if db.sync_auth_from(src):
+            _DB_SECRET_CACHE.clear()
+    existing = db.get_user_by_username(username) or db.first_user()
+    if existing and not existing["must_change_password"]:
+        return existing["username"], None, True
+    user, pw = seed_demo_user(username, None)
+    return user, pw, False
 
 
 # ---------------------------------------------------------------- sessions & CSRF
