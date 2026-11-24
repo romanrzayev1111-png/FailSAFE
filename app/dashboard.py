@@ -38,7 +38,19 @@ STYLE = Path(__file__).with_suffix(".css")
 DEMO_XML = Path(__file__).resolve().parents[1] / "fixtures" / "yahoo.com!northwind.example!1794960000!1795046399.xml"
 VERDICTS = ("SPOOFABLE", "MONITORED_ONLY", "PARTIALLY_PROTECTED", "ENFORCED")
 # Chart marks use the validated mark steps from failsafe.css (dataviz validator, dark surface).
-BUCKET_MARKS = {"AUTHORIZED": "#05723d", "FORWARDER": "#3a80e4", "UNAUTHORIZED": "#f0546b", "UNKNOWN": "#a67e00"}
+BUCKET_MARKS = {"AUTHORIZED": "#33D17A", "FORWARDER": "#3A80E4", "UNAUTHORIZED": "#FF4F5E", "UNKNOWN": "#F2B52E"}
+VERDICT_LABELS = {
+    "SPOOFABLE": "Spoofable",
+    "MONITORED_ONLY": "Monitored",
+    "PARTIALLY_PROTECTED": "Partial",
+    "ENFORCED": "Enforced",
+}
+BUCKET_LABELS = {
+    "AUTHORIZED": "Authorized",
+    "FORWARDER": "Forwarder",
+    "UNAUTHORIZED": "Unauthorized",
+    "UNKNOWN": "Unknown",
+}
 SEVERITIES = ("critical", "high", "medium", "low", "info")
 WATCH_DEFAULT_INTERVAL = 86400   # "Watch this domain" schedules a daily re-scan
 ROW_FIELDS = (("source", "Source IP"), ("ptr", "Reverse DNS"), ("provider", "Provider"), ("count", "Messages"),
@@ -95,7 +107,7 @@ def _copy(value: str):
         ui.clipboard.write(value)
         ui.notify("Copied")
 
-    _button("Copy", copy, small=True).tooltip("Copy the record value")
+    _button("Copy", copy, small=True).props('title="Copy the record value"')
 
 
 def _dns_record(record: dict, *, copy=False):
@@ -123,23 +135,24 @@ def _readout(label: str, value: str, sub: str | None = None, classes: str = ""):
 
 
 def _frame(current_user: dict | None = None, csrf_token: str | None = None) -> None:
-    """Top bar + cached-data marker, identical to the Jinja pages (_top.html / _offline.html)."""
-    ui.add_head_html('<link rel="stylesheet" href="/static/failsafe.css?v=2">'
-                     '<link rel="icon" href="/static/brand/favicon.ico?v=2" sizes="16x16 32x32 48x48">')
+    """Deep Blue top bar + cached-data marker matching all classic Jinja pages."""
+    ui.add_head_html('<link rel="stylesheet" href="/static/failsafe.css?v=4">'
+                     '<link rel="icon" href="/static/brand/favicon.ico?v=3" sizes="16x16 32x32 48x48">')
     ui.add_css(STYLE)
     ui.query("body").classes("fs")
     with _el("header", "fs-top"):
-        with ui.link(target="/").classes("fs-brand"):
-            _el("img", "fs-brand-mark").props('src=/static/brand/header-mark.png alt=""')
-            _el("img", "fs-brand-word").props('src=/static/brand/header-wordmark.png alt=FailSafe')
+        with ui.link(target="/dashboard").classes("fs-brand"):
+            with _el("span", "fs-logo-wrap"):
+                _el("img", "fs-brand-mark").props('src=/static/brand/FAILSAFE_logo.png alt=""')
+            _el("img", "fs-brand-word").props('src=/static/brand/FAILSAFE_wordmark.png alt=FailSafe')
         with _el("nav", "fs-nav"):
-            ui.link("Audit", "/").classes("on")
-            ui.link("Scan", "/scan")
-            ui.link("Portfolio", "/dashboard")
-            ui.link("Senders", "/senders")
+            ui.link("Overview", "/dashboard")
+            ui.link("Domain Audit", "/").classes("on")
+            ui.link("Quick Scan", "/scan")
+            ui.link("Sender Inventory", "/senders")
             ui.link("Lookalikes", "/lookalike")
         with _el("div", "fs-top-meta"):
-            ui.label("offline demo" if offline_mode() else "live dns")
+            ui.label("Offline cache" if offline_mode() else "Live DNS").classes("fs-badge neutral")
             if current_user:
                 ui.link(current_user["username"], "/account").classes("fs-user-link")
 
@@ -154,9 +167,9 @@ def _frame(current_user: dict | None = None, csrf_token: str | None = None) -> N
     info = offline_info()
     if info:
         with _el("div", "fs-cached offline-marker"):
-            _t("b", "Cached data · offline demo mode")
-            _t("span", f"DNS captured {info['captured_at'] or 'at an unknown time'} · not live · "
-                       f"{len(info['domains'])} domains available")
+            _t("b", "Cached data")
+            _t("span", f"Offline demo mode · DNS snapshot {info['captured_at'] or 'unknown'} · not live · "
+                       f"{len(info['domains'])} cached domains · 127.0.0.1 loopback only")
             if info.get("error"):
                 _t("span", info["error"], "err")
 
@@ -261,7 +274,8 @@ class Dashboard:
                     with _el("div", "meta"):
                         if result.get("offline") and result.get("cached_at"):
                             ui.label(f"Cached data captured {result['cached_at']} · not a live scan") \
-                                .classes("fs-tag").style("--st:var(--accent)")
+                                .classes("fs-badge neutral") \
+                                .props('title="Loaded from offline DNS snapshot — not a live DNS query"')
                         if not result["error"]:
                             self.watch_control(result.get("scanned_domain") or self.scan_entry["subject"])
                         self.verdict_legend()
@@ -278,8 +292,8 @@ class Dashboard:
     def watch_control(self, domain: str) -> None:
         """"Watch this domain" (24 h default), or "Watching" once a watch exists."""
         if db.get_watch(domain):
-            ui.label("Watching").classes("fs-tag").style("--st:var(--accent)") \
-                .tooltip("This domain is watched · manage it on Portfolio")
+            ui.label("Watching").classes("fs-badge info") \
+                .props('title="This domain is watched · manage it on Overview"')
             return
 
         async def add():
@@ -292,7 +306,7 @@ class Dashboard:
     def verdict_legend() -> None:
         with _el("div", "fs-legend"):
             for verdict in VERDICTS:
-                ui.label(verdict).classes(f"fs-tag st-{verdict}")
+                ui.label(VERDICT_LABELS[verdict]).classes(f"fs-tag st-{verdict}")
 
     @staticmethod
     def severity_line(chain) -> None:
@@ -302,7 +316,7 @@ class Dashboard:
         with _el("div", "fs-sevline"):
             for severity in SEVERITIES:
                 if counts.get(severity):
-                    ui.label(f"{counts[severity]} {severity}").classes(f"fs-sev sev-{severity}")
+                    ui.label(f"{counts[severity]} {severity.capitalize()}").classes(f"fs-sev sev-{severity}")
 
     def protocols(self, records: dict) -> None:
         _h("DNS posture")
@@ -343,7 +357,7 @@ class Dashboard:
         if spf.get("found") and not spf.get("error"):
             count, limit = spf["lookup_count"], spf["lookup_limit"]
             state = "st-SPOOFABLE" if count > limit else ("st-PARTIALLY_PROTECTED" if count >= limit - 1 else "st-ENFORCED")
-            with _el("div", f"fs-rule {state}").tooltip(f"{count} of {limit} SPF DNS lookups"):
+            with _el("div", f"fs-rule {state}").props(f'title="{count} of {limit} SPF DNS lookups"'):
                 _el("div").style(f"width:{min(count / limit, 1) * 100:.0f}%")
 
     def findings(self, result: dict) -> None:
@@ -353,7 +367,7 @@ class Dashboard:
             for finding in chain:
                 with _el("article", f"fs-find sev-row-{finding['severity']}"):
                     with _el("div"):
-                        ui.label(finding["severity"]).classes(f"fs-sev sev-{finding['severity']}")
+                        ui.label(finding["severity"].capitalize()).classes(f"fs-sev sev-{finding['severity']}")
                     with _el("div"):
                         ui.label(finding["title"]).classes("title")
                         ui.label(finding["code"]).classes("code")
@@ -455,7 +469,7 @@ class Dashboard:
             with _el("div", "fs-readouts").style("margin-top:8px"):
                 for bucket in BUCKETS:
                     value = result["buckets"][bucket] if result else None
-                    _readout(bucket, f"{value['volume']:,}" if value else "—",
+                    _readout(BUCKET_LABELS[bucket], f"{value['volume']:,}" if value else "—",
                              f"{value['senders']:,} senders" if value else "Messages", f"b-{bucket}")
             if not result:
                 return
@@ -481,27 +495,27 @@ class Dashboard:
                     # Vue mustache interpolation escapes the value; the class comes from a fixed bucket name.
                     table.add_slot("body-cell-category", """
                         <q-td :props="props" class="col-nowrap">
-                          <span :class="'fs-tag b-' + props.value">{{ props.value }}</span>
+                          <span :class="'fs-tag b-' + props.value">{{ props.value.charAt(0) + props.value.slice(1).toLowerCase() }}</span>
                         </q-td>""")
 
     @staticmethod
     def bucket_chart(result: dict) -> None:
         """Horizontal bars, one per bucket, direct-labelled (a donut hides the small buckets that matter)."""
-        mono = "Cascadia Mono, Consolas, monospace"
-        data = [{"value": result["buckets"][b]["volume"], "itemStyle": {"color": BUCKET_MARKS[b], "borderRadius": [0, 2, 2, 0]}}
+        mono = "'JetBrains Mono', Consolas, monospace"
+        data = [{"value": result["buckets"][b]["volume"], "itemStyle": {"color": BUCKET_MARKS[b], "borderRadius": [0, 4, 4, 0]}}
                 for b in BUCKETS]
         ui.echart({
             "animation": False,
             "grid": {"left": 118, "right": 60, "top": 8, "bottom": 22},
-            "tooltip": {"trigger": "item", "backgroundColor": "#000", "borderWidth": 0,
-                        "textStyle": {"color": "#e8eaed", "fontFamily": mono}},
-            "xAxis": {"type": "value", "splitLine": {"lineStyle": {"color": "#22262b"}},
-                      "axisLabel": {"color": "#6d737c", "fontFamily": mono, "fontSize": 11}},
-            "yAxis": {"type": "category", "inverse": True, "data": list(BUCKETS),
-                      "axisLine": {"lineStyle": {"color": "#30353c"}}, "axisTick": {"show": False},
-                      "axisLabel": {"color": "#a5abb3", "fontFamily": mono, "fontSize": 11}},
+            "tooltip": {"trigger": "item", "backgroundColor": "#0F172A", "borderColor": "#2C3D5A", "borderWidth": 1,
+                        "textStyle": {"color": "#F1F5F9", "fontFamily": mono}},
+            "xAxis": {"type": "value", "splitLine": {"lineStyle": {"color": "#1E293B"}},
+                      "axisLabel": {"color": "#7B8FA8", "fontFamily": mono, "fontSize": 11}},
+            "yAxis": {"type": "category", "inverse": True, "data": [BUCKET_LABELS[b] for b in BUCKETS],
+                      "axisLine": {"lineStyle": {"color": "#2C3D5A"}}, "axisTick": {"show": False},
+                      "axisLabel": {"color": "#94A3B8", "fontFamily": "'Inter', sans-serif", "fontSize": 12}},
             "series": [{"type": "bar", "data": data, "barWidth": "56%",
-                        "label": {"show": True, "position": "right", "color": "#e8eaed", "fontFamily": mono, "fontSize": 12}}],
+                        "label": {"show": True, "position": "right", "color": "#F1F5F9", "fontFamily": mono, "fontSize": 12}}],
         }).style("height:220px;width:100%;margin-top:8px")
 
     # ---------------------------------------------------------------- red team

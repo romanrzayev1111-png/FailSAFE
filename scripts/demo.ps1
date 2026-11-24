@@ -68,8 +68,8 @@ Write-Host "demo.db reset"
 # success is judged by exit codes.
 $ErrorActionPreference = "Continue"
 
-# 4. Seed: posture drift for innoway.az (earlier p=reject, now p=none -> change events, watched)
-& $Py scripts\seed_drift.py innoway.az
+# 4. Seed: posture drift for innoway.az (12h earlier p=reject, now p=none -> change events inside 24h view, watched)
+& $Py scripts\seed_drift.py innoway.az --hours-ago 12
 if ($LASTEXITCODE -ne 0) { Write-Host "seed_drift.py failed" -ForegroundColor Red; exit 1 }
 
 # 5. Seed: a lookalike check for innoway.az from the offline cache, stored like the app stores one
@@ -116,7 +116,31 @@ sys.exit(1 if bad else 0)
 $prefill | & $Py -
 if ($LASTEXITCODE -ne 0) { Write-Host "portfolio prefill failed" -ForegroundColor Red; exit 1 }
 
-# 6b. Seed demo login user (fresh random password per run, never hardcoded)
+# 6b. Seed demo RUA sender inventory (3 fictional northwind.example fixtures, offline)
+$seedRua = @'
+import sys
+from pathlib import Path
+from app import db
+from app.collector import get_ptr
+from app.rua import analyze_files
+
+db.init_db()
+fdir = Path("fixtures")
+paths = sorted(fdir.glob("*northwind.example*"))
+if not paths:
+    print("no northwind.example RUA fixtures found"); sys.exit(1)
+files = [(p.name, p.read_bytes()) for p in paths]
+res = analyze_files(files, rdns=get_ptr)
+if res.get("error"):
+    print("RUA seed failed:", res["error"]); sys.exit(1)
+db.save_inventory("demo-rua", res)
+print("RUA sender inventory seeded: %d messages across %d senders (%s)"
+      % (res["total_volume"], len(res["senders"]), ", ".join(res["policy_domains"])))
+'@
+$seedRua | & $Py -
+if ($LASTEXITCODE -ne 0) { Write-Host "RUA seed failed" -ForegroundColor Red; exit 1 }
+
+# 6c. Seed demo login user (fresh random password per run, never hardcoded)
 $seedUser = @'
 import os
 from app.auth import seed_demo_user

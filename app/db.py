@@ -244,6 +244,19 @@ def scan_history(domain: str, limit: int = HISTORY_LIMIT) -> list[dict]:
     return [_row(r) for r in rows]
 
 
+def scan_history_since(domain: str, since: str | None = None, limit: int = 200) -> list[dict]:
+    """Scans for one domain at or after `since` (ISO 8601 UTC), newest first."""
+    sql = "SELECT * FROM scans WHERE domain = ?"
+    params: list = [domain]
+    if since:
+        sql += " AND scanned_at >= ?"
+        params.append(since)
+    sql += " ORDER BY scanned_at DESC, id DESC LIMIT ?"
+    params.append(max(1, min(int(limit), 1000)))
+    rows = _execute(sql, tuple(params), fetch="all") or []
+    return [_row(r) for r in rows]
+
+
 def portfolio(limit_domains: int = 500) -> list[dict]:
     """Latest scan per domain, each with its recent history (newest first)."""
     rows = _execute(
@@ -289,6 +302,36 @@ def load_inventory(session_id: str, max_age_seconds: int | None = None) -> dict 
         return json.loads(r["inventory_json"])
     except ValueError:
         return None
+
+
+def latest_global_inventory() -> dict | None:
+    """Most recent stored RUA sender inventory across the single-tenant DB (inventories or audit_history)."""
+    candidates: list[tuple[str, dict]] = []
+    r = _execute("SELECT uploaded_at, inventory_json FROM inventories ORDER BY uploaded_at DESC LIMIT 1", fetch="one")
+    if r:
+        try:
+            inv = json.loads(r["inventory_json"])
+            if isinstance(inv, dict) and not inv.get("error"):
+                inv.setdefault("uploaded_at", r["uploaded_at"])
+                candidates.append((str(r["uploaded_at"] or ""), inv))
+        except ValueError:
+            pass
+    try:
+        with closing(_connect()) as conn:
+            hr = conn.execute(
+                "SELECT created_at, payload FROM audit_history WHERE kind = 'rua' ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            if hr:
+                inv = json.loads(hr["payload"])
+                if isinstance(inv, dict) and not inv.get("error"):
+                    inv.setdefault("uploaded_at", hr["created_at"])
+                    candidates.append((str(hr["created_at"] or ""), inv))
+    except (sqlite3.Error, ValueError):
+        pass
+    if not candidates:
+        return None
+    candidates.sort(key=lambda pair: pair[0], reverse=True)
+    return candidates[0][1]
 
 
 # ---------------------------------------------------------------- browser session history
@@ -550,6 +593,11 @@ def domains_with_events_since(since: str) -> list[str]:
     return [r["domain"] for r in rows]
 
 
+def count_unack_events() -> int:
+    r = _execute("SELECT COUNT(*) AS n FROM change_events WHERE acknowledged_at IS NULL", fetch="one")
+    return int(r["n"]) if r else 0
+
+
 def domains_changed_at_latest_scan() -> list[str]:
     """Domains whose most recent scan produced at least one change event (posture changed since the previous scan)."""
     rows = _execute(
@@ -672,6 +720,63 @@ def lookalike_mail_ready(domain: str) -> dict | None:
     except Exception as exc:
         log.error("lookalike count for %s failed: %s", domain, exc)
         return None
+
+
+def latest_lookalike_overview() -> dict:
+    """Aggregate lookalike exposure across the latest stored lookalike scan per domain."""
+    from app.lookalike import apply_marks, panel_counts
+    rows = _execute(
+        "SELECT s.* FROM lookalike_scans s "
+        "JOIN (SELECT domain, MAX(id) AS mid FROM lookalike_scans GROUP BY domain) m "
+        "ON s.id = m.mid ORDER BY s.scanned_at DESC, s.id DESC",
+        fetch="all",
+    ) or []
+    total_mail = total_locked = total_checked = total_unresolved = 0
+    per_domain = []
+    for r in rows:
+        try:
+            raw = json.loads(r["results_json"])
+        except ValueError:
+            continue
+        raw["stored_at"] = r["scanned_at"]
+        marked = apply_marks(raw, lookalike_marks(r["domain"]))
+        counts = panel_counts(marked)
+        unresolved = int((marked.get("counts") or {}).get("unresolved") or 0)
+        total_mail += counts["mail"]
+        total_locked += counts["locked"]
+        total_checked += counts["checked"]
+        total_unresolved += unresolved
+        top = [
+            {
+                "domain": cand.get("domain"),
+                "ascii": cand.get("ascii"),
+                "risk": cand.get("risk"),
+                "defensive": bool(cand.get("defensive")),
+                "mark": cand.get("mark"),
+                "why": cand.get("why"),
+            }
+            for cand in (marked.get("results") or [])[:5]
+        ]
+        per_domain.append({
+            "domain": r["domain"],
+            "checked": counts["checked"],
+            "mail_ready": counts["mail"],
+            "locked_down": counts["locked"],
+            "website_only": counts["web"],
+            "defensive_or_yours": counts["yours"],
+            "unresolved": unresolved,
+            "stored_at": r["scanned_at"],
+            "top_results": top,
+        })
+    per_domain.sort(key=lambda item: (-item["mail_ready"], -(item["checked"]), item["domain"]))
+    return {
+        "domains_checked": len(per_domain),
+        "total_mail_ready": total_mail,
+        "total_locked_down": total_locked,
+        "total_checked": total_checked,
+        "total_unresolved": total_unresolved,
+        "primary": per_domain[0] if per_domain else None,
+    }
 
 
 

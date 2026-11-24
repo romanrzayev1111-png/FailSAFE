@@ -42,7 +42,7 @@ DEFAULT_LOGIN_LOCKOUT_SECONDS = 900
 _EPHEMERAL_KEY = secrets.token_bytes(32)
 
 PUBLIC_EXACT_PATHS = frozenset({"/login", "/static/failsafe.css"})
-PUBLIC_PREFIXES = ("/static/brand/",)
+PUBLIC_PREFIXES = ("/static/brand/", "/static/vendor/fonts/")
 MUST_CHANGE_ALLOWED_PATHS = frozenset({"/account", "/account/password", "/logout"})
 FORM_CSRF_PATHS = frozenset({"/login", "/logout", "/account/password", "/account/username"})
 STATE_CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})

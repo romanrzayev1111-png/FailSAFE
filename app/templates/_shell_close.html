@@ -1,0 +1,48 @@
+  </div>
+</div>
+<script>
+(() => {
+  const layout = document.getElementById("fs-layout");
+  const btn = document.getElementById("fs-sidebar-toggle");
+  const key = "fs_sidebar_collapsed";
+  if (layout && localStorage.getItem(key) === "1") layout.classList.add("collapsed");
+  if (btn && layout) {
+    btn.addEventListener("click", () => {
+      layout.classList.toggle("collapsed");
+      try { localStorage.setItem(key, layout.classList.contains("collapsed") ? "1" : "0"); } catch (_) {}
+    });
+  }
+  const searchIn = document.getElementById("fs-global-domain");
+  if (searchIn) {
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "/" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        const tag = (document.activeElement && document.activeElement.tagName) || "";
+        if (!["INPUT", "TEXTAREA", "SELECT"].includes(tag)) {
+          ev.preventDefault();
+          searchIn.focus();
+          searchIn.select();
+        }
+      }
+    });
+    searchIn.form.addEventListener("submit", (ev) => {
+      if (!searchIn.value.trim()) ev.preventDefault();
+    });
+  }
+  window.fsUpdateNavCounts = (counts) => {
+    if (!counts) return;
+    const setCnt = (id, n) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = String(n || 0);
+      el.classList.toggle("hidden", !n);
+    };
+    setCnt("nav-cnt-senders", counts.unauthorized_senders);
+    setCnt("nav-cnt-lookalikes", counts.mail_ready_lookalikes);
+    setCnt("nav-cnt-drift", counts.unack_drift);
+    const rep = document.getElementById("nav-report-link");
+    if (rep && counts.default_report_domain) {
+      rep.href = "/report?domain=" + encodeURIComponent(counts.default_report_domain);
+    }
+  };
+})();
+</script>

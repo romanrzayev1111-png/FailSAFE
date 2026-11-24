@@ -4,32 +4,45 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token }}">
-  <link rel="icon" href="/static/brand/favicon.ico?v=2" sizes="16x16 32x32 48x48">
-  <title>{{ product }} · scan</title>
-  <link rel="stylesheet" href="/static/failsafe.css?v=2">
+  <link rel="icon" href="/static/brand/favicon.ico?v=3" sizes="16x16 32x32 48x48">
+  <title>{{ product }} · Quick Scan</title>
+  <link rel="stylesheet" href="/static/failsafe.css?v=4">
 </head>
 <body class="fs">
-{% set active = "scan" %}{% include "_top.html" %}
+{% set active = "scan" %}{% set crumb = "Quick Scan" %}{% include "_shell_open.html" %}
 
-<div class="fs-shell">
-  <form id="scan-form" class="fs-scanbar" autocomplete="off" style="display:flex;gap:8px;max-width:960px">
-    <label for="domain" class="hidden">Domain</label>
-    <input id="domain" name="domain" type="text" spellcheck="false" placeholder="domain to audit, e.g. example.com" required class="fs-in" style="flex:1">
-    <button id="scan-btn" type="submit" class="fs-btn primary" style="height:38px;min-width:110px">Scan</button>
-  </form>
+<main class="fs-shell">
+  <div class="fs-page-head">
+    <div>
+      <h1 class="fs-page-title">Quick Domain Scan &amp; Spoof Simulation</h1>
+      <p class="fs-page-sub">Inspect SPF, DKIM, DMARC, MX, and MTA-STS records with in-memory receiver enforcement simulation</p>
+    </div>
+  </div>
 
-  <div id="loading" class="hidden" style="max-width:960px">
+  <section class="fs-panel" style="max-width:980px">
+    <div class="fs-panel-body" style="padding:14px 18px">
+      <form id="scan-form" autocomplete="off" style="display:flex;gap:10px;align-items:center">
+        <label for="domain" class="hidden">Domain</label>
+        <input id="domain" name="domain" type="text" spellcheck="false" placeholder="Domain to audit, e.g. innoway.az" required class="fs-in" style="flex:1;height:38px">
+        <button id="scan-btn" type="submit" class="fs-btn primary" style="height:38px;min-width:116px">Scan domain</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="loading" class="hidden" style="max-width:980px">
     <div class="fs-status"><span id="loading-text">scanning</span><span id="loading-timer">0.0s</span></div>
     <div class="fs-progress"><i></i></div>
   </div>
-  <div id="error" class="fs-error hidden"><b>SCAN FAILED</b> <span id="error-text"></span></div>
+  <div id="error" class="fs-error hidden" style="max-width:980px"><strong>Scan failed:</strong> <span id="error-text"></span></div>
 
-  <main id="result" class="hidden" style="margin-top:16px"></main>
+  <div id="result" class="hidden" style="display:flex;flex-direction:column;gap:16px"></div>
 
   <div class="fs-foot">
-    {% if offline_banner() %}Offline demo mode: results come from cached DNS data, not live queries.{% else %}Live DNS queries. Results reflect published records at scan time.{% endif %}
+    {% if offline_banner() %}Offline demo mode: results come from cached DNS data, not live queries.{% else %}Passive public DNS queries only. Results reflect published records at scan time.{% endif %}
   </div>
-</div>
+</main>
+
+{% include "_shell_close.html" %}
 
 <script>
 (() => {
@@ -41,14 +54,13 @@
   const form = $("scan-form"), input = $("domain"), btn = $("scan-btn");
   const loading = $("loading"), errBox = $("error"), result = $("result");
 
-  // DNS text is attacker-controlled: build every node with textContent, never innerHTML.
+  // DNS text is untrusted: textContent only, never innerHTML.
   function el(tag, cls, text) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
     if (text !== undefined && text !== null) n.textContent = String(text);
     return n;
   }
-  // DNS text as text nodes; short qualifier tokens (-all, ~all, +mx) kept whole so lines never break after the hyphen.
   function tokens(parent, text) {
     String(text ?? "").split(/(\s+)/).forEach((t) => {
       if (/^[+\-~?][A-Za-z0-9.]{1,10}$/.test(t)) parent.append(el("span", "fs-tok", t));
@@ -57,17 +69,17 @@
     return parent;
   }
   function rec(text, cls) { return tokens(el("pre", cls || "fs-rec"), text); }
-
   function h(label, right) {
     const x = el("div", "fs-h", label);
     if (right) x.append(el("span", "r", right));
     return x;
   }
+  function sevLabel(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; }
 
   let timer = null;
   function setLoading(on, domain) {
     btn.disabled = on; input.disabled = on;
-    btn.textContent = on ? "Scanning" : "Scan";
+    btn.textContent = on ? "Scanning…" : "Scan domain";
     loading.classList.toggle("hidden", !on);
     clearInterval(timer);
     if (on) {
@@ -85,48 +97,44 @@
   }
 
   function renderVerdict(r) {
+    const domName = r.scanned_domain || r.domain;
     const box = el("section", "fs-verdict st-" + (r.verdict || "none"));
-    box.append(el("div", "word", r.verdict));
+    box.append(el("div", "word", (r.verdict || "ERROR").replace(/_/g, " ")));
     const body = el("div", "body");
-    const dom = el("div", "dom", r.scanned_domain || r.domain);
-    body.append(dom);
-    body.append(el("div", "sum", r.summary));
+    body.append(el("div", "dom", domName), el("div", "sum", r.summary));
     const counts = {};
     r.reason_chain.forEach((f) => counts[f.severity] = (counts[f.severity] || 0) + 1);
     const line = el("div", "fs-sevline");
     Object.keys(SEV_RANK).forEach((s) => {
-      if (counts[s]) line.append(el("span", "fs-sev sev-" + s, counts[s] + " " + s));
+      if (counts[s]) line.append(el("span", "fs-sev sev-" + s, counts[s] + " " + sevLabel(s)));
     });
     body.append(line);
     const meta = el("div", "meta");
     meta.append(el("span", "", r.scan_ms + " ms"));
-    if (r.input && r.input.toLowerCase() !== (r.scanned_domain || "").toLowerCase()) {
+    if (r.input && r.input.toLowerCase() !== domName.toLowerCase()) {
       meta.append(el("span", "", "normalised from input: " + r.input));
     }
     if (r.offline) {
-      const c = el("span", "fs-tag", "Cached data captured " + (r.cached_at || "earlier") + " · not a live scan");
-      c.style.setProperty("--st", "var(--accent)");
-      meta.append(c);
+      meta.append(el("span", "fs-badge neutral", "Cached data · " + (r.cached_at || "earlier")));
     }
-    const rep = el("a", "fs-btn sm", "Generate report");
-    rep.href = "/report?domain=" + encodeURIComponent(r.scanned_domain || r.domain);
-    rep.target = "_blank";
-    rep.rel = "noopener";
-    meta.append(rep);
-    meta.append(watchButton(r.scanned_domain || r.domain));
+    const rep = el("a", "fs-btn sm primary", "Generate report");
+    rep.href = "/report?domain=" + encodeURIComponent(domName);
+    const pdf = el("a", "fs-btn sm", "Download PDF");
+    pdf.href = "/api/report/pdf?domain=" + encodeURIComponent(domName);
+    const la = el("a", "fs-btn sm", "Lookalikes");
+    la.href = "/lookalike?domain=" + encodeURIComponent(domName);
+    meta.append(rep, pdf, la, watchButton(domName));
     body.append(meta);
     box.append(body);
     return box;
   }
 
-  // "Watch this domain": a scheduled watch with the 24 h default; shows "Watching" once one exists.
   function watchButton(domain) {
     const b = el("button", "fs-btn sm", "Watch this domain");
     b.type = "button";
     const watching = () => {
-      b.textContent = "Watching"; b.disabled = true; b.className = "fs-tag";
-      b.style.cssText = "--st:var(--accent);background:none;cursor:default";
-      b.title = "This domain is watched · manage it on Portfolio";
+      b.textContent = "Watching"; b.disabled = true; b.className = "fs-badge info";
+      b.title = "This domain is watched · manage it on Overview";
     };
     fetch("/api/watches").then((r) => r.json()).then((d) => {
       if ((d.watches || []).some((w) => w.domain === domain)) watching();
@@ -134,8 +142,11 @@
     b.addEventListener("click", async () => {
       b.disabled = true;
       try {
-        const r = await fetch("/api/watches", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
-                                                body: JSON.stringify({ domain, interval_seconds: 86400 }) });
+        const r = await fetch("/api/watches", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+          body: JSON.stringify({ domain, interval_seconds: 86400 }),
+        });
         if (r.ok || r.status === 409) { watching(); return; }
         const d = await r.json().catch(() => ({}));
         showError(d.error || ("could not add the watch (HTTP " + r.status + ")"));
@@ -147,17 +158,14 @@
 
   function renderParked(f) {
     const b = el("section", "fs-banner st-SPOOFABLE");
-    b.style.marginTop = "12px";
-    b.append(el("div", "k", "Parked domain"));
-    b.append(el("div", "prose t1", f.title));
-    b.append(el("div", "mono t2", f.evidence));
+    b.append(el("div", "k", "Parked domain"), el("div", "prose t1", f.title), el("div", "mono t2", f.evidence));
     return b;
   }
 
   function renderFinding(f) {
     const row = el("article", "fs-find sev-row-" + f.severity);
     const a = el("div");
-    a.append(el("span", "fs-sev sev-" + f.severity, f.severity));
+    a.append(el("span", "fs-sev sev-" + f.severity, sevLabel(f.severity)));
     row.append(a);
     const b = el("div");
     b.append(el("div", "title", f.title));
@@ -167,46 +175,46 @@
     const c = el("div");
     c.append(rec(f.evidence));
     const fix = el("div", "fix");
-    fix.append(el("b", "", "FIX"));
-    fix.append(document.createTextNode(f.fix));
+    fix.append(el("b", "", "FIX"), document.createTextNode(f.fix));
     c.append(fix);
     row.append(c);
     return row;
   }
 
   function renderPosture(records, r) {
-    const wrap = el("section");
-    wrap.append(h("DNS posture"));
+    const panel = el("section", "fs-panel");
+    const head = el("div", "fs-panel-h");
+    head.append(el("span", "fs-panel-title", "DNS Posture"));
+    panel.append(head);
+    const body = el("div", "fs-panel-body");
     const kv = el("dl", "fs-kv");
-    kv.style.marginTop = "8px";
     const add = (k, v) => { kv.append(el("dt", "", k)); kv.append(tokens(el("dd"), v)); };
     const spf = records.spf || {}, dm = records.dmarc || {}, dk = records.dkim || {}, mx = records.mx || {}, sts = records.mta_sts || {};
-    add("spf", spf.record || (spf.error ? "lookup failed" : "no record"));
-    if (spf.found) add("spf lookups", (spf.lookup_count ?? "?") + " / " + (spf.lookup_limit || 10) + " · " + (spf.all_qualifier || "no all"));
-    // Provider names are labels from a static table; an include not in it stays unlabelled.
+    add("SPF", spf.record || (spf.error ? "lookup failed" : "no record"));
+    if (spf.found) add("SPF lookups", (spf.lookup_count ?? "?") + " / " + (spf.lookup_limit || 10) + " · " + (spf.all_qualifier || "no all"));
     const incs = ((r && r.spf_includes) || []).filter((i) => i.depth === 0 || i.failed);
-    if (incs.length) add("spf includes", incs.map((i) => i.domain + (i.provider ? " · " + i.provider : "") +
+    if (incs.length) add("SPF includes", incs.map((i) => i.domain + (i.provider ? " · " + i.provider : "") +
       " · " + i.lookups + (i.lookups === 1 ? " lookup" : " lookups") + (i.failed ? " · failed" : "")).join("; "));
-    add("dmarc", dm.record || (dm.error ? "lookup failed" : "no record"));
-    if (dm.found) add("policy", "p=" + dm.effective_policy + " · pct=" + dm.pct + (dm.source === "organizational" ? " · inherited from " + dm.policy_domain : ""));
+    add("DMARC", dm.record || (dm.error ? "lookup failed" : "no record"));
+    if (dm.found) add("Policy", "p=" + dm.effective_policy + " · pct=" + dm.pct + (dm.source === "organizational" ? " · inherited from " + dm.policy_domain : ""));
     const hints = (r && r.dkim_hints) || {};
     const keys = (dk.found || []).filter((k) => !k.revoked).map((k) => k.selector + (k.key_bits ? " (" + k.key_bits + " bit)" : "") +
-      (hints[k.selector] ? " · selector name suggests " + hints[k.selector] : ""));
-    add("dkim", dk.wildcard ? "wildcard record (revoked key)" : (keys.join(", ") || "no key at the 14 common selectors"));
-    add("mx", mx.null_mx ? "null MX (receives no mail)" : ((mx.hosts || []).map((x) => x.exchange).join(", ") || mx.status || "none"));
-    add("mta-sts", sts.found ? "published · id=" + (sts.id || "?") : "none");
-    wrap.append(kv);
-    return wrap;
+      (hints[k.selector] ? " · selector suggests " + hints[k.selector] : ""));
+    add("DKIM", dk.wildcard ? "wildcard record (revoked key)" : (keys.join(", ") || "no key at 14 common selectors"));
+    add("MX", mx.null_mx ? "null MX (receives no mail)" : ((mx.hosts || []).map((x) => x.exchange).join(", ") || mx.status || "none"));
+    add("MTA-STS", sts.found ? "published · id=" + (sts.id || "?") : "none");
+    body.append(kv);
+    panel.append(body);
+    return panel;
   }
 
   function renderRaw(records) {
     const d = el("details", "fs-details");
-    d.style.marginTop = "18px";
     d.append(el("summary", "", "Raw records (JSON)"));
     RAW.forEach(([key, label]) => {
       d.append(el("div", "fs-h", label));
       const p = el("pre", "fs-rec dim", JSON.stringify(records ? records[key] : null, null, 2));
-      p.style.maxHeight = "320px"; p.style.overflow = "auto"; p.style.fontSize = "11.5px";
+      p.style.maxHeight = "320px"; p.style.overflow = "auto"; p.style.fontSize = "11.5px"; p.style.marginTop = "6px";
       d.append(p);
     });
     return d;
@@ -218,7 +226,6 @@
     const parked = r.parked && r.reason_chain.find((f) => f.code === "DOMAIN_PARKED");
     if (parked) result.append(renderParked(parked));
     const grid = el("div", "fs-grid");
-    grid.style.marginTop = "6px";
     const left = el("section", "span-8");
     const chain = [...r.reason_chain].sort((a, b) => (SEV_RANK[a.severity] ?? 9) - (SEV_RANK[b.severity] ?? 9));
     left.append(h("Reason chain", chain.length + " findings, most severe first"));
@@ -237,22 +244,18 @@
     loadSimulation(r.scanned_domain || r.domain, sim);
   }
 
-  // ---------------------------------------------------------------- spoofing simulation (sends nothing)
   function simHeader(sim) {
     sim.append(h("Spoofing simulation", "simulation only · no email is sent"));
     const p = el("p", "prose");
-    p.style.margin = "6px 0 8px";
-    p.textContent = "A forged invoice-fraud message is built in memory and evaluated against this domain's published SPF and DMARC " +
+    p.style.margin = "8px 0";
+    p.textContent = "A forged invoice message is built in memory and evaluated against this domain's published SPF and DMARC " +
       "exactly as a DMARC-enforcing receiver would. No SMTP connection is opened and nothing leaves this server.";
     sim.append(p);
   }
 
   function outcomeCard(o) {
     const c = el("div", "fs-outcome o-" + o.action);
-    c.append(el("div", "k", o.policy_label));
-    c.append(el("div", "v", o.label));
-    c.append(el("div", "smtp", o.smtp));
-    c.append(el("p", "prose", o.explanation));
+    c.append(el("div", "k", o.policy_label), el("div", "v", o.label), el("div", "smtp", o.smtp), el("p", "prose", o.explanation));
     return c;
   }
 
@@ -286,19 +289,19 @@
     ]));
     sim.append(stages);
     const att = el("p", "prose");
-    att.style.margin = "8px 0";
-    att.textContent = "Attacker: " + s.attacker.strategy + " Source IP " + s.attacker.ip + " (" + s.attacker.ip_note + ").";
+    att.style.margin = "10px 0";
+    att.textContent = "Simulated source: " + s.attacker.strategy + " Source IP " + s.attacker.ip + " (" + s.attacker.ip_note + ").";
     sim.append(att);
     const cols = el("div", "fs-grid");
     const msg = el("div", "span-7");
     msg.append(h("Forged message (as received)"));
     const m = el("pre", "fs-rec", s.message.headers + "\n\n" + s.message.body);
-    m.style.maxHeight = "380px"; m.style.overflow = "auto"; m.style.marginTop = "6px";
+    m.style.maxHeight = "360px"; m.style.overflow = "auto"; m.style.marginTop = "8px";
     msg.append(m);
     const ar = el("div", "span-5");
-    ar.append(h("Authentication-Results header the receiver adds"));
+    ar.append(h("Authentication-Results header"));
     const a = el("pre", "fs-rec", s.authentication_results);
-    a.style.marginTop = "6px";
+    a.style.marginTop = "8px";
     ar.append(a);
     cols.append(msg, ar);
     sim.append(cols);
@@ -307,30 +310,27 @@
   async function loadSimulation(domain, sim) {
     sim.replaceChildren();
     simHeader(sim);
-    const wait = el("div", "fs-status", "evaluating forged message against " + domain + " ...");
-    sim.append(wait);
+    sim.append(el("p", "mono t3", "evaluating forged message in memory…"));
     try {
       const resp = await fetch("/api/simulate", {
-        method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() }, body: JSON.stringify({ domain }),
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+        body: JSON.stringify({ domain }),
       });
-      let data = null;
-      try { data = await resp.json(); } catch (_) { /* non-JSON */ }
+      const data = await resp.json().catch(() => null);
       if (!data || data.error) {
-        wait.className = "fs-error";
-        wait.textContent = "simulation unavailable: " + ((data && data.error) || "HTTP " + resp.status);
+        sim.replaceChildren(); simHeader(sim);
+        sim.append(el("div", "fs-error", (data && data.error) || ("server returned HTTP " + resp.status)));
         return;
       }
       renderSimulation(sim, data);
     } catch (_) {
-      wait.className = "fs-error";
-      wait.textContent = "simulation unavailable: could not reach the FailSafe server";
+      sim.replaceChildren(); simHeader(sim);
+      sim.append(el("div", "fs-error", "could not reach the FailSafe server for the simulation"));
     }
   }
 
-  form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const domain = input.value.trim();
-    if (!domain) return;
+  async function runScan(domain) {
     errBox.classList.add("hidden");
     result.classList.add("hidden");
     setLoading(true, domain);
@@ -340,28 +340,34 @@
         headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
         body: JSON.stringify({ domain }),
       });
-      let data = null;
-      try { data = await resp.json(); } catch (_) { /* non-JSON body */ }
-      if (!data) {
-        showError("server returned HTTP " + resp.status + " with no readable body");
-      } else if (data.error || !data.verdict) {
-        showError(data.error || "scan returned no verdict");
-      } else {
+      const data = await resp.json().catch(() => null);
+      if (!data) showError("server returned HTTP " + resp.status + " with no readable body");
+      else if (data.error) showError(data.error);
+      else {
+        input.value = data.scanned_domain || domain;
+        history.replaceState(null, "", "/scan?domain=" + encodeURIComponent(data.scanned_domain || domain));
         render(data);
+        fetch("/api/overview?range=24h").then((r) => r.json()).then((ov) => {
+          if (ov && ov.counts_nav && window.fsUpdateNavCounts) window.fsUpdateNavCounts(ov.counts_nav);
+        }).catch(() => {});
       }
     } catch (_) {
       showError("could not reach the FailSafe server");
     } finally {
-      setLoading(false);
-      input.focus();
+      setLoading(false, "");
     }
+  }
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const d = input.value.trim();
+    if (d) runScan(d);
   });
 
-  // /scan?domain=example.com runs the scan on load (portfolio rows link here).
-  const preset = new URLSearchParams(location.search).get("domain");
-  if (preset) {
-    input.value = preset.slice(0, 300);
-    form.requestSubmit();
+  const initial = new URLSearchParams(location.search).get("domain");
+  if (initial && initial.trim()) {
+    input.value = initial.trim();
+    runScan(initial.trim());
   }
 })();
 </script>

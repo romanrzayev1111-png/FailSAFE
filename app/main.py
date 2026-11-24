@@ -169,11 +169,44 @@ templates.env.globals["la_bucket"] = lookalike_bucket
 templates.env.globals["la_technique"] = TECHNIQUE_LABELS
 
 
+def _nav_context() -> dict:
+    """Real sidebar badge counters & default report target for authenticated pages (never called on /login)."""
+    try:
+        inv = db.latest_global_inventory()
+        unauth = int(((inv or {}).get("buckets") or {}).get("UNAUTHORIZED", {}).get("senders") or 0)
+        la = db.latest_lookalike_overview()
+        mail_ready = int(la.get("total_mail_ready") or 0)
+        unack = db.count_unack_events()
+        doms = db.portfolio(limit_domains=50)
+        risk_rank = {"SPOOFABLE": 0, "MONITORED_ONLY": 1, "PARTIALLY_PROTECTED": 2, "ENFORCED": 3}
+        scored = [d for d in doms if d.get("verdict")]
+        scored.sort(key=lambda d: (risk_rank.get(d["verdict"], 4), d.get("score") if d.get("score") is not None else 999, d["domain"]))
+        default_dom = scored[0]["domain"] if scored else (doms[0]["domain"] if doms else "")
+        return {
+            "unauthorized_senders": unauth,
+            "mail_ready_lookalikes": mail_ready,
+            "unack_drift": unack,
+            "default_report_domain": default_dom,
+            "primary_lookalike_domain": (la.get("primary") or {}).get("domain") or default_dom,
+        }
+    except Exception:
+        return {
+            "unauthorized_senders": 0,
+            "mail_ready_lookalikes": 0,
+            "unack_drift": 0,
+            "default_report_domain": "",
+            "primary_lookalike_domain": "",
+        }
+
+
 def _page(request, name, ctx=None, status_code=200):
+    user = getattr(request.state, "user", None)
+    nav_counts = _nav_context() if (user and name != "login.html") else None
     base = {
         "product": "FailSafe",
-        "current_user": getattr(request.state, "user", None),
+        "current_user": user,
         "csrf_token": getattr(request.state, "csrf_token", "") or "",
+        "nav_counts": nav_counts,
     }
     return templates.TemplateResponse(request, name, {**base, **(ctx or {})}, status_code=status_code)
 
@@ -347,6 +380,189 @@ async def dashboard(request: Request):
     return _page(request, "dashboard.html", {"verdicts": VERDICTS})
 
 
+OVERVIEW_RANGES = {
+    "24h": 86400,
+    "7d": 7 * 86400,
+    "30d": 30 * 86400,
+}
+_PORTFOLIO_RISK_ORDER = {"SPOOFABLE": 0, "MONITORED_ONLY": 1, "PARTIALLY_PROTECTED": 2, "ENFORCED": 3}
+
+
+def _downsample_trend(scans_asc: list[dict], max_points: int = 36) -> list[dict]:
+    """Keep oldest, newest, and any score-transition points while capping dense series cleanly."""
+    if len(scans_asc) <= max_points:
+        return scans_asc
+    keep_idx = {0, len(scans_asc) - 1}
+    for i in range(1, len(scans_asc)):
+        if scans_asc[i].get("score") != scans_asc[i - 1].get("score"):
+            keep_idx.add(i - 1)
+            keep_idx.add(i)
+    step = max(1, len(scans_asc) // max(max_points - len(keep_idx), 1))
+    for i in range(0, len(scans_asc), step):
+        keep_idx.add(i)
+    return [scans_asc[i] for i in sorted(keep_idx)]
+
+
+def _rua_summary(inv: dict | None) -> dict | None:
+    if not inv or inv.get("error"):
+        return None
+    total = int(inv.get("total_volume") or 0)
+    passed = int(inv.get("pass_volume") or 0)
+    exact_pct = (passed / total * 100.0) if total else None
+    buckets = inv.get("buckets") or {}
+    return {
+        "policy_domains": inv.get("policy_domains") or [],
+        "reporting_orgs": inv.get("reporting_orgs") or [],
+        "date_range": inv.get("date_range") or {},
+        "total_volume": total,
+        "pass_volume": passed,
+        "pass_rate_pct": exact_pct,
+        "pass_rate_display": f"{exact_pct:.1f}%" if exact_pct is not None else None,
+        "buckets": buckets,
+        "senders_count": len(inv.get("senders") or []),
+        "unauthorized_senders": int((buckets.get("UNAUTHORIZED") or {}).get("senders") or 0),
+        "uploaded_at": inv.get("uploaded_at"),
+    }
+
+
+def _build_overview(range_key: str) -> dict:
+    now_ts = time.time()
+    seconds = OVERVIEW_RANGES[range_key]
+    since_iso = datetime.fromtimestamp(now_ts - seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now_iso = datetime.fromtimestamp(now_ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    domains = db.portfolio()
+    for d in domains:
+        d.update(_lookalike_cols(db.lookalike_mail_ready(d["domain"])))
+    domains.sort(key=lambda d: (
+        _PORTFOLIO_RISK_ORDER.get(d["verdict"], 4),
+        d["score"] if d.get("score") is not None else 999,
+        d["domain"],
+    ))
+    counts = {v: sum(1 for d in domains if d["verdict"] == v) for v in VERDICTS}
+    errors = sum(1 for d in domains if d["error"])
+    scored = [d for d in domains if d.get("score") is not None and not d.get("error")]
+    mean_score = round(sum(d["score"] for d in scored) / len(scored), 1) if scored else None
+    worst = min(scored, key=lambda d: (d["score"], _PORTFOLIO_RISK_ORDER.get(d["verdict"], 4), d["domain"])) if scored else None
+    worst_obj = {"domain": worst["domain"], "score": worst["score"], "verdict": worst["verdict"]} if worst else None
+    last_scan_at = max((d["scanned_at"] for d in domains if d.get("scanned_at")), default=None)
+
+    # Trend series: primary watched domain (worst posture first), else worst portfolio domain with >=2 scans
+    watches = db.list_watches()
+    watched_set = {w["domain"] for w in watches}
+    trend_domain = None
+    for d in domains:
+        if d["domain"] in watched_set:
+            trend_domain = d["domain"]
+            break
+    if not trend_domain and watches:
+        trend_domain = watches[0]["domain"]
+    if not trend_domain:
+        multi = [d for d in domains if (d.get("scan_count") or 0) >= 2]
+        if multi:
+            trend_domain = multi[0]["domain"]
+        elif scored:
+            trend_domain = scored[0]["domain"]
+
+    trend = None
+    if trend_domain:
+        raw_scans = list(reversed(db.scan_history_since(trend_domain, since_iso, limit=500)))
+        scored_scans = [s for s in raw_scans if s.get("score") is not None and not s.get("error")]
+        sampled = _downsample_trend(scored_scans)
+        prev_score = scored_scans[0]["score"] if scored_scans else None
+        last_score = scored_scans[-1]["score"] if scored_scans else None
+        delta = (last_score - prev_score) if (last_score is not None and prev_score is not None and len(scored_scans) >= 2) else None
+        trend = {
+            "domain": trend_domain,
+            "count": len(scored_scans),
+            "last_score": last_score,
+            "prev_score": prev_score,
+            "delta": delta,
+            "seeded": any(s.get("seeded") for s in scored_scans),
+            "points": [
+                {
+                    "id": s["id"],
+                    "scanned_at": s["scanned_at"],
+                    "score": s["score"],
+                    "verdict": s["verdict"],
+                    "seeded": bool(s.get("seeded")),
+                }
+                for s in sampled
+            ],
+        }
+
+    # Drift events filtered by selected range
+    events = db.list_events(since=since_iso, limit=200)
+    events.sort(key=lambda ev: (
+        1 if ev.get("acknowledged_at") else 0,
+        SEVERITIES.index(ev["severity"]) if ev["severity"] in SEVERITIES else 9,
+        -int(datetime.strptime(ev["detected_at"], "%Y-%m-%dT%H:%M:%SZ").timestamp()),
+    ))
+    unack_in_range = [ev for ev in events if not ev.get("acknowledged_at")]
+    unack_total = db.count_unack_events()
+
+    inv = db.latest_global_inventory()
+    rua = _rua_summary(inv)
+    lookalikes = db.latest_lookalike_overview()
+    default_report = worst_obj["domain"] if worst_obj else (domains[0]["domain"] if domains else "")
+
+    return {
+        "range": range_key,
+        "since": since_iso,
+        "server_time": now_iso,
+        "portfolio": {
+            "total": len(domains),
+            "counts": counts,
+            "errors": errors,
+            "mean_score": mean_score,
+            "worst_domain": worst_obj,
+            "last_scan_at": last_scan_at,
+            "domains": domains,
+        },
+        "trend": trend,
+        "drift": {
+            "unacknowledged": len(unack_in_range),
+            "unacknowledged_total": unack_total,
+            "critical": sum(1 for ev in unack_in_range if ev["severity"] == "critical"),
+            "high": sum(1 for ev in unack_in_range if ev["severity"] == "high"),
+            "medium": sum(1 for ev in unack_in_range if ev["severity"] == "medium"),
+            "low": sum(1 for ev in unack_in_range if ev["severity"] == "low"),
+            "total_in_range": len(events),
+            "events": events,
+        },
+        "rua": rua,
+        "lookalikes": lookalikes,
+        "counts_nav": {
+            "unauthorized_senders": rua["unauthorized_senders"] if rua else 0,
+            "mail_ready_lookalikes": lookalikes["total_mail_ready"],
+            "unack_drift": unack_total,
+            "default_report_domain": default_report,
+            "primary_lookalike_domain": (lookalikes.get("primary") or {}).get("domain") or default_report,
+        },
+        "monitor": _monitor_status(),
+        "offline": offline_info(),
+        "error": None,
+    }
+
+
+@app.get("/api/overview")
+async def api_overview(range: str = "24h"):
+    key = (range or "24h").strip().lower()
+    if key not in OVERVIEW_RANGES:
+        return JSONResponse({"error": f"range must be one of {', '.join(OVERVIEW_RANGES)}"}, status_code=400)
+    return await run_in_threadpool(_build_overview, key)
+
+
+@app.get("/api/rua/latest")
+async def api_rua_latest():
+    inv = await run_in_threadpool(db.latest_global_inventory)
+    if inv and not inv.get("error"):
+        total = int(inv.get("total_volume") or 0)
+        passed = int(inv.get("pass_volume") or 0)
+        inv = {**inv, "pass_rate_pct": (passed / total * 100.0) if total else None}
+    return {"inventory": inv, "error": None}
+
+
 @app.get("/api/dashboard")
 async def api_dashboard():
     domains = await run_in_threadpool(db.portfolio)
@@ -394,6 +610,7 @@ async def analyze_rua(files: list[tuple[str, bytes]], session_id: str, *, demo: 
     if result["error"]:
         return result, 422, None
     subject = ", ".join(result["policy_domains"]) or "RUA"
+    await run_in_threadpool(db.save_inventory, session_id, result)
     entry = await run_in_threadpool(history.save, session_id, "rua", subject, f"{result['total_volume']:,} messages", result)
     return result, 200, entry
 
@@ -416,6 +633,8 @@ async def report(request: Request, domain: str = "", inventory: str = ""):
         return _page(request, "report.html", ctx, status_code=502)
     entry = await run_in_threadpool(history.latest, session_id, "rua")
     inv = entry["payload"] if entry else await run_in_threadpool(db.load_inventory, session_id, SESSION_MAX_AGE)
+    if inv is None and inventory == "any":
+        inv = await run_in_threadpool(db.latest_global_inventory)
     plan = build_roadmap(verdict, inventory=inv, force_inventory=(inventory == "any"))
     used = inv if plan["inventory_used"] else None
     ctx.update(domain=name, verdict=verdict, roadmap=plan, inventory=used,
@@ -437,6 +656,8 @@ async def api_report_pdf(request: Request, domain: str = "", inventory: str = ""
         return JSONResponse({"error": f"The scan of {name} failed: {verdict['error']}"}, status_code=502)
     entry = await run_in_threadpool(history.latest, session_id, "rua")
     inv = entry["payload"] if entry else await run_in_threadpool(db.load_inventory, session_id, SESSION_MAX_AGE)
+    if inv is None and inventory == "any":
+        inv = await run_in_threadpool(db.latest_global_inventory)
     plan = build_roadmap(verdict, inventory=inv, force_inventory=(inventory == "any"))
     used = inv if plan["inventory_used"] else None
     pdf_bytes = await run_in_threadpool(build_pdf, verdict, plan, date.today(), used)

@@ -1,23 +1,2 @@
-{# Shared frame for the Jinja pages: brand, navigation, and the cached-data marker. Set `active` before including. #}
-<header class="fs-top no-print">
-  {# /report (active == "") keeps the plain text brand so its print layout stays unchanged #}
-  <a class="fs-brand" href="/">{% if active %}<img class="fs-brand-mark" src="/static/brand/header-mark.png" alt=""><img class="fs-brand-word" src="/static/brand/header-wordmark.png" alt="FailSafe">{% else %}FAILSAFE{% endif %}</a>
-  <nav class="fs-nav">
-    <a href="/" class="{{ 'on' if active == 'audit' }}">Audit</a>
-    <a href="/scan" class="{{ 'on' if active == 'scan' }}">Scan</a>
-    <a href="/dashboard" class="{{ 'on' if active == 'portfolio' }}">Portfolio</a>
-    <a href="/senders" class="{{ 'on' if active == 'senders' }}">Senders</a>
-    <a href="/lookalike" class="{{ 'on' if active == 'lookalike' }}">Lookalikes</a>
-  </nav>
-  <div class="fs-top-meta">
-    <span>{{ "offline demo" if offline_banner() else "live dns" }}</span>
-    {% if current_user %}
-    <a href="/account" class="fs-user-link{{ ' on' if active == 'account' }}">{{ current_user.username }}</a>
-    <form method="post" action="/logout" class="fs-logout-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="fs-btn sm">Sign out</button>
-    </form>
-    {% endif %}
-  </div>
-</header>
-{% include "_offline.html" %}
+{# Backward-compatible include wrapper forwarding to the unified Deep Blue shell. #}
+{% include "_shell_open.html" %}
