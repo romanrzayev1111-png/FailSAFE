@@ -185,7 +185,22 @@
         $("qc-rep-sample").classList.toggle("hidden", !rep.has_sample_data);
         $("qc-rep-signals").replaceChildren(...(rep.signals || []).map((s) => {
           const r = el("div", "kf-row");
-          r.append(el("span", "kf-k", s.title || s.key), el("span", "kf-v", `${s.label}: ${s.detail}`));
+          r.style.cssText = "align-items:flex-start;gap:10px";
+          const stTone = REP_TONES[s.status] || "neutral";
+          const left = el("div");
+          left.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:170px";
+          const b = el("span", "badge " + stTone, s.label || s.status);
+          left.append(el("span", "kf-k", s.title || s.key), b);
+          if (s.is_sample) {
+            left.append(el("span", "badge mustard", "Sample data — not a real feed"));
+          }
+          const right = el("div");
+          right.style.cssText = "flex:1;min-width:0;text-align:right";
+          right.append(
+            el("div", "tx-2", s.summary || s.detail || ""),
+            el("div", "cap-12 mono", `${s.source || "DNS"} · ${s.checked_at || ""}`),
+          );
+          r.append(left, right);
           return r;
         }));
       } else {
@@ -196,7 +211,7 @@
       const recRows = [
         ["DMARC", (recs.dmarc && recs.dmarc.record) || "No DMARC record"],
         ["SPF", (recs.spf && recs.spf.record) || "No SPF record"],
-        ["DKIM", ((recs.dkim && recs.dkim.found) || []).map((k) => `${k.selector} (${k.key_bits || "?"}-bit)`).join(", ") || "None at probed selectors"],
+        ["DKIM", ((recs.dkim && recs.dkim.found) || []).map((k) => `${k.selector} (${k.bits || k.key_bits || "?"}-bit)`).join(", ") || "None at probed selectors"],
         ["MX", ((recs.mx && recs.mx.hosts) || []).map((h) => `${h.preference} ${h.exchange}`).join(", ") || ((recs.mx && recs.mx.null_mx) ? "0 . (Null MX)" : "No MX")],
         ["MTA-STS", (recs.mta_sts && recs.mta_sts.record) || "Not published"],
       ];

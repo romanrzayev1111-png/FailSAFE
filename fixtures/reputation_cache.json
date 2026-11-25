@@ -1,0 +1,18 @@
+{
+  "captured_at": "2026-11-20T22:45:49Z",
+  "note": "Offline reputation cache for FAILSAFE_OFFLINE=1. Contains only RFC 2606 reserved/fictional entries; uncached real domains report unobservable RDAP/DNSBL signals as UNKNOWN without fabrication.",
+  "domains": {
+    "example.com": {
+      "registered_at": "1995-08-14T04:00:00Z",
+      "rdap_source": "https://rdap.verisign.com/com/v1/domain/example.com",
+      "dnssec_signed": true,
+      "tls_rpt_found": false
+    },
+    "northwind.example": {
+      "registered_at": "2019-03-15T00:00:00Z",
+      "rdap_source": "fictional-fixture (RFC 2606 .example)",
+      "dnssec_signed": true,
+      "tls_rpt_found": true
+    }
+  }
+}

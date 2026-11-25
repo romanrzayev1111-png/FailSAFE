@@ -158,6 +158,18 @@ CREATE TRIGGER IF NOT EXISTS audit_log_no_delete
 BEFORE DELETE ON audit_log BEGIN
     SELECT RAISE(ABORT, 'audit_log is append-only');
 END;
+
+CREATE TABLE IF NOT EXISTS reputation_checks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    org_id      INTEGER NOT NULL DEFAULT 1,
+    domain      TEXT NOT NULL,
+    checked_at  TEXT NOT NULL,
+    rating      TEXT NOT NULL,
+    offline     INTEGER NOT NULL DEFAULT 0,
+    result_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS reputation_checks_org_dom_time
+    ON reputation_checks (org_id, domain, checked_at DESC, id DESC);
 """
 
 MIGRATIONS = {
@@ -1663,6 +1675,7 @@ def reset_demo_data() -> bool:
                 DELETE FROM monitored_domains;
                 DELETE FROM lookalike_scans;
                 DELETE FROM lookalike_marks;
+                DELETE FROM reputation_checks;
                 DELETE FROM login_attempts;
                 DELETE FROM domains WHERE seeded_demo = 1;
                 """
@@ -2144,3 +2157,70 @@ def upsert_login_attempt(attempt_key: str, failures: int, first_failed_at: float
 
 def clear_login_attempt(attempt_key: str) -> bool:
     return _execute("DELETE FROM login_attempts WHERE attempt_key = ?", (attempt_key,)) is not None
+
+
+# ---------------------------------------------------------------- sender reputation
+
+def save_reputation(domain: str, result: dict, *, org_id: int = 1, checked_at: str | None = None) -> int | None:
+    """Persist an org-scoped sender reputation check; returns row id or None."""
+    if not isinstance(result, dict):
+        return None
+    ts = checked_at or result.get("checked_at") or _now()
+    rating = str(result.get("rating") or "UNKNOWN")
+    is_off = 1 if result.get("offline") else 0
+    return _execute(
+        "INSERT INTO reputation_checks (org_id, domain, checked_at, rating, offline, result_json) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (org_id, domain.strip().lower(), ts, rating, is_off, json.dumps(result, sort_keys=True)),
+    )
+
+
+def latest_reputation(domain: str, max_age_seconds: int | None = None, *, org_id: int = 1) -> dict | None:
+    """Return the latest stored reputation dict for (org_id, domain), or None."""
+    clean = domain.strip().lower()
+    if max_age_seconds is not None:
+        cutoff = (datetime.now(timezone.utc) - timedelta(seconds=max_age_seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        row = _execute(
+            "SELECT * FROM reputation_checks WHERE org_id = ? AND domain = ? AND checked_at >= ? "
+            "ORDER BY checked_at DESC, id DESC LIMIT 1",
+            (org_id, clean, cutoff),
+            fetch="one",
+        )
+    else:
+        row = _execute(
+            "SELECT * FROM reputation_checks WHERE org_id = ? AND domain = ? "
+            "ORDER BY checked_at DESC, id DESC LIMIT 1",
+            (org_id, clean),
+            fetch="one",
+        )
+    if not row:
+        return None
+    try:
+        parsed = json.loads(row["result_json"])
+    except ValueError:
+        return None
+    if isinstance(parsed, dict):
+        parsed.setdefault("checked_at", row["checked_at"])
+        parsed.setdefault("rating", row["rating"])
+    return parsed
+
+
+def latest_reputations_for_org(org_id: int = 1) -> dict[str, dict]:
+    """Return {domain: reputation_dict} for the newest reputation row per domain in org_id."""
+    rows = _execute(
+        "SELECT r.domain, r.checked_at, r.rating, r.result_json "
+        "FROM reputation_checks r "
+        "JOIN (SELECT domain, MAX(id) AS max_id FROM reputation_checks WHERE org_id = ? GROUP BY domain) m "
+        "ON r.id = m.max_id WHERE r.org_id = ?",
+        (org_id, org_id),
+        fetch="all",
+    ) or []
+    out: dict[str, dict] = {}
+    for r in rows:
+        try:
+            parsed = json.loads(r["result_json"])
+        except ValueError:
+            continue
+        if isinstance(parsed, dict):
+            out[r["domain"]] = parsed
+    return out

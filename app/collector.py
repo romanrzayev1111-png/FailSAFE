@@ -192,6 +192,67 @@ def get_mta_sts(domain: str) -> dict:
     return out
 
 
+def get_tls_rpt(domain: str, lookup=get_txt) -> dict:
+    """SMTP TLS Reporting (_smtp._tls.<domain> TXT, RFC 8460). Never raises."""
+    out = {"found": False, "record": None, "rua": [], "error": None}
+    records, status = lookup(f"_smtp._tls.{domain}")
+    if status not in ("ok", "nxdomain", "nodata"):
+        out["error"] = f"TLS-RPT lookup failed: {status}"
+        return out
+    for rec in records:
+        if rec.replace(" ", "").lower().startswith("v=tlsrptv1"):
+            out["found"], out["record"] = True, rec
+            for part in rec.split(";"):
+                if part.strip().lower().startswith("rua="):
+                    vals = [v.strip() for v in part.split("=", 1)[1].split(",") if v.strip()]
+                    out["rua"].extend(vals)
+            break
+    return out
+
+
+def get_dnssec(domain: str) -> dict:
+    """Passive DNSSEC presence check (DNSKEY / DS). Never raises."""
+    out = {"signed": None, "status": None, "error": None}
+    if offline_mode():
+        out.update(status="offline", error="offline mode (no DNS)")
+        return out
+    for rtype in ("DNSKEY", "DS"):
+        try:
+            ans = _resolver.resolve(domain, rtype, lifetime=3.0)
+            if len(ans) > 0:
+                out.update(signed=True, status="ok")
+                return out
+        except (dns.resolver.NoAnswer, dns.resolver.NXDOMAIN):
+            out["status"] = "unsigned"
+        except dns.exception.Timeout:
+            out.update(status="timeout", error="DNSSEC lookup timed out")
+            return out
+        except Exception as exc:
+            out.update(status="error", error=f"DNSSEC lookup failed: {exc.__class__.__name__}")
+            return out
+    out["signed"] = False
+    return out
+
+
+def get_a_records(name: str) -> tuple[list[str], str]:
+    """IPv4 A-record lookup returning (ips, status); never raises."""
+    if offline_mode():
+        return [], "offline"
+    try:
+        answer = _resolver.resolve(name, "A", lifetime=3.0)
+        return [r.to_text() for r in answer], "ok"
+    except dns.resolver.NXDOMAIN:
+        return [], "nxdomain"
+    except dns.resolver.NoAnswer:
+        return [], "nodata"
+    except dns.exception.Timeout:
+        return [], "timeout"
+    except dns.resolver.NoNameservers:
+        return [], "servfail"
+    except Exception as exc:
+        return [], f"error: {exc.__class__.__name__}"
+
+
 def normalize_domain(raw) -> tuple[str | None, str | None]:
     """Clean user input into a hostname. Returns (domain, error).
 
@@ -227,6 +288,8 @@ def collect(raw_domain) -> dict:
             "dkim": probe_selectors(domain, get_txt),
             "mx": get_mx(domain),
             "mta_sts": get_mta_sts(domain),
+            "tls_rpt": get_tls_rpt(domain, get_txt),
+            "dnssec": get_dnssec(domain),
             "error": None,
         }
     except Exception as exc:

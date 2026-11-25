@@ -129,6 +129,64 @@
             {% endif %}
           </section>
 
+          <!-- Independent Stage 3 card: Sender reputation -->
+          {% if reputation %}
+          {% set rep_tone = 'sage' if reputation.rating == 'GOOD' else ('mustard' if reputation.rating == 'FAIR' else ('coral' if reputation.rating == 'AT_RISK' else 'neutral')) %}
+          <section id="sec-reputation" class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+            <div class="panel-head" style="margin-bottom:0;flex-wrap:wrap;gap:8px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <h2 class="panel-title">Sender reputation</h2>
+                <span class="badge {{ rep_tone }}"><span class="dot"></span>{{ reputation.label }}</span>
+                {% if reputation.has_sample_data %}
+                <span class="badge mustard">Sample data — not a real feed</span>
+                {% endif %}
+              </div>
+              <span class="cap-12">Deliverability &amp; infrastructure signals · never alters Protection verdict</span>
+            </div>
+            <p class="body-14 tx-2" style="margin:0">{{ reputation.summary }}</p>
+            <div class="table-wrap" style="border-bottom:0">
+              <table class="qtbl">
+                <colgroup>
+                  <col style="width:24%">
+                  <col style="width:14%">
+                  <col style="width:40%">
+                  <col style="width:22%">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>Signal</th>
+                    <th>Rating</th>
+                    <th>Finding</th>
+                    <th>Source &amp; timestamp</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for sig in reputation.signals %}
+                  {% set sig_tone = 'sage' if sig.status == 'GOOD' else ('mustard' if sig.status == 'FAIR' else ('coral' if sig.status == 'AT_RISK' else 'neutral')) %}
+                  <tr>
+                    <td>
+                      <div style="display:flex;flex-direction:column;gap:2px;min-width:0">
+                        <span class="trunc" style="font-weight:600" title="{{ sig.title }}">{{ sig.title }}</span>
+                        {% if sig.is_sample %}
+                        <span class="badge mustard" style="font-size:10px;padding:0 5px;height:16px;line-height:14px">Sample data — not a real feed</span>
+                        {% endif %}
+                      </div>
+                    </td>
+                    <td><span class="badge {{ sig_tone }}"><span class="dot"></span>{{ sig.label }}</span></td>
+                    <td><span class="tx-2" style="display:block;white-space:normal;line-height:1.35">{{ sig.summary }}</span></td>
+                    <td>
+                      <span class="mono cap-12 trunc" title="{{ sig.source }} · {{ sig.checked_at }}">{{ sig.source }}</span>
+                      <span class="mono cap-12 tx-3 trunc">{{ sig.checked_at }}</span>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            <div class="cap-12 tx-3">{{ reputation.spamhaus_note }}</div>
+          </section>
+          {% endif %}
+
           <!-- IOCtopus-inspired panel: How this verdict was decided -->
           <section id="sec-decision" class="panel panel-pad">
             <div class="panel-head">
@@ -305,7 +363,7 @@
                       <span class="tx-3">No key found across common selectors</span>
                       {% endif %}
                     </td>
-                    <td class="tx-2">{% if dkim.found %}Selector {{ dkim.found[0].selector }} · RSA {{ dkim.found[0].key_bits }}-bit{% else %}Custom selector may still be active{% endif %}</td>
+                    <td class="tx-2">{% if dkim.found %}Selector {{ dkim.found[0].selector }} · {% if dkim.found[0].key_bits %}{{ (dkim.found[0].key_type or 'rsa')|upper }} {{ dkim.found[0].key_bits }}-bit{% else %}key length unavailable{% endif %}{% else %}Custom selector may still be active{% endif %}</td>
                     <td><span class="badge {{ 'sage' if dkim.found else 'neutral' }}">{% if dkim.found %}<span class="dot"></span>Valid{% else %}Unverified{% endif %}</span></td>
                   </tr>
                   <tr>
@@ -631,6 +689,13 @@
             <span class="kf-k">Score</span>
             <span class="kf-v mono" style="color:var(--{{ d_tone }}-tx)">{{ decision.score }} / 100</span>
           </div>
+          {% if reputation %}
+          {% set kf_rep_tone = 'sage' if reputation.rating == 'GOOD' else ('mustard' if reputation.rating == 'FAIR' else ('coral' if reputation.rating == 'AT_RISK' else 'neutral')) %}
+          <div class="kf-row">
+            <span class="kf-k">Reputation</span>
+            <span class="kf-v mono"{% if kf_rep_tone != 'neutral' %} style="color:var(--{{ kf_rep_tone }}-tx)"{% endif %}>{{ reputation.label }}{% if reputation.has_sample_data %} (Sample){% endif %}</span>
+          </div>
+          {% endif %}
           <div class="kf-row">
             <span class="kf-k">Findings</span>
             <span class="kf-v mono">{{ verdict.reason_chain|length }}</span>
@@ -664,6 +729,7 @@
         <ul class="toc-list" id="dom-toc">
           <li><a href="#sec-headline">Posture summary &amp; fix</a></li>
           <li><a href="#sec-readiness">Ready for p=reject?</a></li>
+          <li><a href="#sec-reputation">Sender reputation</a></li>
           <li><a href="#sec-decision">How verdict was decided</a></li>
           <li><a href="#sec-findings">Findings ({{ verdict.reason_chain|length }})</a></li>
           <li><a href="#sec-records">Published DNS records</a></li>
@@ -697,6 +763,8 @@
   const TAB_TOC = {
     posture: [
       ["#sec-headline", "Posture summary & fix"],
+      ["#sec-readiness", "Ready for p=reject?"],
+      ["#sec-reputation", "Sender reputation"],
       ["#sec-decision", "How verdict was decided"],
       ["#sec-findings", "Findings"],
       ["#sec-records", "Published DNS records"],

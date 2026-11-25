@@ -116,8 +116,9 @@ if ($LASTEXITCODE -ne 0) { Write-Host "lookalike seed failed" -ForegroundColor R
 $prefill = @'
 import asyncio, sys
 from app import db
-from app.collector import offline_info
+from app.collector import collect, offline_info
 from app.main import batch_scan
+from app.reputation import assess_reputation
 db.init_db()
 info = offline_info() or {}
 if info.get("error") or not info.get("domains"):
@@ -125,6 +126,11 @@ if info.get("error") or not info.get("domains"):
 for dom in info["domains"]:
     db.upsert_verified_domain(1, dom, seeded_demo=True)
 have = {r["domain"] for r in db.portfolio(org_id=1) if r.get("verdict")}
+for dom in have:
+    if not db.latest_reputation(dom, org_id=1):
+        sc = (db.latest_scan(dom, org_id=1) or {}).get("scan") or collect(dom)
+        if not sc.get("error"):
+            db.save_reputation(dom, assess_reputation(dom, sc, offline=True), org_id=1)
 todo = [d for d in info["domains"] if d not in have]
 res = asyncio.run(batch_scan(todo, org_id=1))
 rows = res.get("rows") or res.get("results") or []

@@ -1,0 +1,25 @@
+{
+  "version": "1.0",
+  "publication": "2026-11-01T00:00:00Z",
+  "description": "Vendored subset of IANA RDAP Bootstrap for DNS (RFC 9224, https://data.iana.org/rdap/dns.json). ccTLDs without IANA RDAP entries (such as .az) resolve to UNKNOWN.",
+  "services": [
+    [["com"], ["https://rdap.verisign.com/com/v1/"]],
+    [["net"], ["https://rdap.verisign.com/net/v1/"]],
+    [["org"], ["https://rdap.publicinterestregistry.org/rdap/"]],
+    [["edu"], ["https://rdap.educause.edu/"]],
+    [["gov"], ["https://rdap.nic.gov/rdap/"]],
+    [["uk"], ["https://rdap.nominet.uk/uk/"]],
+    [["info"], ["https://rdap.afilias.net/rdap/info/"]],
+    [["biz"], ["https://rdap.nic.biz/"]],
+    [["online"], ["https://rdap.centralnic.com/online/"]],
+    [["xyz"], ["https://rdap.centralnic.com/xyz/"]],
+    [["top"], ["https://rdap.zdnsgtld.com/top/"]],
+    [["io"], ["https://rdap.identitydigital.services/rdap/"]],
+    [["dev", "app"], ["https://pubapi.registry.google/rdap/"]],
+    [["cloud"], ["https://rdap.registry.cloud/rdap/"]],
+    [["nl"], ["https://rdap.sidn.nl/"]],
+    [["fr"], ["https://rdap.nic.fr/"]],
+    [["ca"], ["https://rdap.ca.fury.ca/rdap/"]],
+    [["au"], ["https://rdap.audns.net.au/au/"]]
+  ]
+}

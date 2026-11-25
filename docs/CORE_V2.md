@@ -386,6 +386,15 @@ Every existing HTTP test update in Stage 2 reflects the new **verified-domain ow
   4. `innoway.az` — ccTLD with no RDAP server in IANA bootstrap -> `domain_age = UNKNOWN` (overall rating driven only by observable DNS hygiene/bulk-sender signals).
   5. `established.example` — 8-year RDAP registration, clean DBL/ZEN (`NXDOMAIN`), 2048-bit DKIM, SPF `-all` (3 lookups), MX PTR, MTA-STS, TLS-RPT, DNSSEC -> `GOOD`.
 
+### 4.4 Stage 3 Implementation Notes & Changed Test Expectations
+- **Changed existing test expectations (Stage 3): none.** All pre-Stage-3 tests pass unmodified; Stage 3 only adds `tests/test_reputation.py` (11 tests).
+- **Overall rating rule:** worst observable signal wins (`AT_RISK` > `FAIR` > `GOOD`); `UNKNOWN` signals are ignored; all-unknown -> `UNKNOWN`.
+- **RDAP client:** connects to the pre-validated public IP and verifies TLS (SNI + certificate) against the hostname, so a DNS answer cannot change between the SSRF check and the connection (no rebinding window).
+- **Offline cache honesty:** `fixtures/reputation_cache.json` contains only `example.com` (RDAP registration date, an IANA-reserved domain) and fictional `northwind.example`. Every other cached demo domain reports `domain_age`/DNSSEC/TLS-RPT as `Unknown` offline rather than inventing values.
+- **Live collection** now also records `tls_rpt` (`_smtp._tls` TXT) and `dnssec` (DNSKEY/DS presence) in the scan dict; neither is read by `verdict.evaluate()`.
+- **Sample TLD feed:** the demo only uses `tests/fixtures/reputation/tld_risk_sample.json` when `FAILSAFE_TLD_RISK_FILE` is set; every surface (Domains column + inspector, Domain detail card + Key facts, Quick check card) then shows "Sample data — not a real feed".
+- **New read API:** `GET /api/reputation/{domain}` (`domain.view`, org-scoped, `404` for other orgs' domains).
+
 ---
 
 ## 5. Continuous Testing & Verification Plan (Executed After Every Stage)
@@ -418,5 +427,5 @@ After **Stage 1**, **Stage 2**, and **Stage 3** individually (before moving to t
 ## 6. Design Decisions Highlighted for Your OK
 
 1. **Score bands (`0–24`, `25–49`, `50–69`, `70–89`, `90–100`) + `DMARC_QUARANTINE` as `info` (`0` penalty):** Keeps clean `Protected · quarantine` at `89` (never penalised as a defect) and `Protected · reject` at `99–100`.
-2. **`SPF +all` stays `SPOOFABLE` even under `p=quarantine`/`p=reject`:** Because `+all` causes SPF to pass in alignment for any sender IP on Earth (so DMARC itself passes in `simulator.py`), keeping `+all` in `SPOOFABLE` prevents the verdict from ever contradicting the spoof simulator, while `?all` / missing `all` under `p=quarantine`/`p=reject` lands in `Weak enforcement`.
+2. **`SPF +all` stays `SPOOFABLE` even under `p=quarantine`/`p=reject`:** Because `+all` causes SPF to pass in alignment for any sender IP on Earth (so DMARC itself passes in `simulator.py`), keeping `+all` in `SPOOFABLE` prevents the verdict from ever contradicting the spoof simulator, while `?all` / missing `all` under `p=quarantine`/`p=reject` lands in `Weak enforcement`. *(Superseded by approved adjustment #2: `?all` / missing `all` / SPF `permerror` under an enforcing policy stay `Protected` with a Low/High finding; implemented in Stage 1.)*
 3. **TLD risk signal provenance rule (Stage 3):** Because Spamhaus's public TLD page has no open-licensed static JSON export and FailSafe forbids unverified/invented statistics, `tld_risk` ships with a validated `FAILSAFE_TLD_RISK_FILE` loader (`source_name` + `source_url` + `published_at` required) and defaults to `Unknown (no static TLD feed configured)` unless an operator provides a dated file (with full unit-test coverage via `tests/fixtures/reputation/tld_risk_sample.json`).

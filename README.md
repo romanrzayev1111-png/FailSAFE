@@ -323,6 +323,9 @@ systemd `EnvironmentFile`).
 | `FAILSAFE_SESSION_MAX_AGE` | `28800` | Authenticated session lifetime in seconds (default 8 hours). |
 | `FAILSAFE_LOGIN_MAX_ATTEMPTS` | `5` | Consecutive failed logins before temporary lockout. |
 | `FAILSAFE_LOGIN_LOCKOUT_SECONDS` | `900` | Temporary lockout window in seconds (default 15 minutes). |
+| `FAILSAFE_DNSBL_ENABLED` | `0` | Opt-in (`1`) Spamhaus DBL / ZEN sender reputation checks. Spamhaus public mirrors permit low-volume non-commercial use only; verify licensing before enabling. |
+| `FAILSAFE_TLD_RISK_FILE` | unset | Optional path to a versioned static JSON TLD risk feed (`source_name`, `source_url`, `published_at`, `elevated_tlds`). Sample fixtures (`sample: true`) are badged *"Sample data — not a real feed"*. |
+| `FAILSAFE_REP_AGE_RISK_DAYS` / `FAILSAFE_REP_AGE_FAIR_DAYS` | `30` / `180` | Authoritative RDAP domain age thresholds (days) for `At risk` and `Fair` sender reputation ratings. |
 </details>
 
 <details>

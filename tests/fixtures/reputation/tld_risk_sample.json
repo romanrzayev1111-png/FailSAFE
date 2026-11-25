@@ -1,0 +1,12 @@
+{
+  "sample": true,
+  "source_name": "FailSafe Offline Sample Fixture",
+  "source_url": "file://tests/fixtures/reputation/tld_risk_sample.json",
+  "published_at": "2026-11-24",
+  "note": "Sample data — not a real feed. Fictional demonstration fixture for automated testing and offline demos.",
+  "elevated_tlds": [
+    "online",
+    "top",
+    "xyz"
+  ]
+}

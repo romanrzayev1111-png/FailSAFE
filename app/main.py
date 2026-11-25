@@ -49,6 +49,7 @@ from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
 from app import auth, db, rbac, smtp_demo
+from app import collector as _collector_mod
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
 from app.dmarc import organizational_domain
 from app.lookalike import MARKS as LOOKALIKE_MARKS
@@ -59,6 +60,8 @@ from app.lookalike import panel_counts as lookalike_panel_counts
 from app.lookalike import scan as lookalike_scan
 from app.monitor import ALLOWED_INTERVALS, Monitor, interval_label, interval_options, monitor_enabled, monitor_interval, posture_report
 from app.pdf_report import build_pdf
+from app.reputation import RATING_LABELS as REPUTATION_LABELS
+from app.reputation import assess_reputation
 from app.roadmap import build_roadmap, dated_roadmap, executive_summary, inventory_matches
 from app.rua import MAX_UPLOAD_BYTES, analyze_files
 from app.simulator import simulate
@@ -320,12 +323,23 @@ def _offline_fields(scan: dict) -> dict:
     return {"offline": bool(scan.get("offline")), "cached_at": scan.get("cached_at")}
 
 
+def _assess_scan_reputation(domain: str, scan: dict, *, collect_fn=None) -> dict:
+    """Evaluate sender reputation; avoids live sockets when offline or when collect is mocked in tests."""
+    active_collect = collect_fn or collect
+    use_offline = bool(offline_mode() or scan.get("offline") or active_collect is not _collector_mod.collect)
+    return assess_reputation(domain, scan, offline=use_offline)
+
+
 async def _scan_and_save(domain: str, *, org_id: int = 1) -> tuple[dict, dict]:
     """Collect + evaluate + persist for `org_id`. Returns (scan, verdict)."""
     scan = await run_in_threadpool(collect, domain)
     verdict = evaluate(scan)
     if not (offline_mode() and scan.get("error") and "not in the offline demo cache" in scan["error"]):
         await run_in_threadpool(lambda: db.save_scan(domain, scan, verdict, org_id=org_id))
+        if not scan.get("error"):
+            rep = await run_in_threadpool(lambda: _assess_scan_reputation(domain, scan))
+            await run_in_threadpool(lambda: db.save_reputation(domain, rep, org_id=org_id))
+            verdict["reputation"] = rep
     return scan, verdict
 
 
@@ -470,9 +484,14 @@ async def batch_scan(entries: list[str], collect_fn=None, timeout: float = BATCH
         if not isinstance(scan, dict):
             scan = {"domain": domain, "error": "scan returned no data"}
         verdict = evaluate(scan)
+        rep = None
         if save:
             await run_in_threadpool(lambda: db.save_scan(domain, scan, verdict, org_id=org_id))
+            if not scan.get("error"):
+                rep = await run_in_threadpool(lambda: _assess_scan_reputation(domain, scan, collect_fn=collect_fn))
+                await run_in_threadpool(lambda: db.save_reputation(domain, rep, org_id=org_id))
         row.update(verdict=verdict.get("verdict"), summary=verdict.get("summary"),
+                   reputation=rep.get("rating") if rep else None,
                    policy=db.describe_policy(scan.get("dmarc")), spf_state=db.describe_spf(scan.get("spf")),
                    dkim_state=db.describe_dkim(scan.get("dkim")),
                    scan_ms=int((time.monotonic() - started) * 1000),
@@ -2018,6 +2037,7 @@ def _format_org_domain(d: dict, *, show_token: bool) -> dict:
 def _build_domains_list(*, org_id: int = 1, show_tokens: bool = False) -> dict:
     domains = db.portfolio(limit_domains=500, org_id=org_id, verified_only=True)
     watches = {w["domain"]: w for w in db.list_watches(org_id=org_id)}
+    rep_map = db.latest_reputations_for_org(org_id)
     for d in domains:
         dom = d["domain"]
         d.update(_lookalike_cols(db.lookalike_mail_ready(dom, org_id=org_id)))
@@ -2034,10 +2054,16 @@ def _build_domains_list(*, org_id: int = 1, show_tokens: bool = False) -> dict:
         d["has_rua"] = bool(dmarc_obj.get("rua"))
         d["dmarc_record"] = dmarc_obj.get("record") or ""
         found_dkim = dkim_obj.get("found") or []
+        dkim_bits = found_dkim[0].get("bits") or found_dkim[0].get("key_bits") if found_dkim else None
         d["dkim_summary"] = (
-            f"{found_dkim[0].get('selector')} ({found_dkim[0].get('key_bits')}-bit)"
-            if found_dkim else ("No selector matched" if latest else "Not scanned yet")
+            f"{found_dkim[0].get('selector')} ({dkim_bits}-bit)" if (found_dkim and dkim_bits)
+            else (f"{found_dkim[0].get('selector')}" if found_dkim else ("No selector matched" if latest else "Not scanned yet"))
         )
+        rep = rep_map.get(dom) or (assess_reputation(dom, scan_obj, offline=True) if (latest and not d.get("error")) else None)
+        d["reputation"] = rep.get("rating") if rep else "UNKNOWN"
+        d["reputation_label"] = rep.get("label") if rep else REPUTATION_LABELS["UNKNOWN"]
+        d["reputation_summary"] = rep.get("summary") if rep else ""
+        d["reputation_has_sample"] = bool(rep.get("has_sample_data")) if rep else False
     domains.sort(key=lambda d: (
         _PORTFOLIO_RISK_ORDER.get(d["verdict"], 9),
         d["score"] if d.get("score") is not None else 999,
@@ -2219,7 +2245,10 @@ def _explain_verdict_decision(domain: str, scan: dict, verdict_res: dict, invent
         if spf.get("found") else "No SPF record"
     )
     dkim_val = (
-        f"{dkim_found[0]['selector']} · RSA {dkim_found[0].get('key_bits')}-bit"
+        (
+            f"{dkim_found[0]['selector']} · {(dkim_found[0].get('key_type') or 'rsa').upper()} {dkim_found[0]['key_bits']}-bit"
+            if dkim_found[0].get("key_bits") else f"{dkim_found[0]['selector']} · key length unavailable"
+        )
         if dkim_found else "None at common selectors"
     )
     mx_val = (
@@ -2345,6 +2374,12 @@ async def domain_detail_page(request: Request, domain: str, tab: str = "posture"
     la_ctx, _la_st = await _lookalike_ctx(norm, org_id=org_id)
     domain_events = await run_in_threadpool(lambda: db.list_events(norm, None, None, None, 50, org_id=org_id))
     unack_dom_events = sum(1 for ev in domain_events if not ev.get("acknowledged_at"))
+    reputation = None if rescan == "1" else await run_in_threadpool(lambda: db.latest_reputation(norm, org_id=org_id))
+    if not reputation:
+        reputation = verdict.get("reputation") or await run_in_threadpool(
+            lambda: assess_reputation(norm, scan, offline=True)
+        )
+        await run_in_threadpool(lambda: db.save_reputation(norm, reputation, org_id=org_id))
 
     first_fix = None
     for st in plan.get("steps") or []:
@@ -2362,6 +2397,7 @@ async def domain_detail_page(request: Request, domain: str, tab: str = "posture"
         "active_domain": norm,
         "scanned_at": scanned_at,
         "verdict": verdict,
+        "reputation": reputation,
         "scan": scan,
         "headline": _plain_verdict_headline(norm, verdict.get("verdict"), scan),
         "decision": decision,
@@ -2601,8 +2637,32 @@ async def api_quick_check(request: Request):
         result["decision"] = await run_in_threadpool(
             lambda: _explain_verdict_decision(domain, scan, result, None, org_id=None)
         )
+        result["reputation"] = await run_in_threadpool(lambda: _assess_scan_reputation(domain, scan))
     await _audit(request, "quickcheck.run", target_type="domain", target_id=domain, detail={"ephemeral": True})
     return JSONResponse(result, status_code=502 if result.get("error") else 200)
+
+
+@app.get("/api/reputation/{domain:path}")
+async def api_reputation_get(request: Request, domain: str):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    norm, err = _domain_input(domain, "inspect")
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    dstate = await run_in_threadpool(_domain_access_state, org_id, norm)
+    if dstate == "not_in_org":
+        return JSONResponse({"error": f"{norm} is not in this organisation"}, status_code=404)
+    if dstate != "verified":
+        return JSONResponse({"error": f"{norm} is not verified ({dstate})"}, status_code=403)
+    rep = await run_in_threadpool(lambda: db.latest_reputation(norm, org_id=org_id))
+    if not rep:
+        latest = await run_in_threadpool(lambda: db.latest_scan(norm, None, org_id=org_id))
+        if latest and not latest.get("error"):
+            rep = await run_in_threadpool(lambda: assess_reputation(norm, latest["scan"], offline=True))
+            await run_in_threadpool(lambda: db.save_reputation(norm, rep, org_id=org_id))
+    return JSONResponse(rep or {"domain": norm, "rating": "UNKNOWN", "label": "Unknown", "signals": [], "error": None})
 
 
 # ---------------------------------------------------------------- organisation, domain verification, users, roles & audit

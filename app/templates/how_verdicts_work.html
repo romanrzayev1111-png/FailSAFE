@@ -132,6 +132,49 @@
           Before moving a domain to <span class="mono">p=reject</span>, FailSafe checks four operational safeguards separately from the anti-spoofing verdict: (1) no active SPF <span class="mono">permerror</span> or DMARC bypass gaps, (2) aligned DKIM signing verified via DNS or RUA so forwarded legitimate mail survives enforcement, (3) an active <span class="mono">rua=</span> reporting mailbox, and (4) uploaded RUA aggregate reports with zero <span class="mono">UNAUTHORIZED</span> or <span class="mono">UNKNOWN</span> sending sources remaining.
         </p>
       </section>
+
+      <section id="sender-reputation" class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+        <div class="panel-head" style="margin-bottom:0;flex-wrap:wrap;gap:8px">
+          <h2 class="panel-title">4. Sender reputation vs Protection verdict</h2>
+          <span class="cap-12">Good / Fair / At risk / Unknown · app/reputation.py</span>
+        </div>
+        <p class="body-14 tx-2" style="margin:0">
+          <strong>Protection verdict</strong> answers <em>"Can an unauthorized party spoof mail as my domain?"</em> whereas <strong>Sender reputation</strong> answers <em>"Will receiving mailbox providers trust mail sent from my domain?"</em> A brand-new 2-day-old domain can publish strict <span class="mono">p=reject</span> (<span class="badge sage">Protected · reject</span>) while still carrying <span class="badge coral">At risk</span> sender reputation due to domain age. Keeping the two ratings completely independent avoids false security confidence and unfair anti-spoofing downgrades.
+        </p>
+        <div class="table-wrap" style="border-bottom:0">
+          <table class="qtbl">
+            <colgroup>
+              <col style="width:26%">
+              <col style="width:74%">
+            </colgroup>
+            <thead>
+              <tr><th>Signal</th><th>How FailSafe evaluates it</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Domain age (RDAP)</strong></td>
+                <td class="tx-2">Queries authoritative HTTPS RDAP servers from IANA's <span class="mono">dns.json</span> bootstrap (<span class="mono">&lt;30d</span> At risk, <span class="mono">30–179d</span> Fair, <span class="mono">&ge;180d</span> Good). ccTLDs without IANA RDAP entries (such as <span class="mono">.az</span>) report <span class="mono">Unknown</span> without penalty.</td>
+              </tr>
+              <tr>
+                <td><strong>TLD risk posture</strong></td>
+                <td class="tx-2">Optional dated JSON feed (<span class="mono">FAILSAFE_TLD_RISK_FILE</span>) citing <span class="mono">source_name</span>, <span class="mono">source_url</span>, and <span class="mono">published_at</span>. Sample fixtures are explicitly badged <strong>Sample data — not a real feed</strong>; unconfigured feeds report <span class="mono">Unknown</span>.</td>
+              </tr>
+              <tr>
+                <td><strong>DNS blocklists</strong></td>
+                <td class="tx-2">Opt-in Spamhaus DBL and ZEN checks (<span class="mono">FAILSAFE_DNSBL_ENABLED=1</span>; verify Spamhaus non-commercial mirror terms). Open-resolver refusal codes (<span class="mono">127.255.255.252–255</span>) are classified as <span class="mono">Unknown</span>, never as blocklist hits.</td>
+              </tr>
+              <tr>
+                <td><strong>DNS &amp; transport hygiene</strong></td>
+                <td class="tx-2">Checks MX / RFC 7505 Null MX, MX IP reverse DNS (<span class="mono">PTR</span>), <span class="mono">_mta-sts</span> TXT, <span class="mono">_smtp._tls</span> TLS-RPT, zone <span class="mono">DNSKEY/DS</span> (DNSSEC), DKIM key length (<span class="mono">&ge;2048</span> Good, <span class="mono">1024</span> Fair, <span class="mono">&lt;1024</span> At risk), and SPF lookup headroom.</td>
+              </tr>
+              <tr>
+                <td><strong>Bulk-sender baseline</strong></td>
+                <td class="tx-2">Checks DNS-observable Google / Yahoo bulk-sender prerequisites (SPF, DKIM, DMARC with <span class="mono">rua=</span>, and MX), noting message-level requirements (complaint rate and one-click <span class="mono">List-Unsubscribe</span>) cannot be observed from DNS.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
 
     <aside class="tpl-reading-rail no-print" aria-label="Scoring reference and navigation">
@@ -173,6 +216,7 @@
           <li><a href="#spf-nuance">p=quarantine &amp; SPF under enforcement</a></li>
           <li><a href="#band-scoring">2. Score within the band</a></li>
           <li><a href="#reject-readiness">3. Ready for p=reject?</a></li>
+          <li><a href="#sender-reputation">4. Sender reputation</a></li>
         </ul>
       </section>
     </aside>

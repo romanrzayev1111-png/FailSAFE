@@ -152,13 +152,14 @@
           <colgroup>
             <col style="width:28px">
             <col style="width:30px">
-            <col style="width:18%">
-            <col style="width:17%">
-            <col style="width:54px">
-            <col style="width:13%">
+            <col style="width:16%">
+            <col style="width:16%">
+            <col style="width:46px">
             <col style="width:15%">
-            <col style="width:12%">
-            <col style="width:13%">
+            <col style="width:11%">
+            <col style="width:10%">
+            <col style="width:10%">
+            <col style="width:10%">
             <col style="width:28px">
           </colgroup>
           <thead>
@@ -168,6 +169,7 @@
               <th data-sort="domain">Domain <span class="sort">↕</span></th>
               <th data-sort="verdict" class="sorted">Verdict <span class="sort">▴</span></th>
               <th data-sort="score">Score <span class="sort">↕</span></th>
+              <th data-sort="reputation">Reputation <span class="sort">↕</span></th>
               <th data-sort="policy">DMARC policy <span class="sort">↕</span></th>
               <th>SPF</th>
               <th data-sort="lookalikes_mail_ready">Lookalikes</th>
@@ -292,6 +294,10 @@
       if (sortKey === "verdict") {
         x = a.verdict ? RISK[a.verdict] : 9;
         y = b.verdict ? RISK[b.verdict] : 9;
+      } else if (sortKey === "reputation") {
+        const REP_ORDER = { AT_RISK: 0, FAIR: 1, UNKNOWN: 2, GOOD: 3 };
+        x = REP_ORDER[a.reputation] ?? 4;
+        y = REP_ORDER[b.reputation] ?? 4;
       } else {
         x = a[sortKey];
         y = b[sortKey];
@@ -379,6 +385,7 @@
 
     const facts = [
       ["Ownership", d.seeded_demo ? "Demo-verified (seeded)" : "Verified TXT"],
+      ["Reputation", (d.reputation_label || "Unknown") + (d.reputation_has_sample ? " (Sample data)" : "")],
       ["DMARC policy", d.policy || "none"],
       ["Reporting rua", d.has_rua ? "Configured" : "Missing"],
       ["SPF qualifier", `${d.spf_qualifier || "none"} (${d.spf_lookups != null ? d.spf_lookups + "/10" : "—"})`],
@@ -574,6 +581,23 @@
       const sq = el("span", "score-sq " + (VMETA[d.verdict] ? VMETA[d.verdict][1] : "neutral"), d.score != null ? String(d.score) : "—");
       tdScore.append(sq);
 
+      const tdRep = el("td");
+      const repWrap = el("div");
+      repWrap.style.cssText = "display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;max-width:100%;overflow:hidden";
+      const REP_META = { GOOD: ["Good", "sage"], FAIR: ["Fair", "mustard"], AT_RISK: ["At risk", "coral"], UNKNOWN: ["Unknown", "neutral"] };
+      const [rLbl, rTone] = REP_META[d.reputation] || ["Unknown", "neutral"];
+      const rBadge = el("span", "badge " + rTone);
+      if (rTone !== "neutral") rBadge.append(el("span", "dot"));
+      rBadge.append(document.createTextNode(rLbl));
+      rBadge.title = d.reputation_summary || rLbl;
+      repWrap.append(rBadge);
+      if (d.reputation_has_sample) {
+        const smp = el("span", "badge mustard", "Sample data — not a real feed");
+        smp.style.cssText = "font-size:9.5px;padding:1px 4px;height:auto;line-height:1.25;white-space:normal;max-width:100%";
+        repWrap.append(smp);
+      }
+      tdRep.append(repWrap);
+
       const tdPol = el("td");
       const polTxt = d.error ? "error" : ((d.policy || "none") + (d.has_rua ? "" : " · no rua"));
       const spPol = el("span", "mono trunc", polTxt);
@@ -599,8 +623,10 @@
         tdLa.append(el("span", "tx-3", "—"));
       }
 
-      const tdTime = el("td", "tx-2 num", d.scanned_at ? d.scanned_at.slice(0, 16).replace("T", " ") : "—");
-      tdTime.style.whiteSpace = "nowrap";
+      const tdTime = el("td");
+      const spTime = el("span", "tx-2 num trunc", d.scanned_at ? d.scanned_at.slice(0, 16).replace("T", " ") : "—");
+      spTime.title = d.scanned_at || "";
+      tdTime.append(spTime);
 
       const tdMenu = el("td", "c");
       const wrap = el("div", "kebab-wrap");
@@ -665,13 +691,13 @@
       }
       tdMenu.append(wrap);
 
-      tr.append(tdChev, tdChk, tdDom, tdVerd, tdScore, tdPol, tdSpf, tdLa, tdTime, tdMenu);
+      tr.append(tdChev, tdChk, tdDom, tdVerd, tdScore, tdRep, tdPol, tdSpf, tdLa, tdTime, tdMenu);
       nodes.push(tr);
 
       if (isExp) {
         const expTr = el("tr", "expand-detail");
         const expTd = el("td");
-        expTd.colSpan = 10;
+        expTd.colSpan = 11;
         const grid = el("div");
         grid.style.cssText = "display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:16px;align-items:center;padding-top:8px;border-top:1px solid var(--divider)";
 
