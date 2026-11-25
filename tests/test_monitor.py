@@ -355,8 +355,9 @@ def test_api_endpoints(monkeypatch):
     _seed("x.test", make_scan(), make_scan(weak))
 
     async def exercise():
-        from tests.conftest import authenticate_client, ensure_test_user
+        from tests.conftest import authenticate_client, ensure_test_user, verify_test_domains
         ensure_test_user()
+        verify_test_domains("x.test", "example.com")
         async with main.app.router.lifespan_context(main.app), AsyncClient(
             transport=ASGITransport(app=main.app), base_url="http://test") as client:
             authenticate_client(client)
@@ -394,8 +395,9 @@ def test_monitor_can_be_disabled(monkeypatch):
     import app.main as main
 
     async def exercise():
-        from tests.conftest import authenticate_client, ensure_test_user
+        from tests.conftest import authenticate_client, ensure_test_user, verify_test_domains
         ensure_test_user()
+        verify_test_domains("x.test", "example.com")
         async with main.app.router.lifespan_context(main.app), AsyncClient(
             transport=ASGITransport(app=main.app), base_url="http://test") as client:
             authenticate_client(client)

@@ -13,6 +13,7 @@
 {% set crumb = 'Senders' %}
 {% include "_shell_open.html" %}
 
+{% set uperms = user_permissions or [] %}
 <main class="fs-page tpl-table">
   <input id="rua-file-input" type="file" accept=".xml,.gz,.zip" multiple class="hidden">
 
@@ -32,8 +33,12 @@
       </select>
     </div>
     <div class="page-bar-right">
+      {% if 'report.view' in uperms %}
       <a id="build-roadmap-btn" href="/reports?inventory=any" class="btn">Build roadmap</a>
+      {% endif %}
+      {% if 'rua.upload' in uperms %}
       <button type="button" id="upload-rua-btn" class="btn primary">Upload RUA report</button>
+      {% endif %}
     </div>
   </div>
 
@@ -46,10 +51,14 @@
     <p class="body-14 tx-2">
       Upload one or more <span class="mono">.xml</span>, <span class="mono">.xml.gz</span>, or <span class="mono">.zip</span> DMARC aggregate reports (parsed offline with <span class="mono">defusedxml</span>) to classify every sending IP before enforcing <span class="mono">p=reject</span>.
     </p>
+    {% if 'rua.upload' in uperms %}
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button type="button" id="empty-upload-btn" class="btn primary">Choose RUA files</button>
       <button type="button" id="load-demo-rua-btn" class="btn">Load sample northwind.example reports</button>
     </div>
+    {% else %}
+    <p class="cap-12" style="margin:0">Uploading aggregate reports requires the <span class="mono">rua.upload</span> permission.</p>
+    {% endif %}
   </section>
 
   <!-- Main inventory view -->

@@ -37,6 +37,13 @@ def ensure_test_user(*, must_change_password: bool = False) -> dict:
     return user
 
 
+def verify_test_domains(*domains: str, org_id: int = 1, seeded_demo: bool = True) -> None:
+    """Register fixture domains as verified in `org_id` for HTTP route tests gated by domain ownership."""
+    db.init_db()
+    for d in domains:
+        db.upsert_verified_domain(org_id, d, seeded_demo=seeded_demo)
+
+
 def authenticate_client(client: AsyncClient, *, must_change_password: bool = False) -> dict:
     """Attach a real server-side session cookie and CSRF header to an AsyncClient."""
     user = ensure_test_user(must_change_password=must_change_password)

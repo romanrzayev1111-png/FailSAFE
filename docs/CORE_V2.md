@@ -339,6 +339,22 @@ erDiagram
   2. **Secondary Isolated Org — `Contoso Sandbox Org` (`slug: sandbox-org`):**
      - Verified domain `contoso-sandbox.example` (`owner@contoso-sandbox.example`) with its own empty/isolated state for automated & manual cross-org IDOR verification.
 
+### 3.8 Complete List of Existing Tests With Changed Expectations (Stage 2)
+
+Every existing HTTP test update in Stage 2 reflects the new **verified-domain ownership gate** (only `status='verified'` domains belonging to `actor.org_id` may be scanned, watched, reported, lookalike-checked, or receive RUA uploads; external unowned domains use `/quick-check`):
+
+| File & Test | Old Setup / Expectation | New Setup / Expectation | Justification |
+| :--- | :--- | :--- | :--- |
+| `tests/test_auth.py::test_authenticated_pdf_export_returns_pdf` & `test_report_escapes_malicious_txt_record_in_rendered_html` | Queried `/api/report/pdf` and `/report` on unverified `pnone.test` / `xss.test` | Calls `verify_test_domains("pnone.test")` / `verify_test_domains("xss.test")` before generating report | Reports and PDF exports are now restricted to verified organisation domains (`404` otherwise). |
+| `tests/test_lookalike.py::test_api_validation`, `test_api_scan_store_mark_and_unmark`, `test_offline_*` | Called `/api/lookalike*` without verified domain registration | `api()` helper calls `verify_test_domains("northwind.example", "innoway.az")` | Lookalike DNS scans and marks are restricted to verified organisation domains (`403`/`404` otherwise). |
+| `tests/test_lookalike_ui.py` (`env` fixture) | Rendered `/lookalike`, `/lookalike/results`, and `/report` without verified domain registration | Registers `verify_test_domains("northwind.example", "nothing-stored.example", "github.com")` in fixture | UI lookalike and report routes enforce verified domain ownership per organisation. |
+| `tests/test_lookalike_watch.py::test_api_add_and_toggle_lookalikes`, `test_manual_lookalike_scans_*`, `test_dashboard_apis_*` | Created watches and lookalike scans via API on unregistered `a.test`, `b.test`, `c.test`, `brand.test`, `other.test` | Calls `verify_test_domains(...)` for those fixture domains | Watch creation, portfolio dashboard APIs, and manual lookalike scans require verified org domains. |
+| `tests/test_monitor.py::test_api_endpoints` | Added `example.com` and queried `/api/posture` on `x.test` without verified registration | Calls `verify_test_domains("x.test", "example.com")` | `POST /api/monitor` (`action=add`) and `GET /api/posture` (`verified_only=True`) require verified org domains. |
+| `tests/test_nicegui_dashboard.py::test_app_keeps_existing_endpoints_and_restores_history` | Scanned `pnone.test` and uploaded `northwind.example` RUA without verified registration | Calls `verify_test_domains("pnone.test", "northwind.example")` | `POST /api/scan`, `POST /api/simulate`, and `POST /api/rua` (`policy_published.domain`) enforce verified org domain ownership. |
+| `tests/test_ui_overview.py::test_overview_range_filtering_and_ack_persistence` & `test_pages_render_offline_*` | Saved scans for `drift.example` / `secret-tenant.example` without verified registration | Calls `verify_test_domains("drift.example")` / `verify_test_domains("secret-tenant.example")` | `/api/overview`, `/domains/{d}`, `/report`, and `/api/report/pdf` scope strictly to verified org domains. |
+| `tests/test_ui_v2.py::test_api_domains_*`, `test_smtp_demo_and_rua_demo_*`, `test_three_layout_templates_*` | `GET /domains/stray-uncached.example` returned `502` (attempted live/offline scan on unowned domain) | Registers `alpha.example`, `zeta.example`, `northwind.example`, `cached.example`; unowned `/domains/stray-uncached.example` now returns `404` while `POST /api/quick-check` returns `502`, and neither pollutes `portfolio(verified_only=True)` | Unowned domains are blocked at the org boundary (`404`) on `/domains/{d}`, while ephemeral `/api/quick-check` handles external lookups without persistence. |
+| `tests/test_watches.py::test_watch_validation_*`, `test_env_default_interval_*`, `test_watch_crud_*`, `test_run_now_*` | Created/ran watches via `/api/watches*` on unregistered `a.test` | Calls `verify_test_domains("a.test")` | Scheduled watch APIs require verified domain ownership in the actor's organisation. |
+
 ---
 
 ## 4. Stage 3 — Sender Reputation (`app/reputation.py`)

@@ -32,8 +32,8 @@
         <input type="hidden" name="next" value="{{ next }}">
 
         <div class="fs-field">
-          <label for="username">Username</label>
-          <input id="username" name="username" type="text" class="fs-in" value="{{ username or '' }}" required maxlength="64" autocomplete="username" autofocus>
+          <label for="username">Email or username</label>
+          <input id="username" name="username" type="text" class="fs-in" value="{{ username or '' }}" placeholder="owner@demo.failsafe.example" required maxlength="160" autocomplete="username" autofocus>
         </div>
 
         <div class="fs-field">

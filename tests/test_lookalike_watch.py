@@ -105,6 +105,8 @@ def test_failed_lookalike_scan_does_not_fail_the_watch():
 
 
 def test_api_add_and_toggle_lookalikes():
+    from tests.conftest import verify_test_domains
+    verify_test_domains("a.test", "b.test", "c.test")
     res = api([
         ("POST", "/api/watches", {"domain": "a.test", "interval_seconds": 3600, "lookalikes_enabled": True}),
         ("POST", "/api/watches", {"domain": "b.test", "interval_seconds": 3600}),
@@ -258,6 +260,8 @@ def test_first_scheduled_scan_creates_no_events_then_changes_are_stored():
 
 def test_manual_lookalike_scans_create_no_events_but_serve_as_the_baseline(monkeypatch):
     from app import main
+    from tests.conftest import verify_test_domains
+    verify_test_domains(ORG)
     scans = iter([result(cand("brnd.test")), result(cand("brnd.test"), cand("bran.test", **MAIL))])
     monkeypatch.setattr(main, "lookalike_scan", lambda d: next(scans))
     res = api([("POST", "/api/lookalike", {"domain": ORG}), ("POST", "/api/lookalike", {"domain": ORG})])
@@ -293,7 +297,9 @@ def test_mail_ready_count_excludes_marked_defensive_and_likely_yours():
 
 def test_dashboard_apis_carry_the_lookalike_count():
     from app.verdict import evaluate
+    from tests.conftest import verify_test_domains
     from tests.test_monitor import make_scan
+    verify_test_domains(ORG, "other.test")
     for d in (ORG, "other.test"):
         s = make_scan(domain=d)
         db.save_scan(d, s, evaluate(s))

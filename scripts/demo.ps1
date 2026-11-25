@@ -110,8 +110,8 @@ print("lookalike check stored for %s: %s names checked (cached data)" % (org, r.
 $lookalike | & $Py -
 if ($LASTEXITCODE -ne 0) { Write-Host "lookalike seed failed" -ForegroundColor Red; exit 1 }
 
-# 6. Prefill the portfolio: every other domain in the offline cache, through the same batch scan
-#    and storage path the Portfolio page uses (app.main.batch_scan -> collect -> evaluate -> db.save_scan).
+# 6. Prefill the portfolio: every other domain in the offline cache, registered as Demo-verified (seeded)
+#    in Demo Org (org_id=1), through app.main.batch_scan -> collect -> evaluate -> db.save_scan.
 #    innoway.az is skipped: its latest scan must stay the one the seeded drift events point at.
 $prefill = @'
 import asyncio, sys
@@ -122,15 +122,17 @@ db.init_db()
 info = offline_info() or {}
 if info.get("error") or not info.get("domains"):
     print("offline cache unavailable:", info.get("error")); sys.exit(1)
-have = {r["domain"] for r in db.portfolio()}
+for dom in info["domains"]:
+    db.upsert_verified_domain(1, dom, seeded_demo=True)
+have = {r["domain"] for r in db.portfolio(org_id=1) if r.get("verdict")}
 todo = [d for d in info["domains"] if d not in have]
-res = asyncio.run(batch_scan(todo))
+res = asyncio.run(batch_scan(todo, org_id=1))
 rows = res.get("rows") or res.get("results") or []
 bad = [r for r in rows if r.get("error")]
 for r in bad:
     print("  scan error:", r.get("domain"), r.get("error"))
-print("portfolio prefilled: %d scanned now, %d already present, %d domains in the portfolio"
-      % (len(todo), len(have), len({r["domain"] for r in db.portfolio()})))
+print("portfolio prefilled: %d scanned now, %d already present, %d domains in Demo Org portfolio"
+      % (len(todo), len(have), len(db.portfolio(org_id=1, verified_only=True))))
 sys.exit(1 if bad else 0)
 '@
 $prefill | & $Py -
@@ -145,6 +147,7 @@ from app.collector import get_ptr
 from app.rua import analyze_files
 
 db.init_db()
+db.upsert_verified_domain(1, "northwind.example", seeded_demo=True)
 fdir = Path("fixtures")
 paths = sorted(fdir.glob("*northwind.example*"))
 if not paths:
@@ -153,51 +156,43 @@ files = [(p.name, p.read_bytes()) for p in paths]
 res = analyze_files(files, rdns=get_ptr)
 if res.get("error"):
     print("RUA seed failed:", res["error"]); sys.exit(1)
-db.save_inventory("demo-rua", res)
+db.save_inventory("demo-rua", res, org_id=1)
 print("RUA sender inventory seeded: %d messages across %d senders (%s)"
       % (res["total_volume"], len(res["senders"]), ", ".join(res["policy_domains"])))
 '@
 $seedRua | & $Py -
 if ($LASTEXITCODE -ne 0) { Write-Host "RUA seed failed" -ForegroundColor Red; exit 1 }
 
-# 6c. Ensure persistent demo login user (preserves saved password across restarts; never hardcoded)
+# 6c. Seed Demo Org (6 default role users) + isolated Contoso Sandbox Org while preserving saved credentials
 $env:FAILSAFE_RESET_AUTH = if ($ResetAuth) { "1" } else { "0" }
 $seedUser = @'
-import glob, os
+import glob, json, os
 from pathlib import Path
-from app.auth import ensure_demo_user
+from app.auth import ensure_demo_orgs_and_users
 
 root = Path.cwd()
 candidates = [str(root / "failsafe.db"), str(root / "demo.db")]
 candidates.extend(sorted(glob.glob(str(root / "demo-*.db"))))
-user, pw, preserved = ensure_demo_user(
-    "admin",
+info = ensure_demo_orgs_and_users(
     os.environ.get("FAILSAFE_DEMO_PASSWORD") or None,
     reset=(os.environ.get("FAILSAFE_RESET_AUTH") == "1"),
     fallback_dbs=tuple(candidates),
 )
-state = "preserved" if preserved else "set"
-print(f"{user}\t{state}\t{pw or ''}")
+print(json.dumps(info))
 '@
-$credLine = ($seedUser | & $Py - | Select-Object -Last 1)
-if ($LASTEXITCODE -ne 0 -or -not $credLine) { Write-Host "demo user seed failed" -ForegroundColor Red; exit 1 }
-$credParts = $credLine.Split("`t", 3)
-$DemoUser = $credParts[0]
-$DemoState = $credParts[1]
-$DemoPass = $credParts[2]
+$credJson = ($seedUser | & $Py - | Select-Object -Last 1)
+if ($LASTEXITCODE -ne 0 -or -not $credJson) { Write-Host "demo org/user seed failed" -ForegroundColor Red; exit 1 }
+$credObj = $credJson | ConvertFrom-Json
 
 # 7. Pre-stage checklist and URLs
 Write-Host ""
-if ($DemoState -eq "preserved") {
-    Write-Host "Demo credentials (persisted across restarts):" -ForegroundColor Green
-    Write-Host "  Login URL : $Base/login"
-    Write-Host "  Username  : $DemoUser"
-    Write-Host "  Password  : (unchanged - saved in $ResolvedDb; pass -ResetAuth to generate a new password)"
-} else {
-    Write-Host "Demo credentials (saved persistently in $ResolvedDb):" -ForegroundColor Green
-    Write-Host "  Login URL : $Base/login"
-    Write-Host "  Username  : $DemoUser"
-    Write-Host "  Password  : $DemoPass"
+Write-Host "Demo Org credentials (persisted across restarts in $ResolvedDb):" -ForegroundColor Green
+Write-Host "  Login URL : $Base/login"
+if ($credObj.owner_preserved) {
+    Write-Host "  Org owner : $($credObj.owner_email) (or 'admin') — password unchanged (pass -ResetAuth to rotate)"
+}
+foreach ($c in $credObj.created_credentials) {
+    Write-Host ("  {0,-20} : {1}  /  {2}" -f $c[1], $c[0], $c[2])
 }
 Write-Host ""
 Write-Host "Before you go on stage:" -ForegroundColor Cyan

@@ -349,7 +349,9 @@ from app import db  # noqa: E402
 
 def api(calls):
     from app import main
-    from tests.conftest import authenticate_client
+    from tests.conftest import authenticate_client, verify_test_domains
+
+    verify_test_domains("northwind.example", "innoway.az")
 
     async def go():
         async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:

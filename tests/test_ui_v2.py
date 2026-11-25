@@ -8,7 +8,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app import auth, db, main, smtp_demo
 from app.verdict import SCORE_BANDS, SCORE_PENALTY, evaluate, posture_score
-from tests.conftest import authenticate_client, ensure_test_user
+from tests.conftest import authenticate_client, ensure_test_user, verify_test_domains
 from tests.test_lookalike import FORBIDDEN
 from tests.test_monitor import make_scan
 
@@ -126,6 +126,7 @@ def test_api_domains_and_domain_detail_tabs_and_invalid_input(monkeypatch):
         },
         domain="zeta.example",
     )
+    verify_test_domains("zeta.example", "alpha.example")
     db.save_scan("zeta.example", s_good, evaluate(s_good))
     db.save_scan("alpha.example", s_bad, evaluate(s_bad))
     db.add_watch("alpha.example", 300, "2026-11-24T12:00:00Z", lookalikes=True)
@@ -160,6 +161,7 @@ def test_api_domains_and_domain_detail_tabs_and_invalid_input(monkeypatch):
 def test_smtp_demo_and_rua_demo_endpoints_and_csrf(monkeypatch):
     async def go():
         ensure_test_user()
+        verify_test_domains("northwind.example")
         async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://127.0.0.1:8765") as c:
             info = authenticate_client(c)
 
@@ -273,6 +275,7 @@ def test_three_layout_templates_monitoring_labels_and_offline_portfolio_purity(t
     monkeypatch.setenv("FAILSAFE_CACHE", str(cache_file))
     monkeypatch.setenv("FAILSAFE_OFFLINE", "1")
     monkeypatch.setenv("FAILSAFE_MONITOR_INTERVAL", "10")
+    verify_test_domains("cached.example")
     db.save_scan("cached.example", s | {"offline": True, "cached_at": "2026-11-24T10:00:00Z"}, evaluate(s))
 
     async def go():
@@ -280,10 +283,12 @@ def test_three_layout_templates_monitoring_labels_and_offline_portfolio_purity(t
         async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://127.0.0.1:8765") as c:
             authenticate_client(c)
 
-            # Uncached domain in offline mode returns 502 and NEVER pollutes db.portfolio()
+            # Unowned domain returns 404 on /domains/{d}, and uncached quick-check returns 502; neither pollutes portfolio
             miss = await c.get("/domains/stray-uncached.example")
-            assert miss.status_code == 502
-            assert [d["domain"] for d in db.portfolio()] == ["cached.example"]
+            assert miss.status_code == 404
+            qc_miss = await c.post("/api/quick-check", json={"domain": "stray-uncached.example"})
+            assert qc_miss.status_code == 502
+            assert [d["domain"] for d in db.portfolio(verified_only=True)] == ["cached.example"]
 
             # 1. Dashboard template on /
             ov = (await c.get("/")).text

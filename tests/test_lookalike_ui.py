@@ -11,7 +11,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app import db, lookalike, main
 from app.lookalike import scan
-from tests.conftest import authenticate_client, ensure_test_user
+from tests.conftest import authenticate_client, ensure_test_user, verify_test_domains
 from tests.test_lookalike import FORBIDDEN, fake_resolver
 from tests.test_monitor import make_scan
 
@@ -26,6 +26,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "lookalike_scan", lambda d: scan(d, resolver=fake_resolver(), concurrency=8))
     monkeypatch.setattr(main, "collect", lambda d: make_scan(domain=d))      # /report scans without DNS
     db.init_db()
+    verify_test_domains(DOMAIN, "nothing-stored.example", "github.com")
     main.history.initialize()                                                # done by the lifespan in the app
 
 

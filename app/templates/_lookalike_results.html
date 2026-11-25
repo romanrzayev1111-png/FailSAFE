@@ -1,4 +1,5 @@
 {# Lookalike results fragment. Rendered inside /lookalike and returned alone by GET/POST /lookalike/results. #}
+{% set can_la = 'lookalike.manage' in (user_permissions or []) %}
 <div id="la-results" class="la" data-domain="{{ la_domain or '' }}">
 {% if la_error %}
   <div class="fs-error"><strong>Lookalike check unavailable:</strong> {{ la_error }}</div>
@@ -7,7 +8,11 @@
     <p class="prose">No stored lookalike check for <span class="mono t1">{{ la_domain }}</span>. The check generates
       look-alike domain names (typos, confusable letters, alternate TLDs) and checks each one in public DNS.
       It takes 10 to 20 seconds.</p>
+    {% if can_la %}
     <button type="button" class="fs-btn primary" data-la-run>Check lookalikes</button>
+    {% else %}
+    <span class="cap-12">Running lookalike DNS checks requires <span class="mono">lookalike.manage</span>.</span>
+    {% endif %}
   </div>
 {% elif la_result %}
   {% set r0 = la_result %}
@@ -15,7 +20,9 @@
     <span>{{ r0.checked }} names checked{% if la_age %} · {{ la_age }}{% endif %}{% if r0.stored_at %} ({{ r0.stored_at|replace("T", " ")|replace("Z", " UTC") }}){% endif %}</span>
     {% if r0.offline %}<span class="fs-badge neutral">Cached data captured {{ r0.cached_at or "earlier" }} · not a live check</span>{% endif %}
     <span class="la-tools">
+      {% if can_la %}
       <button type="button" class="fs-btn sm" data-la-run>Re-run</button>
+      {% endif %}
       <button type="button" class="fs-btn sm" data-la-csv>Export CSV</button>
     </span>
   </div>
@@ -81,11 +88,13 @@
           </td>
           <td class="la-why">{{ r.why }}{% if r.mark_note %}<div class="la-detail">note: {{ r.mark_note }}</div>{% endif %}</td>
           <td class="la-actions">
-            {% if r.mark %}
-              <button type="button" class="fs-btn sm" data-la-mark="" data-ascii="{{ r.ascii }}">Unmark</button>
-            {% else %}
-              <button type="button" class="fs-btn sm" data-la-mark="owned" data-ascii="{{ r.ascii }}">Mark as ours</button>
-              <button type="button" class="fs-btn sm" data-la-mark="known" data-ascii="{{ r.ascii }}">Known</button>
+            {% if can_la %}
+              {% if r.mark %}
+                <button type="button" class="fs-btn sm" data-la-mark="" data-ascii="{{ r.ascii }}">Unmark</button>
+              {% else %}
+                <button type="button" class="fs-btn sm" data-la-mark="owned" data-ascii="{{ r.ascii }}">Mark as ours</button>
+                <button type="button" class="fs-btn sm" data-la-mark="known" data-ascii="{{ r.ascii }}">Known</button>
+              {% endif %}
             {% endif %}
           </td>
         </tr>

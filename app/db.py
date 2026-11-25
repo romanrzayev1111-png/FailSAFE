@@ -1,9 +1,9 @@
-"""sqlite3 schema + queries.
+"""sqlite3 schema + queries (multi-tenant organisations, verified domains, RBAC, append-only audit log).
 
 One short-lived connection per call (safe across FastAPI's worker threads).
-Location: FAILSAFE_DB env var, default ./failsafe.db. The schema is created on
-first use. Every function catches sqlite errors and returns None / [] / False
-instead of raising, so a database problem never breaks a scan.
+Location: FAILSAFE_DB_PATH / FAILSAFE_DB env var, default ./failsafe.db. The schema and
+idempotent migrations run on first use. Every function catches sqlite errors and returns
+None / [] / False instead of raising, so a database problem never crashes the server.
 """
 from __future__ import annotations
 
@@ -15,16 +15,19 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
+from app.rbac import ALL_PERMISSIONS_SET, DEFAULT_ROLES
 from app.verdict import posture_score
 
 log = logging.getLogger("failsafe.db")
 
 DEFAULT_PATH = "failsafe.db"
 HISTORY_LIMIT = 10
+DOMAIN_STATUSES = ("pending", "verified", "verification_lost", "failed")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS scans (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    org_id        INTEGER NOT NULL DEFAULT 1,
     domain        TEXT NOT NULL,
     scanned_at    TEXT NOT NULL,          -- ISO 8601 UTC
     verdict       TEXT,                   -- NULL when the scan failed
@@ -37,59 +40,165 @@ CREATE TABLE IF NOT EXISTS scans (
     error         TEXT,
     findings_json TEXT NOT NULL DEFAULT '[]',
     records_json  TEXT NOT NULL DEFAULT '{}',  -- full collector output
-    seeded        INTEGER NOT NULL DEFAULT 0   -- 1 = written by scripts/seed_drift.py (demo data, not a real scan)
+    seeded        INTEGER NOT NULL DEFAULT 0,  -- 1 = written by scripts/seed_drift.py
+    score         INTEGER
 );
 CREATE INDEX IF NOT EXISTS scans_domain_time ON scans (domain, scanned_at DESC);
 
 CREATE TABLE IF NOT EXISTS inventories (
-    session_id     TEXT PRIMARY KEY,
+    org_id         INTEGER NOT NULL DEFAULT 1,
+    session_id     TEXT NOT NULL,
     uploaded_at    TEXT NOT NULL,
     policy_domains TEXT NOT NULL DEFAULT '[]',
-    inventory_json TEXT NOT NULL
+    inventory_json TEXT NOT NULL,
+    PRIMARY KEY (org_id, session_id)
 );
 
 CREATE TABLE IF NOT EXISTS monitored_domains (
-    domain   TEXT PRIMARY KEY,
-    added_at TEXT NOT NULL
+    org_id                INTEGER NOT NULL DEFAULT 1,
+    domain                TEXT NOT NULL,
+    added_at              TEXT NOT NULL,
+    label                 TEXT,
+    interval_seconds      INTEGER,
+    enabled               INTEGER NOT NULL DEFAULT 1,
+    next_run_at           REAL,
+    last_run_at           REAL,
+    last_status           TEXT,
+    last_error            TEXT,
+    consecutive_failures  INTEGER NOT NULL DEFAULT 0,
+    claimed_until         REAL,
+    lookalikes_enabled    INTEGER NOT NULL DEFAULT 0,
+    lookalike_last_run_at REAL,
+    PRIMARY KEY (org_id, domain)
 );
 
 CREATE TABLE IF NOT EXISTS change_events (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    domain       TEXT NOT NULL,
-    detected_at  TEXT NOT NULL,          -- ISO 8601 UTC
-    type         TEXT NOT NULL,          -- e.g. verdict_changed, dmarc_p_changed, spf_lookup_limit
-    severity     TEXT NOT NULL,          -- critical / high / medium / low / info
-    description  TEXT NOT NULL,
-    old_value    TEXT,                   -- JSON
-    new_value    TEXT,                   -- JSON
-    scan_id      INTEGER,                -- the scan that revealed the change
-    prev_scan_id INTEGER,                -- the scan it was compared against
-    seeded       INTEGER NOT NULL DEFAULT 0
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    org_id          INTEGER NOT NULL DEFAULT 1,
+    domain          TEXT NOT NULL,
+    detected_at     TEXT NOT NULL,          -- ISO 8601 UTC
+    type            TEXT NOT NULL,          -- e.g. verdict_changed, dmarc_p_changed, spf_lookup_limit
+    severity        TEXT NOT NULL,          -- critical / high / medium / low / info
+    description     TEXT NOT NULL,
+    old_value       TEXT,                   -- JSON
+    new_value       TEXT,                   -- JSON
+    scan_id         INTEGER,                -- the scan that revealed the change
+    prev_scan_id    INTEGER,                -- the scan it was compared against
+    seeded          INTEGER NOT NULL DEFAULT 0,
+    acknowledged_at TEXT
 );
 CREATE INDEX IF NOT EXISTS change_events_domain_time ON change_events (domain, detected_at DESC);
 CREATE INDEX IF NOT EXISTS change_events_time ON change_events (detected_at DESC);
 """
 
-# Columns added after the first release. init_db() adds whichever are missing, so old databases upgrade in place.
-# A monitored domain is a "watch". Scheduler times (next_run_at, last_run_at, claimed_until) are Unix seconds.
+ORG_RBAC_SCHEMA = """
+CREATE TABLE IF NOT EXISTS organizations (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL,
+    slug       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS domains (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    org_id          INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name            TEXT NOT NULL COLLATE NOCASE,
+    status          TEXT NOT NULL CHECK (status IN ('pending', 'verified', 'verification_lost', 'failed')),
+    verify_token    TEXT NOT NULL,
+    verified_at     TEXT,
+    last_checked_at TEXT,
+    last_error      TEXT,
+    seeded_demo     INTEGER NOT NULL DEFAULT 0,
+    created_by      INTEGER,
+    created_at      TEXT NOT NULL,
+    UNIQUE (org_id, name)
+);
+CREATE INDEX IF NOT EXISTS domains_org_status ON domains (org_id, status, name);
+
+CREATE TABLE IF NOT EXISTS roles (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    org_id      INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL COLLATE NOCASE,
+    slug        TEXT NOT NULL COLLATE NOCASE,
+    description TEXT NOT NULL DEFAULT '',
+    is_system   INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    UNIQUE (org_id, slug),
+    UNIQUE (org_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS role_permissions (
+    role_id    INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    permission TEXT NOT NULL,
+    PRIMARY KEY (role_id, permission)
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    org_id        INTEGER,
+    actor_user_id INTEGER,
+    actor_email   TEXT,
+    action        TEXT NOT NULL,
+    target_type   TEXT,
+    target_id     TEXT,
+    ip_address    TEXT,
+    detail_json   TEXT NOT NULL DEFAULT '{}',
+    created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_log_org_id ON audit_log (org_id, id DESC);
+
+CREATE TRIGGER IF NOT EXISTS audit_log_no_update
+BEFORE UPDATE ON audit_log BEGIN
+    SELECT RAISE(ABORT, 'audit_log is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_log_no_delete
+BEFORE DELETE ON audit_log BEGIN
+    SELECT RAISE(ABORT, 'audit_log is append-only');
+END;
+"""
+
 MIGRATIONS = {
     "monitored_domains": (
+        ("org_id", "INTEGER NOT NULL DEFAULT 1"),
         ("label", "TEXT"),
-        ("interval_seconds", "INTEGER"),          # NULL = FAILSAFE_MONITOR_INTERVAL
+        ("interval_seconds", "INTEGER"),
         ("enabled", "INTEGER NOT NULL DEFAULT 1"),
-        ("next_run_at", "REAL"),                  # NULL = due now
+        ("next_run_at", "REAL"),
         ("last_run_at", "REAL"),
-        ("last_status", "TEXT"),                  # 'ok' | 'error'
+        ("last_status", "TEXT"),
         ("last_error", "TEXT"),
         ("consecutive_failures", "INTEGER NOT NULL DEFAULT 0"),
-        ("claimed_until", "REAL"),                # run lock; see claim_watch()
-        ("lookalikes_enabled", "INTEGER NOT NULL DEFAULT 0"),   # also run lookalike scans for this watch
-        ("lookalike_last_run_at", "REAL"),        # last scheduled lookalike scan; NULL = due with the next run
+        ("claimed_until", "REAL"),
+        ("lookalikes_enabled", "INTEGER NOT NULL DEFAULT 0"),
+        ("lookalike_last_run_at", "REAL"),
     ),
-    "scans": (("score", "INTEGER"),),             # verdict.posture_score(), NULL for failed scans
-    "change_events": (("acknowledged_at", "TEXT"),),
-    # 1 = written by scripts/seed_lookalike.py (demo data, not a real scan)
-    "lookalike_scans": (("seeded", "INTEGER NOT NULL DEFAULT 0"),),
+    "scans": (
+        ("org_id", "INTEGER NOT NULL DEFAULT 1"),
+        ("score", "INTEGER"),
+    ),
+    "change_events": (
+        ("org_id", "INTEGER NOT NULL DEFAULT 1"),
+        ("acknowledged_at", "TEXT"),
+    ),
+    "lookalike_scans": (
+        ("org_id", "INTEGER NOT NULL DEFAULT 1"),
+        ("seeded", "INTEGER NOT NULL DEFAULT 0"),
+    ),
+    "users": (
+        ("org_id", "INTEGER"),
+        ("email", "TEXT COLLATE NOCASE"),
+        ("display_name", "TEXT NOT NULL DEFAULT ''"),
+        ("role_id", "INTEGER"),
+        ("disabled", "INTEGER NOT NULL DEFAULT 0"),
+        ("invite_token_hash", "TEXT"),
+        ("invite_expires_at", "REAL"),
+        ("auth_provider", "TEXT NOT NULL DEFAULT 'local'"),
+        ("external_subject", "TEXT"),
+        ("mfa_enabled", "INTEGER NOT NULL DEFAULT 0"),
+    ),
 }
 
 
@@ -107,21 +216,158 @@ def _connect():
     return conn
 
 
+def _pk_columns(conn: sqlite3.Connection, table: str) -> list[str]:
+    rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
+    return [r[1] for r in sorted((r for r in rows if r[5] > 0), key=lambda x: x[5])]
+
+
+def _seed_org_roles_conn(conn: sqlite3.Connection, org_id: int) -> dict[str, int]:
+    now = _now()
+    slug_to_id: dict[str, int] = {}
+    existing = conn.execute("SELECT id, slug FROM roles WHERE org_id = ?", (org_id,)).fetchall()
+    for r in existing:
+        slug_to_id[r["slug"].lower()] = r["id"]
+    for spec in DEFAULT_ROLES:
+        slug = spec["slug"]
+        if slug in slug_to_id:
+            continue
+        cur = conn.execute(
+            "INSERT INTO roles (org_id, name, slug, description, is_system, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (org_id, spec["name"], slug, spec["description"], 1 if spec["is_system"] else 0, now, now),
+        )
+        rid = cur.lastrowid
+        slug_to_id[slug] = rid
+        for perm in spec["permissions"]:
+            conn.execute(
+                "INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)",
+                (rid, perm),
+            )
+    return slug_to_id
+
+
+def _upgrade_composite_pks(conn: sqlite3.Connection) -> None:
+    if _pk_columns(conn, "monitored_domains") != ["org_id", "domain"]:
+        conn.executescript("""
+            CREATE TABLE monitored_domains_v2 (
+                org_id                INTEGER NOT NULL DEFAULT 1,
+                domain                TEXT NOT NULL,
+                added_at              TEXT NOT NULL,
+                label                 TEXT,
+                interval_seconds      INTEGER,
+                enabled               INTEGER NOT NULL DEFAULT 1,
+                next_run_at           REAL,
+                last_run_at           REAL,
+                last_status           TEXT,
+                last_error            TEXT,
+                consecutive_failures  INTEGER NOT NULL DEFAULT 0,
+                claimed_until         REAL,
+                lookalikes_enabled    INTEGER NOT NULL DEFAULT 0,
+                lookalike_last_run_at REAL,
+                PRIMARY KEY (org_id, domain)
+            );
+            INSERT OR IGNORE INTO monitored_domains_v2 (
+                org_id, domain, added_at, label, interval_seconds, enabled, next_run_at,
+                last_run_at, last_status, last_error, consecutive_failures, claimed_until,
+                lookalikes_enabled, lookalike_last_run_at
+            )
+            SELECT COALESCE(org_id, 1), domain, added_at, label, interval_seconds, COALESCE(enabled, 1),
+                   next_run_at, last_run_at, last_status, last_error, COALESCE(consecutive_failures, 0),
+                   claimed_until, COALESCE(lookalikes_enabled, 0), lookalike_last_run_at
+            FROM monitored_domains;
+            DROP TABLE monitored_domains;
+            ALTER TABLE monitored_domains_v2 RENAME TO monitored_domains;
+        """)
+    if _pk_columns(conn, "inventories") != ["org_id", "session_id"]:
+        have_org = "org_id" in {r[1] for r in conn.execute("PRAGMA table_info(inventories)")}
+        if not have_org:
+            conn.execute("ALTER TABLE inventories ADD COLUMN org_id INTEGER NOT NULL DEFAULT 1")
+        conn.executescript("""
+            CREATE TABLE inventories_v2 (
+                org_id         INTEGER NOT NULL DEFAULT 1,
+                session_id     TEXT NOT NULL,
+                uploaded_at    TEXT NOT NULL,
+                policy_domains TEXT NOT NULL DEFAULT '[]',
+                inventory_json TEXT NOT NULL,
+                PRIMARY KEY (org_id, session_id)
+            );
+            INSERT OR IGNORE INTO inventories_v2 (org_id, session_id, uploaded_at, policy_domains, inventory_json)
+            SELECT COALESCE(org_id, 1), session_id, uploaded_at, policy_domains, inventory_json FROM inventories;
+            DROP TABLE inventories;
+            ALTER TABLE inventories_v2 RENAME TO inventories;
+        """)
+    if _pk_columns(conn, "lookalike_marks") != ["org_id", "domain", "candidate"]:
+        have_org = "org_id" in {r[1] for r in conn.execute("PRAGMA table_info(lookalike_marks)")}
+        if not have_org:
+            conn.execute("ALTER TABLE lookalike_marks ADD COLUMN org_id INTEGER NOT NULL DEFAULT 1")
+        conn.executescript("""
+            CREATE TABLE lookalike_marks_v2 (
+                org_id     INTEGER NOT NULL DEFAULT 1,
+                domain     TEXT NOT NULL,
+                candidate  TEXT NOT NULL,
+                mark       TEXT NOT NULL CHECK (mark IN ('owned', 'known')),
+                note       TEXT,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (org_id, domain, candidate)
+            );
+            INSERT OR IGNORE INTO lookalike_marks_v2 (org_id, domain, candidate, mark, note, created_at)
+            SELECT COALESCE(org_id, 1), domain, candidate, mark, note, created_at FROM lookalike_marks;
+            DROP TABLE lookalike_marks;
+            ALTER TABLE lookalike_marks_v2 RENAME TO lookalike_marks;
+        """)
+
+
 def init_db() -> bool:
     try:
         with closing(_connect()) as conn:
             conn.executescript(SCHEMA)
-            conn.executescript(LOOKALIKE_SCHEMA)   # defined in the lookalike section at the end
-            conn.executescript(AUTH_SCHEMA)        # users, server-side sessions, login rate limits
-            # Databases created before monitoring existed lack scans.seeded.
+            conn.executescript(LOOKALIKE_SCHEMA)
+            conn.executescript(AUTH_SCHEMA)
+            conn.executescript(ORG_RBAC_SCHEMA)
             if "seeded" not in [row[1] for row in conn.execute("PRAGMA table_info(scans)")]:
                 conn.execute("ALTER TABLE scans ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0")
-            # Scheduled watches, posture score and event acknowledgement: idempotent column additions.
             for table, columns in MIGRATIONS.items():
                 have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
                 for name, decl in columns:
                     if name not in have:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+            _upgrade_composite_pks(conn)
+            conn.executescript("""
+                CREATE INDEX IF NOT EXISTS scans_org_domain_time ON scans (org_id, domain, scanned_at DESC);
+                CREATE INDEX IF NOT EXISTS change_events_org_time ON change_events (org_id, detected_at DESC);
+                CREATE INDEX IF NOT EXISTS lookalike_scans_org_domain_time ON lookalike_scans (org_id, domain, scanned_at DESC);
+                CREATE UNIQUE INDEX IF NOT EXISTS users_email_uq ON users (email COLLATE NOCASE) WHERE email IS NOT NULL;
+            """)
+            # Ensure default organisation id=1 exists and all orgs have default roles seeded
+            now = _now()
+            org_row = conn.execute("SELECT id FROM organizations ORDER BY id ASC LIMIT 1").fetchone()
+            if not org_row:
+                conn.execute(
+                    "INSERT INTO organizations (id, name, slug, created_at, updated_at) VALUES (1, 'Default Organisation', 'default-org', ?, ?)",
+                    (now, now),
+                )
+            org_ids = [r["id"] for r in conn.execute("SELECT id FROM organizations").fetchall()]
+            org_roles: dict[int, dict[str, int]] = {}
+            for oid in org_ids:
+                org_roles[oid] = _seed_org_roles_conn(conn, oid)
+
+            # Backfill legacy users missing org_id, role_id, or email
+            legacy_users = conn.execute(
+                "SELECT id, username, org_id, role_id, email FROM users ORDER BY id ASC"
+            ).fetchall()
+            default_oid = org_ids[0] if org_ids else 1
+            for idx, u in enumerate(legacy_users):
+                oid = u["org_id"] or default_oid
+                rmap = org_roles.get(oid) or _seed_org_roles_conn(conn, oid)
+                rid = u["role_id"] or (rmap["org_owner"] if idx == 0 else rmap["read_only"])
+                em = u["email"]
+                if not em:
+                    em = u["username"].lower() if "@" in u["username"] else f"{u['username'].lower()}@setup.failsafe.internal"
+                if u["org_id"] != oid or u["role_id"] != rid or u["email"] != em:
+                    conn.execute(
+                        "UPDATE users SET org_id = ?, role_id = ?, email = ? WHERE id = ?",
+                        (oid, rid, em, u["id"]),
+                    )
             conn.execute("PRAGMA journal_mode=WAL")
             conn.commit()
         return True
@@ -196,18 +442,17 @@ def describe_dkim(dkim) -> str:
 # ---------------------------------------------------------------- scans
 
 def save_scan(domain: str, scan: dict, verdict: dict | None, *, seeded: bool = False,
-              scanned_at: str | None = None) -> int | None:
-    """Store one scan (successful or failed). Returns the row id.
-    seeded/scanned_at are only used by scripts/seed_drift.py to write marked demo history."""
+              scanned_at: str | None = None, org_id: int = 1) -> int | None:
+    """Store one scan (successful or failed). Returns the row id."""
     try:
         verdict = verdict or {}
         err = scan.get("error") or verdict.get("error")
         return _execute(
-            "INSERT INTO scans (domain, scanned_at, verdict, summary, policy, spf_state, dkim_state, offline, "
-            "cached_at, error, findings_json, records_json, seeded, score) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (domain, scanned_at or _now(), None if err else verdict.get("verdict"), None if err else verdict.get("summary"),
-             None if err else describe_policy(scan.get("dmarc")), None if err else describe_spf(scan.get("spf")),
-             None if err else describe_dkim(scan.get("dkim")),
+            "INSERT INTO scans (org_id, domain, scanned_at, verdict, summary, policy, spf_state, dkim_state, offline, "
+            "cached_at, error, findings_json, records_json, seeded, score) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (org_id, domain, scanned_at or _now(), None if err else verdict.get("verdict"),
+             None if err else verdict.get("summary"), None if err else describe_policy(scan.get("dmarc")),
+             None if err else describe_spf(scan.get("spf")), None if err else describe_dkim(scan.get("dkim")),
              1 if scan.get("offline") else 0, scan.get("cached_at"), err,
              json.dumps(verdict.get("reason_chain") or []), json.dumps(scan, default=str), 1 if seeded else 0,
              None if err else posture_score(verdict)))
@@ -219,6 +464,7 @@ def save_scan(domain: str, scan: dict, verdict: dict | None, *, seeded: bool = F
 def _row(r, full=False) -> dict:
     d = {k: r[k] for k in ("id", "domain", "scanned_at", "verdict", "summary", "policy", "spf_state",
                            "dkim_state", "cached_at", "error")}
+    d["org_id"] = r["org_id"] if "org_id" in r.keys() else 1
     d["offline"] = bool(r["offline"])
     d["seeded"] = bool(r["seeded"]) if "seeded" in r.keys() else False
     d["score"] = r["score"] if "score" in r.keys() else None
@@ -228,9 +474,9 @@ def _row(r, full=False) -> dict:
     return d
 
 
-def latest_scan(domain: str, max_age_seconds: int | None = None, successful_only=True) -> dict | None:
-    sql = "SELECT * FROM scans WHERE domain = ?" + (" AND error IS NULL" if successful_only else "")
-    params = [domain]
+def latest_scan(domain: str, max_age_seconds: int | None = None, successful_only=True, *, org_id: int = 1) -> dict | None:
+    sql = "SELECT * FROM scans WHERE org_id = ? AND domain = ?" + (" AND error IS NULL" if successful_only else "")
+    params: list = [org_id, domain]
     if max_age_seconds is not None:
         cutoff = (datetime.now(timezone.utc) - timedelta(seconds=max_age_seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
         sql += " AND scanned_at >= ?"
@@ -239,16 +485,16 @@ def latest_scan(domain: str, max_age_seconds: int | None = None, successful_only
     return _row(r, full=True) if r else None
 
 
-def scan_history(domain: str, limit: int = HISTORY_LIMIT) -> list[dict]:
-    rows = _execute("SELECT * FROM scans WHERE domain = ? ORDER BY scanned_at DESC, id DESC LIMIT ?",
-                    (domain, limit), fetch="all") or []
+def scan_history(domain: str, limit: int = HISTORY_LIMIT, *, org_id: int = 1) -> list[dict]:
+    rows = _execute("SELECT * FROM scans WHERE org_id = ? AND domain = ? ORDER BY scanned_at DESC, id DESC LIMIT ?",
+                    (org_id, domain, limit), fetch="all") or []
     return [_row(r) for r in rows]
 
 
-def scan_history_since(domain: str, since: str | None = None, limit: int = 200) -> list[dict]:
+def scan_history_since(domain: str, since: str | None = None, limit: int = 200, *, org_id: int = 1) -> list[dict]:
     """Scans for one domain at or after `since` (ISO 8601 UTC), newest first."""
-    sql = "SELECT * FROM scans WHERE domain = ?"
-    params: list = [domain]
+    sql = "SELECT * FROM scans WHERE org_id = ? AND domain = ?"
+    params: list = [org_id, domain]
     if since:
         sql += " AND scanned_at >= ?"
         params.append(since)
@@ -258,15 +504,43 @@ def scan_history_since(domain: str, since: str | None = None, limit: int = 200) 
     return [_row(r) for r in rows]
 
 
-def portfolio(limit_domains: int = 500) -> list[dict]:
-    """Latest scan per domain, each with its recent history (newest first)."""
+def portfolio(limit_domains: int = 500, *, org_id: int = 1, verified_only: bool = False) -> list[dict]:
+    """Latest scan per domain in `org_id` (restricted to verified org domains when `verified_only=True`)."""
+    if verified_only:
+        rows = _execute(
+            "SELECT s.*, dom.name AS dom_name, dom.status AS dom_status, "
+            "dom.seeded_demo AS dom_seeded_demo, dom.verified_at AS dom_verified_at "
+            "FROM domains dom "
+            "JOIN (SELECT domain, MAX(id) AS mid FROM scans WHERE org_id = ? GROUP BY domain) m "
+            "ON m.domain = dom.name COLLATE NOCASE "
+            "JOIN scans s ON s.id = m.mid "
+            "WHERE dom.org_id = ? AND dom.status = 'verified' "
+            "ORDER BY dom.name LIMIT ?",
+            (org_id, org_id, limit_domains),
+            fetch="all",
+        ) or []
+        out = []
+        for r in rows:
+            d = _row(r)
+            d["history"] = scan_history(d["domain"], org_id=org_id)
+            verdicts = [h["verdict"] for h in d["history"] if h["verdict"]]
+            d["scan_count"] = len(d["history"])
+            d["changed"] = len(set(verdicts)) > 1
+            d["domain_status"] = r["dom_status"]
+            d["seeded_demo"] = bool(r["dom_seeded_demo"])
+            d["verified_at"] = r["dom_verified_at"]
+            out.append(d)
+        return out
+
     rows = _execute(
-        "SELECT s.* FROM scans s JOIN (SELECT domain, MAX(id) AS mid FROM scans GROUP BY domain) m "
-        "ON s.id = m.mid ORDER BY s.domain LIMIT ?", (limit_domains,), fetch="all") or []
+        "SELECT s.* FROM scans s JOIN (SELECT domain, MAX(id) AS mid FROM scans WHERE org_id = ? GROUP BY domain) m "
+        "ON s.id = m.mid WHERE s.org_id = ? ORDER BY s.domain LIMIT ?",
+        (org_id, org_id, limit_domains), fetch="all",
+    ) or []
     out = []
     for r in rows:
         d = _row(r)
-        d["history"] = scan_history(d["domain"])
+        d["history"] = scan_history(d["domain"], org_id=org_id)
         verdicts = [h["verdict"] for h in d["history"] if h["verdict"]]
         d["scan_count"] = len(d["history"])
         d["changed"] = len(set(verdicts)) > 1
@@ -276,23 +550,23 @@ def portfolio(limit_domains: int = 500) -> list[dict]:
 
 # ---------------------------------------------------------------- inventories
 
-def save_inventory(session_id: str, inventory: dict) -> bool:
+def save_inventory(session_id: str, inventory: dict, *, org_id: int = 1) -> bool:
     try:
         payload = json.dumps(inventory, default=str)
     except (TypeError, ValueError):
         return False
     rid = _execute(
-        "INSERT INTO inventories (session_id, uploaded_at, policy_domains, inventory_json) VALUES (?,?,?,?) "
-        "ON CONFLICT(session_id) DO UPDATE SET uploaded_at=excluded.uploaded_at, "
+        "INSERT INTO inventories (org_id, session_id, uploaded_at, policy_domains, inventory_json) VALUES (?,?,?,?,?) "
+        "ON CONFLICT(org_id, session_id) DO UPDATE SET uploaded_at=excluded.uploaded_at, "
         "policy_domains=excluded.policy_domains, inventory_json=excluded.inventory_json",
-        (session_id, _now(), json.dumps(inventory.get("policy_domains") or []), payload))
+        (org_id, session_id, _now(), json.dumps(inventory.get("policy_domains") or []), payload))
     return rid is not None
 
 
-def load_inventory(session_id: str, max_age_seconds: int | None = None) -> dict | None:
+def load_inventory(session_id: str, max_age_seconds: int | None = None, *, org_id: int = 1) -> dict | None:
     if not session_id:
         return None
-    r = _execute("SELECT * FROM inventories WHERE session_id = ?", (session_id,), fetch="one")
+    r = _execute("SELECT * FROM inventories WHERE org_id = ? AND session_id = ?", (org_id, session_id), fetch="one")
     if not r:
         return None
     if max_age_seconds is not None:
@@ -305,10 +579,13 @@ def load_inventory(session_id: str, max_age_seconds: int | None = None) -> dict 
         return None
 
 
-def latest_global_inventory() -> dict | None:
-    """Most recent stored RUA sender inventory across the single-tenant DB (inventories or audit_history)."""
+def latest_global_inventory(*, org_id: int = 1) -> dict | None:
+    """Most recent stored RUA sender inventory within `org_id`."""
     candidates: list[tuple[str, dict]] = []
-    r = _execute("SELECT uploaded_at, inventory_json FROM inventories ORDER BY uploaded_at DESC LIMIT 1", fetch="one")
+    r = _execute(
+        "SELECT uploaded_at, inventory_json FROM inventories WHERE org_id = ? ORDER BY uploaded_at DESC LIMIT 1",
+        (org_id,), fetch="one",
+    )
     if r:
         try:
             inv = json.loads(r["inventory_json"])
@@ -319,9 +596,18 @@ def latest_global_inventory() -> dict | None:
             pass
     try:
         with closing(_connect()) as conn:
-            hr = conn.execute(
-                "SELECT created_at, payload FROM audit_history WHERE kind = 'rua' ORDER BY id DESC LIMIT 1"
-            ).fetchone()
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(audit_history)")}
+            if "org_id" in cols:
+                hr = conn.execute(
+                    "SELECT created_at, payload FROM audit_history WHERE org_id = ? AND kind = 'rua' ORDER BY id DESC LIMIT 1",
+                    (org_id,),
+                ).fetchone()
+            elif org_id == 1:
+                hr = conn.execute(
+                    "SELECT created_at, payload FROM audit_history WHERE kind = 'rua' ORDER BY id DESC LIMIT 1"
+                ).fetchone()
+            else:
+                hr = None
             if hr:
                 inv = json.loads(hr["payload"])
                 if isinstance(inv, dict) and not inv.get("error"):
@@ -351,6 +637,7 @@ class History:
             connection.executescript("""
                 CREATE TABLE IF NOT EXISTS audit_history (
                     id INTEGER PRIMARY KEY,
+                    org_id INTEGER NOT NULL DEFAULT 1,
                     session_id TEXT NOT NULL,
                     kind TEXT NOT NULL CHECK (kind IN ('scan', 'rua')),
                     created_at TEXT NOT NULL,
@@ -363,66 +650,110 @@ class History:
                 CREATE INDEX IF NOT EXISTS audit_history_session_kind
                     ON audit_history (session_id, kind, id DESC);
             """)
-
-    def save(self, session_id: str, kind: str, subject: str, status: str, payload: dict) -> dict:
-        timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        with closing(self._connect()) as connection, connection:
-            cursor = connection.execute(
-                """INSERT INTO audit_history (session_id, kind, created_at, subject, status, payload)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                (session_id, kind, timestamp, subject, status, json.dumps(payload, ensure_ascii=False)),
+            cols = {row[1] for row in connection.execute("PRAGMA table_info(audit_history)")}
+            if "org_id" not in cols:
+                connection.execute("ALTER TABLE audit_history ADD COLUMN org_id INTEGER NOT NULL DEFAULT 1")
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS audit_history_org_session ON audit_history (org_id, session_id, id DESC)"
             )
-        return dict(id=cursor.lastrowid, kind=kind, created_at=timestamp, subject=subject,
-                    status=status, payload=payload)
 
-    def recent(self, session_id: str, limit: int = 25) -> list[dict]:
-        with closing(self._connect()) as connection:
-            rows = connection.execute(
-                """SELECT id, kind, created_at, subject, status FROM audit_history
-                   WHERE session_id = ? ORDER BY id DESC LIMIT ?""",
-                (session_id, limit),
-            ).fetchall()
-        return [dict(row) for row in rows]
+    def save(self, session_id: str, kind: str, subject: str, status: str, payload: dict, *, org_id: int = 1) -> dict:
+        timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        for attempt in (1, 2):
+            try:
+                with closing(self._connect()) as connection, connection:
+                    cursor = connection.execute(
+                        """INSERT INTO audit_history (org_id, session_id, kind, created_at, subject, status, payload)
+                           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                        (org_id, session_id, kind, timestamp, subject, status, json.dumps(payload, ensure_ascii=False)),
+                    )
+                return dict(id=cursor.lastrowid, kind=kind, created_at=timestamp, subject=subject,
+                            status=status, payload=payload)
+            except sqlite3.OperationalError:
+                if attempt == 1:
+                    self.initialize()
+                    continue
+                raise
 
-    def load(self, session_id: str, entry_id: int) -> dict | None:
-        with closing(self._connect()) as connection:
-            row = connection.execute(
-                "SELECT * FROM audit_history WHERE session_id = ? AND id = ?", (session_id, entry_id),
-            ).fetchone()
-        return self._entry(row)
+    def recent(self, session_id: str, limit: int = 25, *, org_id: int = 1) -> list[dict]:
+        for attempt in (1, 2):
+            try:
+                with closing(self._connect()) as connection:
+                    rows = connection.execute(
+                        """SELECT id, kind, created_at, subject, status FROM audit_history
+                           WHERE org_id = ? AND session_id = ? ORDER BY id DESC LIMIT ?""",
+                        (org_id, session_id, limit),
+                    ).fetchall()
+                return [dict(row) for row in rows]
+            except sqlite3.OperationalError:
+                if attempt == 1:
+                    self.initialize()
+                    continue
+                return []
+        return []
 
-    def latest(self, session_id: str, kind: str) -> dict | None:
-        with closing(self._connect()) as connection:
-            row = connection.execute(
-                """SELECT * FROM audit_history WHERE session_id = ? AND kind = ?
-                   ORDER BY id DESC LIMIT 1""", (session_id, kind),
-            ).fetchone()
-        return self._entry(row)
+    def load(self, session_id: str, entry_id: int, *, org_id: int = 1) -> dict | None:
+        for attempt in (1, 2):
+            try:
+                with closing(self._connect()) as connection:
+                    row = connection.execute(
+                        "SELECT * FROM audit_history WHERE org_id = ? AND session_id = ? AND id = ?",
+                        (org_id, session_id, entry_id),
+                    ).fetchone()
+                return self._entry(row)
+            except sqlite3.OperationalError:
+                if attempt == 1:
+                    self.initialize()
+                    continue
+                return None
+        return None
+
+    def latest(self, session_id: str, kind: str, *, org_id: int = 1) -> dict | None:
+        for attempt in (1, 2):
+            try:
+                with closing(self._connect()) as connection:
+                    row = connection.execute(
+                        """SELECT * FROM audit_history WHERE org_id = ? AND session_id = ? AND kind = ?
+                           ORDER BY id DESC LIMIT 1""", (org_id, session_id, kind),
+                    ).fetchone()
+                return self._entry(row)
+            except sqlite3.OperationalError:
+                if attempt == 1:
+                    self.initialize()
+                    continue
+                return None
+        return None
 
     @staticmethod
     def _entry(row: sqlite3.Row | None) -> dict | None:
         if row is None:
             return None
         entry = dict(row)
-        del entry["session_id"]
+        entry.pop("session_id", None)
+        entry.pop("org_id", None)
         entry["payload"] = json.loads(entry["payload"])
         return entry
 
 
 # ---------------------------------------------------------------- continuous monitoring
 
-def add_monitored(domain: str) -> bool:
-    return _execute("INSERT OR IGNORE INTO monitored_domains (domain, added_at) VALUES (?, ?)",
-                    (domain, _now())) is not None
+def add_monitored(domain: str, *, org_id: int = 1) -> bool:
+    return _execute("INSERT OR IGNORE INTO monitored_domains (org_id, domain, added_at) VALUES (?, ?, ?)",
+                    (org_id, domain, _now())) is not None
 
 
-def remove_monitored(domain: str) -> bool:
-    return _execute("DELETE FROM monitored_domains WHERE domain = ?", (domain,)) is not None
+def remove_monitored(domain: str, *, org_id: int = 1) -> bool:
+    return _execute("DELETE FROM monitored_domains WHERE org_id = ? AND domain = ?", (org_id, domain)) is not None
 
 
-def list_monitored() -> list[str]:
-    rows = _execute("SELECT domain FROM monitored_domains ORDER BY domain", fetch="all") or []
+def list_monitored(*, org_id: int = 1) -> list[str]:
+    rows = _execute("SELECT domain FROM monitored_domains WHERE org_id = ? ORDER BY domain", (org_id,), fetch="all") or []
     return [r["domain"] for r in rows]
+
+
+def list_all_monitored() -> list[tuple[int, str]]:
+    rows = _execute("SELECT org_id, domain FROM monitored_domains ORDER BY org_id, domain", fetch="all") or []
+    return [(int(r["org_id"]), r["domain"]) for r in rows]
 
 
 # ---------------------------------------------------------------- watches (monitored domains with a schedule)
@@ -434,63 +765,78 @@ WATCH_FIELDS = ("domain", "added_at", "label", "interval_seconds", "enabled", "n
 
 def _watch(r) -> dict:
     d = {k: r[k] for k in WATCH_FIELDS}
+    d["org_id"] = int(r["org_id"]) if "org_id" in r.keys() else 1
     d["enabled"] = bool(d["enabled"])
     d["lookalikes_enabled"] = bool(d["lookalikes_enabled"])
     d["consecutive_failures"] = d["consecutive_failures"] or 0
     return d
 
 
-def add_watch(domain: str, label: str | None, interval_seconds: int | None, lookalikes: bool = False) -> bool:
+def add_watch(domain: str, label: str | None, interval_seconds: int | None, lookalikes: bool = False,
+              *, org_id: int = 1) -> bool:
     """Insert a new watch. False if it already exists or the write failed."""
-    if get_watch(domain):
+    if get_watch(domain, org_id=org_id):
         return False
-    return _execute("INSERT INTO monitored_domains (domain, added_at, label, interval_seconds, enabled, "
-                    "lookalikes_enabled) VALUES (?, ?, ?, ?, 1, ?)",
-                    (domain, _now(), label, interval_seconds, int(bool(lookalikes)))) is not None
+    return _execute(
+        "INSERT INTO monitored_domains (org_id, domain, added_at, label, interval_seconds, enabled, "
+        "lookalikes_enabled) VALUES (?, ?, ?, ?, ?, 1, ?)",
+        (org_id, domain, _now(), label, interval_seconds, int(bool(lookalikes))),
+    ) is not None
 
 
-def get_watch(domain: str) -> dict | None:
-    r = _execute("SELECT * FROM monitored_domains WHERE domain = ?", (domain,), fetch="one")
+def get_watch(domain: str, *, org_id: int = 1) -> dict | None:
+    r = _execute("SELECT * FROM monitored_domains WHERE org_id = ? AND domain = ?", (org_id, domain), fetch="one")
     return _watch(r) if r else None
 
 
-def list_watches() -> list[dict]:
-    rows = _execute("SELECT * FROM monitored_domains ORDER BY domain", fetch="all") or []
+def list_watches(*, org_id: int = 1) -> list[dict]:
+    rows = _execute("SELECT * FROM monitored_domains WHERE org_id = ? ORDER BY domain", (org_id,), fetch="all") or []
     return [_watch(r) for r in rows]
 
 
-def update_watch(domain: str, **fields) -> bool:
-    """Set any of label, interval_seconds, enabled, next_run_at, lookalikes_enabled, lookalike_last_run_at."""
-    allowed = {k: v for k, v in fields.items() if k in ("label", "interval_seconds", "enabled", "next_run_at",
-                                                        "lookalikes_enabled", "lookalike_last_run_at")}
+def update_watch(domain: str, *, org_id: int = 1, **fields) -> bool:
+    """Set any of label, interval_seconds, enabled, next_run_at, last_status, last_error, lookalikes_enabled, lookalike_last_run_at."""
+    allowed = {k: v for k, v in fields.items() if k in (
+        "label", "interval_seconds", "enabled", "next_run_at", "last_status", "last_error",
+        "lookalikes_enabled", "lookalike_last_run_at",
+    )}
     if not allowed:
         return True
     sets = ", ".join(f"{k} = ?" for k in allowed)
-    return _execute(f"UPDATE monitored_domains SET {sets} WHERE domain = ?",
-                    (*[int(v) if isinstance(v, bool) else v for v in allowed.values()], domain)) is not None
+    return _execute(f"UPDATE monitored_domains SET {sets} WHERE org_id = ? AND domain = ?",
+                    (*[int(v) if isinstance(v, bool) else v for v in allowed.values()], org_id, domain)) is not None
 
 
-def due_watches(now: float, limit: int = 50) -> list[str]:
-    """Enabled, unclaimed watches whose next run is due; never-run and most overdue first."""
+def due_watches(now: float, limit: int = 50, *, org_id: int = 1) -> list[str]:
+    """Enabled, unclaimed watches in `org_id` whose next run is due; never-run and most overdue first."""
     rows = _execute(
-        "SELECT domain FROM monitored_domains WHERE enabled = 1 AND (next_run_at IS NULL OR next_run_at <= ?) "
-        "AND (claimed_until IS NULL OR claimed_until < ?) ORDER BY COALESCE(next_run_at, 0), domain LIMIT ?",
-        (now, now, limit), fetch="all") or []
+        "SELECT domain FROM monitored_domains WHERE org_id = ? AND enabled = 1 "
+        "AND (next_run_at IS NULL OR next_run_at <= ?) AND (claimed_until IS NULL OR claimed_until < ?) "
+        "ORDER BY COALESCE(next_run_at, 0), domain LIMIT ?",
+        (org_id, now, now, limit), fetch="all") or []
     return [r["domain"] for r in rows]
 
 
-def claim_watch(domain: str, now: float, hold_seconds: float, require_due: bool = True) -> bool:
-    """Atomically take the run lock. Only one process (or --reload twin) gets True for a given run.
-    require_due (scheduled runs): the watch must also still be due, so a process that read the due list
-    before another one finished the run cannot claim it again straight after the lock is released."""
+def due_watch_targets(now: float, limit: int = 50) -> list[tuple[int, str]]:
+    """Enabled, unclaimed watches across all organisations whose next run is due."""
+    rows = _execute(
+        "SELECT org_id, domain FROM monitored_domains WHERE enabled = 1 "
+        "AND (next_run_at IS NULL OR next_run_at <= ?) AND (claimed_until IS NULL OR claimed_until < ?) "
+        "ORDER BY COALESCE(next_run_at, 0), org_id, domain LIMIT ?",
+        (now, now, limit), fetch="all") or []
+    return [(int(r["org_id"]), r["domain"]) for r in rows]
+
+
+def claim_watch(domain: str, now: float, hold_seconds: float, require_due: bool = True, *, org_id: int = 1) -> bool:
+    """Atomically take the run lock for (org_id, domain)."""
     due = " AND (next_run_at IS NULL OR next_run_at <= ?)" if require_due else ""
     for attempt in (1, 2):
         try:
             with closing(_connect()) as conn:
                 cur = conn.execute(
                     "UPDATE monitored_domains SET claimed_until = ? "
-                    "WHERE domain = ? AND (claimed_until IS NULL OR claimed_until < ?)" + due,
-                    (now + hold_seconds, domain, now, *((now,) if require_due else ())))
+                    "WHERE org_id = ? AND domain = ? AND (claimed_until IS NULL OR claimed_until < ?)" + due,
+                    (now + hold_seconds, org_id, domain, now, *((now,) if require_due else ())))
                 conn.commit()
                 return cur.rowcount == 1
         except sqlite3.OperationalError as exc:
@@ -505,45 +851,61 @@ def claim_watch(domain: str, now: float, hold_seconds: float, require_due: bool 
 
 
 def finish_watch(domain: str, *, now: float, ok: bool, error: str | None, next_run_at: float,
-                 consecutive_failures: int) -> bool:
+                 consecutive_failures: int, org_id: int = 1) -> bool:
     """Record a run's outcome and release the lock."""
     return _execute(
         "UPDATE monitored_domains SET last_run_at = ?, last_status = ?, last_error = ?, consecutive_failures = ?, "
-        "next_run_at = ?, claimed_until = NULL WHERE domain = ?",
+        "next_run_at = ?, claimed_until = NULL WHERE org_id = ? AND domain = ?",
         (now, "ok" if ok else "error", None if ok else (error or "scan failed")[:300], consecutive_failures,
-         next_run_at, domain)) is not None
+         next_run_at, org_id, domain)) is not None
 
 
 def spread_overdue(now: float, window: float, rand) -> int:
     """At startup, reschedule overdue (or never-run) enabled watches across the next `window` seconds."""
-    rows = _execute("SELECT domain FROM monitored_domains WHERE enabled = 1 AND (next_run_at IS NULL OR next_run_at <= ?)",
-                    (now,), fetch="all") or []
+    rows = _execute(
+        "SELECT org_id, domain FROM monitored_domains WHERE enabled = 1 AND (next_run_at IS NULL OR next_run_at <= ?)",
+        (now,), fetch="all",
+    ) or []
     for r in rows:
-        _execute("UPDATE monitored_domains SET next_run_at = ? WHERE domain = ?", (now + rand() * window, r["domain"]))
+        _execute(
+            "UPDATE monitored_domains SET next_run_at = ? WHERE org_id = ? AND domain = ?",
+            (now + rand() * window, r["org_id"], r["domain"]),
+        )
     return len(rows)
 
 
-def ack_event(event_id: int) -> dict | None:
-    """Mark a change event acknowledged (keeps the first acknowledgement time). None if it does not exist."""
-    _execute("UPDATE change_events SET acknowledged_at = COALESCE(acknowledged_at, ?) WHERE id = ?", (_now(), event_id))
-    r = _execute("SELECT * FROM change_events WHERE id = ?", (event_id,), fetch="one")
+def ack_event(event_id: int, *, org_id: int | None = None) -> dict | None:
+    """Mark a change event acknowledged (scoped to `org_id` when provided). None if not found."""
+    if org_id is not None:
+        _execute(
+            "UPDATE change_events SET acknowledged_at = COALESCE(acknowledged_at, ?) WHERE id = ? AND org_id = ?",
+            (_now(), event_id, org_id),
+        )
+        r = _execute("SELECT * FROM change_events WHERE id = ? AND org_id = ?", (event_id, org_id), fetch="one")
+    else:
+        _execute("UPDATE change_events SET acknowledged_at = COALESCE(acknowledged_at, ?) WHERE id = ?", (_now(), event_id))
+        r = _execute("SELECT * FROM change_events WHERE id = ?", (event_id,), fetch="one")
     return _event(r) if r else None
 
 
-def scan_by_id(scan_id: int) -> dict | None:
-    r = _execute("SELECT * FROM scans WHERE id = ?", (scan_id,), fetch="one")
+def scan_by_id(scan_id: int, *, org_id: int | None = None) -> dict | None:
+    if org_id is not None:
+        r = _execute("SELECT * FROM scans WHERE id = ? AND org_id = ?", (scan_id, org_id), fetch="one")
+    else:
+        r = _execute("SELECT * FROM scans WHERE id = ?", (scan_id,), fetch="one")
     return _row(r, full=True) if r else None
 
 
-def save_events(events: list[dict]) -> int:
+def save_events(events: list[dict], *, org_id: int = 1) -> int:
     """Insert change events; returns how many were stored."""
     stored = 0
     for e in events:
         try:
+            ev_org = int(e.get("org_id") or org_id)
             rid = _execute(
-                "INSERT INTO change_events (domain, detected_at, type, severity, description, old_value, new_value, "
-                "scan_id, prev_scan_id, seeded) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (e["domain"], e.get("detected_at") or _now(), e["type"], e["severity"], e["description"],
+                "INSERT INTO change_events (org_id, domain, detected_at, type, severity, description, old_value, new_value, "
+                "scan_id, prev_scan_id, seeded) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (ev_org, e["domain"], e.get("detected_at") or _now(), e["type"], e["severity"], e["description"],
                  json.dumps(e.get("old_value"), default=str), json.dumps(e.get("new_value"), default=str),
                  e.get("scan_id"), e.get("prev_scan_id"), 1 if e.get("seeded") else 0))
         except (KeyError, TypeError, ValueError) as exc:
@@ -556,6 +918,7 @@ def save_events(events: list[dict]) -> int:
 
 def _event(r) -> dict:
     d = {k: r[k] for k in ("id", "domain", "detected_at", "type", "severity", "description", "scan_id", "prev_scan_id")}
+    d["org_id"] = int(r["org_id"]) if "org_id" in r.keys() else 1
     for k in ("old_value", "new_value"):
         try:
             d[k] = json.loads(r[k]) if r[k] is not None else None
@@ -567,9 +930,9 @@ def _event(r) -> dict:
 
 
 def list_events(domain: str | None = None, severities=None, since: str | None = None, until: str | None = None,
-                limit: int = 200) -> list[dict]:
-    """Change events newest first, filtered by domain, severities and an ISO 8601 UTC time range."""
-    sql, params = "SELECT * FROM change_events WHERE 1=1", []
+                limit: int = 200, *, org_id: int = 1) -> list[dict]:
+    """Change events newest first in `org_id`."""
+    sql, params = "SELECT * FROM change_events WHERE org_id = ?", [org_id]
     if domain:
         sql += " AND domain = ?"
         params.append(domain)
@@ -587,23 +950,29 @@ def list_events(domain: str | None = None, severities=None, since: str | None = 
     return [_event(r) for r in (_execute(sql, tuple(params), fetch="all") or [])]
 
 
-def domains_with_events_since(since: str) -> list[str]:
-    """Domains with at least one change event detected at or after `since` (ISO 8601 UTC)."""
-    rows = _execute("SELECT DISTINCT domain FROM change_events WHERE detected_at >= ? ORDER BY domain",
-                    (since,), fetch="all") or []
+def domains_with_events_since(since: str, *, org_id: int = 1) -> list[str]:
+    rows = _execute(
+        "SELECT DISTINCT domain FROM change_events WHERE org_id = ? AND detected_at >= ? ORDER BY domain",
+        (org_id, since), fetch="all",
+    ) or []
     return [r["domain"] for r in rows]
 
 
-def count_unack_events() -> int:
-    r = _execute("SELECT COUNT(*) AS n FROM change_events WHERE acknowledged_at IS NULL", fetch="one")
+def count_unack_events(*, org_id: int = 1) -> int:
+    r = _execute(
+        "SELECT COUNT(*) AS n FROM change_events WHERE org_id = ? AND acknowledged_at IS NULL",
+        (org_id,), fetch="one",
+    )
     return int(r["n"]) if r else 0
 
 
-def domains_changed_at_latest_scan() -> list[str]:
-    """Domains whose most recent scan produced at least one change event (posture changed since the previous scan)."""
+def domains_changed_at_latest_scan(*, org_id: int = 1) -> list[str]:
     rows = _execute(
-        "SELECT DISTINCT e.domain FROM change_events e JOIN (SELECT domain, MAX(id) AS mid FROM scans GROUP BY domain) m "
-        "ON e.domain = m.domain AND e.scan_id = m.mid ORDER BY e.domain", fetch="all") or []
+        "SELECT DISTINCT e.domain FROM change_events e "
+        "JOIN (SELECT domain, MAX(id) AS mid FROM scans WHERE org_id = ? GROUP BY domain) m "
+        "ON e.domain = m.domain AND e.scan_id = m.mid WHERE e.org_id = ? ORDER BY e.domain",
+        (org_id, org_id), fetch="all",
+    ) or []
     return [r["domain"] for r in rows]
 
 
@@ -612,40 +981,44 @@ def domains_changed_at_latest_scan() -> list[str]:
 LOOKALIKE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS lookalike_scans (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    domain       TEXT NOT NULL,           -- organizational domain that was checked
-    scanned_at   TEXT NOT NULL,           -- ISO 8601 UTC
+    org_id       INTEGER NOT NULL DEFAULT 1,
+    domain       TEXT NOT NULL,
+    scanned_at   TEXT NOT NULL,
     counts       TEXT NOT NULL DEFAULT '{}',
-    results_json TEXT NOT NULL            -- the full app.lookalike.scan() result, before marks
+    results_json TEXT NOT NULL,
+    seeded       INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS lookalike_scans_domain_time ON lookalike_scans (domain, scanned_at DESC);
 
 CREATE TABLE IF NOT EXISTS lookalike_marks (
+    org_id     INTEGER NOT NULL DEFAULT 1,
     domain     TEXT NOT NULL,
-    candidate  TEXT NOT NULL,             -- ASCII (punycode) form
+    candidate  TEXT NOT NULL,
     mark       TEXT NOT NULL CHECK (mark IN ('owned', 'known')),
     note       TEXT,
     created_at TEXT NOT NULL,
-    PRIMARY KEY (domain, candidate)
+    PRIMARY KEY (org_id, domain, candidate)
 );
 """
 
 
-def save_lookalike_scan(domain: str, result: dict, *, seeded: bool = False, scanned_at: str | None = None) -> int | None:
-    """seeded/scanned_at are only used by scripts/seed_lookalike.py to write marked demo history."""
+def save_lookalike_scan(domain: str, result: dict, *, seeded: bool = False, scanned_at: str | None = None,
+                        org_id: int = 1) -> int | None:
     try:
         payload = json.dumps(result, default=str, ensure_ascii=False)
         counts = json.dumps(result.get("counts") or {})
     except (TypeError, ValueError) as exc:
         log.error("could not serialise lookalike scan of %s: %s", domain, exc)
         return None
-    return _execute("INSERT INTO lookalike_scans (domain, scanned_at, counts, results_json, seeded) VALUES (?,?,?,?,?)",
-                    (domain, scanned_at or _now(), counts, payload, 1 if seeded else 0))
+    return _execute(
+        "INSERT INTO lookalike_scans (org_id, domain, scanned_at, counts, results_json, seeded) VALUES (?,?,?,?,?,?)",
+        (org_id, domain, scanned_at or _now(), counts, payload, 1 if seeded else 0),
+    )
 
 
-def latest_lookalike_scan(domain: str, real_only: bool = False) -> dict | None:
-    """Newest by scan time. real_only skips rows written by scripts/seed_lookalike.py."""
-    r = _execute("SELECT * FROM lookalike_scans WHERE domain = ?" + (" AND seeded = 0" if real_only else "") +
-                 " ORDER BY scanned_at DESC, id DESC LIMIT 1", (domain,), fetch="one")
+def latest_lookalike_scan(domain: str, real_only: bool = False, *, org_id: int = 1) -> dict | None:
+    r = _execute("SELECT * FROM lookalike_scans WHERE org_id = ? AND domain = ?" + (" AND seeded = 0" if real_only else "") +
+                 " ORDER BY scanned_at DESC, id DESC LIMIT 1", (org_id, domain), fetch="one")
     if not r:
         return None
     try:
@@ -656,47 +1029,43 @@ def latest_lookalike_scan(domain: str, real_only: bool = False) -> dict | None:
     return result
 
 
-def set_lookalike_mark(domain: str, candidate: str, mark: str, note: str | None) -> bool:
+def set_lookalike_mark(domain: str, candidate: str, mark: str, note: str | None, *, org_id: int = 1) -> bool:
     return _execute(
-        "INSERT INTO lookalike_marks (domain, candidate, mark, note, created_at) VALUES (?,?,?,?,?) "
-        "ON CONFLICT(domain, candidate) DO UPDATE SET mark=excluded.mark, note=excluded.note",
-        (domain, candidate, mark, note, _now())) is not None
+        "INSERT INTO lookalike_marks (org_id, domain, candidate, mark, note, created_at) VALUES (?,?,?,?,?,?) "
+        "ON CONFLICT(org_id, domain, candidate) DO UPDATE SET mark=excluded.mark, note=excluded.note",
+        (org_id, domain, candidate, mark, note, _now())) is not None
 
 
-def remove_lookalike_mark(domain: str, candidate: str) -> bool:
-    """True if a mark existed and was removed."""
-    if not _execute("SELECT 1 FROM lookalike_marks WHERE domain = ? AND candidate = ?", (domain, candidate),
-                    fetch="one"):
+def remove_lookalike_mark(domain: str, candidate: str, *, org_id: int = 1) -> bool:
+    if not _execute("SELECT 1 FROM lookalike_marks WHERE org_id = ? AND domain = ? AND candidate = ?",
+                    (org_id, domain, candidate), fetch="one"):
         return False
-    return _execute("DELETE FROM lookalike_marks WHERE domain = ? AND candidate = ?", (domain, candidate)) is not None
+    return _execute("DELETE FROM lookalike_marks WHERE org_id = ? AND domain = ? AND candidate = ?",
+                    (org_id, domain, candidate)) is not None
 
 
-def lookalike_marks(domain: str) -> dict:
-    """{candidate (ASCII): {"mark", "note", "created_at"}} for one domain."""
-    rows = _execute("SELECT * FROM lookalike_marks WHERE domain = ?", (domain,), fetch="all") or []
+def lookalike_marks(domain: str, *, org_id: int = 1) -> dict:
+    rows = _execute("SELECT * FROM lookalike_marks WHERE org_id = ? AND domain = ?", (org_id, domain), fetch="all") or []
     return {r["candidate"]: {"mark": r["mark"], "note": r["note"], "created_at": r["created_at"]} for r in rows}
 
 
-def lookalike_report(domain: str) -> dict | None:
-    """The "Lookalike exposure" block for /report and the PDF: the latest stored lookalike scan of the
-    domain's organizational domain, with marks applied, if it is at most 7 days old; else None."""
+def lookalike_report(domain: str, *, org_id: int = 1) -> dict | None:
     from app.dmarc import organizational_domain
     from app.lookalike import apply_marks, report_section
     try:
         org = organizational_domain(domain)
-        stored = latest_lookalike_scan(org)
-        return report_section(apply_marks(stored, lookalike_marks(org))) if stored else None
-    except Exception as exc:   # a report must render even if this block cannot
+        stored = latest_lookalike_scan(org, org_id=org_id)
+        return report_section(apply_marks(stored, lookalike_marks(org, org_id=org_id))) if stored else None
+    except Exception as exc:
         log.error("lookalike report block for %s failed: %s", domain, exc)
         return None
 
 
-
-def last_stored_lookalike_scan(domain: str) -> dict | None:
-    """The most recently STORED lookalike scan (highest id, manual, scheduled or seeded), as
-    {"id", "scanned_at", "seeded", "result"}: what a scheduled scan is compared against. A seeded
-    row is back-dated but stored last, so the next scheduled scan compares against it."""
-    r = _execute("SELECT * FROM lookalike_scans WHERE domain = ? ORDER BY id DESC LIMIT 1", (domain,), fetch="one")
+def last_stored_lookalike_scan(domain: str, *, org_id: int = 1) -> dict | None:
+    r = _execute(
+        "SELECT * FROM lookalike_scans WHERE org_id = ? AND domain = ? ORDER BY id DESC LIMIT 1",
+        (org_id, domain), fetch="one",
+    )
     if not r:
         return None
     try:
@@ -706,32 +1075,38 @@ def last_stored_lookalike_scan(domain: str) -> dict | None:
     return {"id": r["id"], "scanned_at": r["scanned_at"], "seeded": bool(r["seeded"]), "result": result}
 
 
-def lookalike_mail_ready(domain: str) -> dict | None:
-    """MAIL-READY count of the latest stored lookalike scan (HIGH only; marked, defensive and likely-yours
-    names excluded), for the /dashboard tables. None if the domain was never checked."""
+def lookalike_mail_ready(domain: str, *, org_id: int = 1) -> dict | None:
     from app.dmarc import organizational_domain
     from app.lookalike import apply_marks, panel_counts
     try:
         org = organizational_domain(domain)
-        stored = latest_lookalike_scan(org)
+        stored = latest_lookalike_scan(org, org_id=org_id)
         if not stored:
             return None
-        return {"mail_ready": panel_counts(apply_marks(stored, lookalike_marks(org)))["mail"],
+        return {"mail_ready": panel_counts(apply_marks(stored, lookalike_marks(org, org_id=org_id)))["mail"],
                 "checked_at": stored.get("stored_at")}
     except Exception as exc:
         log.error("lookalike count for %s failed: %s", domain, exc)
         return None
 
 
-def latest_lookalike_overview() -> dict:
-    """Aggregate lookalike exposure across the latest stored lookalike scan per domain."""
+def latest_lookalike_overview(*, org_id: int = 1, verified_only: bool = False) -> dict:
     from app.lookalike import apply_marks, panel_counts
-    rows = _execute(
-        "SELECT s.* FROM lookalike_scans s "
-        "JOIN (SELECT domain, MAX(id) AS mid FROM lookalike_scans GROUP BY domain) m "
-        "ON s.id = m.mid ORDER BY s.scanned_at DESC, s.id DESC",
-        fetch="all",
-    ) or []
+    if verified_only:
+        rows = _execute(
+            "SELECT s.* FROM lookalike_scans s "
+            "JOIN (SELECT domain, MAX(id) AS mid FROM lookalike_scans WHERE org_id = ? GROUP BY domain) m ON s.id = m.mid "
+            "JOIN domains dom ON dom.org_id = s.org_id AND dom.name = s.domain AND dom.status = 'verified' "
+            "WHERE s.org_id = ? ORDER BY s.scanned_at DESC, s.id DESC",
+            (org_id, org_id), fetch="all",
+        ) or []
+    else:
+        rows = _execute(
+            "SELECT s.* FROM lookalike_scans s "
+            "JOIN (SELECT domain, MAX(id) AS mid FROM lookalike_scans WHERE org_id = ? GROUP BY domain) m "
+            "ON s.id = m.mid WHERE s.org_id = ? ORDER BY s.scanned_at DESC, s.id DESC",
+            (org_id, org_id), fetch="all",
+        ) or []
     total_mail = total_locked = total_checked = total_unresolved = 0
     per_domain = []
     for r in rows:
@@ -740,7 +1115,7 @@ def latest_lookalike_overview() -> dict:
         except ValueError:
             continue
         raw["stored_at"] = r["scanned_at"]
-        marked = apply_marks(raw, lookalike_marks(r["domain"]))
+        marked = apply_marks(raw, lookalike_marks(r["domain"], org_id=org_id))
         counts = panel_counts(marked)
         unresolved = int((marked.get("counts") or {}).get("unresolved") or 0)
         total_mail += counts["mail"]
@@ -780,15 +1155,448 @@ def latest_lookalike_overview() -> dict:
     }
 
 
+# ---------------------------------------------------------------- organisations, verified domains, RBAC & audit log
 
-# ---------------------------------------------------------------- authentication (local single-tenant)
+def _org_row(r) -> dict:
+    return {
+        "id": int(r["id"]),
+        "name": r["name"],
+        "slug": r["slug"],
+        "created_at": r["created_at"],
+        "updated_at": r["updated_at"],
+    }
+
+
+def create_org(name: str, slug: str) -> dict | None:
+    now = _now()
+    for attempt in (1, 2):
+        try:
+            with closing(_connect()) as conn:
+                cur = conn.execute(
+                    "INSERT INTO organizations (name, slug, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                    (name.strip(), slug.strip().lower(), now, now),
+                )
+                oid = cur.lastrowid
+                _seed_org_roles_conn(conn, oid)
+                conn.commit()
+                r = conn.execute("SELECT * FROM organizations WHERE id = ?", (oid,)).fetchone()
+                return _org_row(r) if r else None
+        except sqlite3.OperationalError as exc:
+            if attempt == 1 and "no such table" in str(exc) and init_db():
+                continue
+            log.error("db error: %s", exc)
+            return None
+        except sqlite3.Error as exc:
+            log.error("db error: %s", exc)
+            return None
+    return None
+
+
+def get_org(org_id: int) -> dict | None:
+    r = _execute("SELECT * FROM organizations WHERE id = ?", (org_id,), fetch="one")
+    return _org_row(r) if r else None
+
+
+def get_org_by_slug(slug: str) -> dict | None:
+    r = _execute("SELECT * FROM organizations WHERE slug = ? COLLATE NOCASE", (slug,), fetch="one")
+    return _org_row(r) if r else None
+
+
+def update_org_name(org_id: int, name: str) -> bool:
+    return _execute(
+        "UPDATE organizations SET name = ?, updated_at = ? WHERE id = ?",
+        (name.strip(), _now(), org_id),
+    ) is not None
+
+
+def _domain_row(r) -> dict:
+    return {
+        "id": int(r["id"]),
+        "org_id": int(r["org_id"]),
+        "name": r["name"].lower(),
+        "status": r["status"],
+        "verify_token": r["verify_token"],
+        "verified_at": r["verified_at"],
+        "last_checked_at": r["last_checked_at"],
+        "last_error": r["last_error"],
+        "seeded_demo": bool(r["seeded_demo"]),
+        "created_by": r["created_by"],
+        "created_at": r["created_at"],
+    }
+
+
+def add_org_domain(org_id: int, name: str, verify_token: str, *, status: str = "pending",
+                   seeded_demo: bool = False, created_by: int | None = None) -> tuple[dict | None, str | None]:
+    if status not in DOMAIN_STATUSES:
+        return None, "invalid domain status"
+    clean = name.strip().lower()
+    now = _now()
+    verified_at = now if status == "verified" else None
+    try:
+        with closing(_connect()) as conn:
+            cur = conn.execute(
+                "INSERT INTO domains (org_id, name, status, verify_token, verified_at, seeded_demo, created_by, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (org_id, clean, status, verify_token, verified_at, 1 if seeded_demo else 0, created_by, now),
+            )
+            conn.commit()
+            r = conn.execute("SELECT * FROM domains WHERE id = ?", (cur.lastrowid,)).fetchone()
+            return (_domain_row(r) if r else None, None)
+    except sqlite3.IntegrityError:
+        return None, "domain is already registered in this organisation"
+    except sqlite3.Error as exc:
+        log.error("db error adding domain %s: %s", clean, exc)
+        return None, "could not register domain"
+
+
+def upsert_verified_domain(org_id: int, name: str, *, seeded_demo: bool = False,
+                           verify_token: str | None = None) -> dict | None:
+    clean = name.strip().lower()
+    tok = verify_token or ("failsafe-verify=" + secrets.token_hex(24))
+    now = _now()
+    _execute(
+        "INSERT INTO domains (org_id, name, status, verify_token, verified_at, last_checked_at, seeded_demo, created_at) "
+        "VALUES (?, ?, 'verified', ?, ?, ?, ?, ?) "
+        "ON CONFLICT(org_id, name) DO UPDATE SET status='verified', "
+        "verified_at=COALESCE(domains.verified_at, excluded.verified_at), "
+        "last_checked_at=excluded.last_checked_at, last_error=NULL, seeded_demo=excluded.seeded_demo",
+        (org_id, clean, tok, now, now, 1 if seeded_demo else 0, now),
+    )
+    return get_org_domain(org_id, clean)
+
+
+def get_org_domain(org_id: int, name: str) -> dict | None:
+    r = _execute(
+        "SELECT * FROM domains WHERE org_id = ? AND name = ? COLLATE NOCASE",
+        (org_id, name.strip().lower()), fetch="one",
+    )
+    return _domain_row(r) if r else None
+
+
+def list_org_domains(org_id: int) -> list[dict]:
+    rows = _execute("SELECT * FROM domains WHERE org_id = ? ORDER BY name ASC", (org_id,), fetch="all") or []
+    return [_domain_row(r) for r in rows]
+
+
+def set_domain_verification(org_id: int, name: str, *, status: str, error: str | None = None) -> dict | None:
+    if status not in DOMAIN_STATUSES:
+        return None
+    clean = name.strip().lower()
+    now = _now()
+    if status == "verified":
+        _execute(
+            "UPDATE domains SET status = 'verified', verified_at = COALESCE(verified_at, ?), "
+            "last_checked_at = ?, last_error = NULL WHERE org_id = ? AND name = ? COLLATE NOCASE",
+            (now, now, org_id, clean),
+        )
+    else:
+        _execute(
+            "UPDATE domains SET status = ?, last_checked_at = ?, last_error = ? "
+            "WHERE org_id = ? AND name = ? COLLATE NOCASE",
+            (status, now, (error or "")[:300] or None, org_id, clean),
+        )
+    return get_org_domain(org_id, clean)
+
+
+def remove_org_domain(org_id: int, name: str) -> bool:
+    clean = name.strip().lower()
+    if not get_org_domain(org_id, clean):
+        return False
+    _execute("DELETE FROM monitored_domains WHERE org_id = ? AND domain = ? COLLATE NOCASE", (org_id, clean))
+    return _execute("DELETE FROM domains WHERE org_id = ? AND name = ? COLLATE NOCASE", (org_id, clean)) is not None
+
+
+def is_verified_org_domain(org_id: int, domain: str) -> bool:
+    r = _execute(
+        "SELECT 1 FROM domains WHERE org_id = ? AND name = ? COLLATE NOCASE AND status = 'verified'",
+        (org_id, (domain or "").strip().lower()), fetch="one",
+    )
+    return r is not None
+
+
+def is_verified_org_domain_or_subdomain(org_id: int, candidate_domain: str) -> bool:
+    """True if `candidate_domain` equals or is a subdomain of a `verified` domain in `org_id`."""
+    cand = (candidate_domain or "").strip().lower().rstrip(".")
+    if not cand:
+        return False
+    verified = [
+        r["name"].lower()
+        for r in (_execute("SELECT name FROM domains WHERE org_id = ? AND status = 'verified'", (org_id,), fetch="all") or [])
+    ]
+    return any(cand == vd or cand.endswith("." + vd) for vd in verified)
+
+
+def ensure_default_roles(org_id: int) -> list[dict]:
+    try:
+        with closing(_connect()) as conn:
+            _seed_org_roles_conn(conn, org_id)
+            conn.commit()
+    except sqlite3.Error as exc:
+        log.error("could not seed default roles for org %s: %s", org_id, exc)
+    return list_roles(org_id)
+
+
+def _role_dict(conn: sqlite3.Connection, r) -> dict:
+    perms = [
+        p["permission"]
+        for p in conn.execute("SELECT permission FROM role_permissions WHERE role_id = ? ORDER BY permission", (r["id"],)).fetchall()
+    ]
+    cnt_row = conn.execute("SELECT COUNT(*) AS n FROM users WHERE role_id = ?", (r["id"],)).fetchone()
+    return {
+        "id": int(r["id"]),
+        "org_id": int(r["org_id"]),
+        "name": r["name"],
+        "slug": r["slug"],
+        "description": r["description"],
+        "is_system": bool(r["is_system"]),
+        "permissions": perms,
+        "user_count": int(cnt_row["n"]) if cnt_row else 0,
+        "created_at": r["created_at"],
+        "updated_at": r["updated_at"],
+    }
+
+
+def list_roles(org_id: int) -> list[dict]:
+    try:
+        with closing(_connect()) as conn:
+            rows = conn.execute(
+                "SELECT * FROM roles WHERE org_id = ? ORDER BY is_system DESC, id ASC", (org_id,)
+            ).fetchall()
+            return [_role_dict(conn, r) for r in rows]
+    except sqlite3.Error as exc:
+        log.error("db error listing roles: %s", exc)
+        return []
+
+
+def get_role(org_id: int, role_id: int) -> dict | None:
+    try:
+        with closing(_connect()) as conn:
+            r = conn.execute("SELECT * FROM roles WHERE org_id = ? AND id = ?", (org_id, role_id)).fetchone()
+            return _role_dict(conn, r) if r else None
+    except sqlite3.Error:
+        return None
+
+
+def get_role_by_slug(org_id: int, slug: str) -> dict | None:
+    try:
+        with closing(_connect()) as conn:
+            r = conn.execute(
+                "SELECT * FROM roles WHERE org_id = ? AND slug = ? COLLATE NOCASE", (org_id, slug),
+            ).fetchone()
+            return _role_dict(conn, r) if r else None
+    except sqlite3.Error:
+        return None
+
+
+def create_role(org_id: int, name: str, slug: str, description: str, permissions: tuple[str, ...]) -> tuple[dict | None, str | None]:
+    now = _now()
+    try:
+        with closing(_connect()) as conn:
+            cur = conn.execute(
+                "INSERT INTO roles (org_id, name, slug, description, is_system, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, 0, ?, ?)",
+                (org_id, name.strip(), slug.strip().lower(), (description or "").strip()[:300], now, now),
+            )
+            rid = cur.lastrowid
+            for p in permissions:
+                conn.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)", (rid, p))
+            conn.commit()
+            r = conn.execute("SELECT * FROM roles WHERE id = ?", (rid,)).fetchone()
+            return (_role_dict(conn, r) if r else None, None)
+    except sqlite3.IntegrityError:
+        return None, "a role with that name already exists in this organisation"
+    except sqlite3.Error as exc:
+        log.error("db error creating role: %s", exc)
+        return None, "could not create role"
+
+
+def update_role(org_id: int, role_id: int, *, name: str | None = None, description: str | None = None,
+                permissions: tuple[str, ...] | None = None) -> tuple[dict | None, str | None]:
+    now = _now()
+    try:
+        with closing(_connect()) as conn:
+            r = conn.execute("SELECT * FROM roles WHERE org_id = ? AND id = ?", (org_id, role_id)).fetchone()
+            if not r:
+                return None, "role not found"
+            if r["slug"] == "org_owner" and permissions is not None and not ALL_PERMISSIONS_SET.issubset(set(permissions)):
+                return None, "Org owner role must retain all permissions"
+            new_name = name.strip() if (name is not None and not r["is_system"]) else r["name"]
+            new_desc = description.strip()[:300] if description is not None else r["description"]
+            conn.execute(
+                "UPDATE roles SET name = ?, description = ?, updated_at = ? WHERE id = ?",
+                (new_name, new_desc, now, role_id),
+            )
+            if permissions is not None:
+                conn.execute("DELETE FROM role_permissions WHERE role_id = ?", (role_id,))
+                for p in permissions:
+                    conn.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)", (role_id, p))
+            conn.commit()
+            updated = conn.execute("SELECT * FROM roles WHERE id = ?", (role_id,)).fetchone()
+            return (_role_dict(conn, updated) if updated else None, None)
+    except sqlite3.IntegrityError:
+        return None, "a role with that name already exists"
+    except sqlite3.Error as exc:
+        log.error("db error updating role: %s", exc)
+        return None, "could not update role"
+
+
+def delete_role(org_id: int, role_id: int) -> tuple[bool, str | None]:
+    try:
+        with closing(_connect()) as conn:
+            r = conn.execute("SELECT * FROM roles WHERE org_id = ? AND id = ?", (org_id, role_id)).fetchone()
+            if not r:
+                return False, "role not found"
+            if r["is_system"]:
+                return False, "default system roles cannot be deleted"
+            used = conn.execute("SELECT COUNT(*) AS n FROM users WHERE role_id = ?", (role_id,)).fetchone()
+            if used and int(used["n"]) > 0:
+                return False, "reassign users before deleting this role"
+            conn.execute("DELETE FROM roles WHERE id = ?", (role_id,))
+            conn.commit()
+            return True, None
+    except sqlite3.Error as exc:
+        log.error("db error deleting role: %s", exc)
+        return False, "could not delete role"
+
+
+def user_permissions(user_id: int) -> frozenset[str]:
+    rows = _execute(
+        "SELECT rp.permission FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id WHERE u.id = ?",
+        (user_id,), fetch="all",
+    ) or []
+    return frozenset(r["permission"] for r in rows)
+
+
+def count_active_owners(org_id: int, *, exclude_user_id: int | None = None) -> int:
+    """Count active (disabled=0) users in `org_id` whose role grants every permission in ALL_PERMISSIONS_SET."""
+    try:
+        with closing(_connect()) as conn:
+            users = conn.execute(
+                "SELECT id, role_id FROM users WHERE org_id = ? AND COALESCE(disabled, 0) = 0",
+                (org_id,),
+            ).fetchall()
+            owner_roles: set[int] = set()
+            for r in conn.execute("SELECT id FROM roles WHERE org_id = ?", (org_id,)).fetchall():
+                perms = {
+                    p["permission"]
+                    for p in conn.execute("SELECT permission FROM role_permissions WHERE role_id = ?", (r["id"],)).fetchall()
+                }
+                if ALL_PERMISSIONS_SET.issubset(perms):
+                    owner_roles.add(int(r["id"]))
+            return sum(
+                1 for u in users
+                if u["role_id"] in owner_roles and (exclude_user_id is None or int(u["id"]) != exclude_user_id)
+            )
+    except sqlite3.Error:
+        return 0
+
+
+_AUDIT_REDACT_SUBSTRS = ("password", "secret", "token", "csrf", "hash", "cookie")
+
+
+def _sanitize_audit_detail(detail: dict | None) -> str:
+    if not isinstance(detail, dict):
+        return "{}"
+    clean = {}
+    for k, v in detail.items():
+        ks = str(k)
+        if any(sub in ks.lower() for sub in _AUDIT_REDACT_SUBSTRS):
+            continue
+        clean[ks] = v
+    try:
+        return json.dumps(clean, default=str, ensure_ascii=False)[:4000]
+    except (TypeError, ValueError):
+        return "{}"
+
+
+def append_audit_log(
+    org_id: int | None,
+    actor_user_id: int | None,
+    actor_email: str | None,
+    action: str,
+    *,
+    target_type: str | None = None,
+    target_id: str | None = None,
+    ip_address: str | None = None,
+    detail: dict | None = None,
+) -> int | None:
+    return _execute(
+        "INSERT INTO audit_log (org_id, actor_user_id, actor_email, action, target_type, target_id, ip_address, detail_json, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            org_id,
+            actor_user_id,
+            (actor_email or "")[:160] or None,
+            action[:80],
+            (target_type or "")[:40] or None,
+            (str(target_id)[:160] if target_id is not None else None),
+            (ip_address or "")[:64] or None,
+            _sanitize_audit_detail(detail),
+            _now(),
+        ),
+    )
+
+
+def list_audit_log(
+    org_id: int,
+    *,
+    action: str | None = None,
+    actor_email: str | None = None,
+    target_type: str | None = None,
+    limit: int = 200,
+) -> list[dict]:
+    act = action.strip() if action and action.strip() else None
+    actor = actor_email.strip() if actor_email and actor_email.strip() else None
+    ttype = target_type.strip() if target_type and target_type.strip() else None
+    cap = max(1, min(int(limit), 500))
+    rows = _execute(
+        "SELECT * FROM audit_log WHERE org_id = ? "
+        "AND (? IS NULL OR action = ?) "
+        "AND (? IS NULL OR actor_email = ? COLLATE NOCASE) "
+        "AND (? IS NULL OR target_type = ?) "
+        "ORDER BY id DESC LIMIT ?",
+        (org_id, act, act, actor, actor, ttype, ttype, cap),
+        fetch="all",
+    ) or []
+    out = []
+    for r in rows:
+        try:
+            det = json.loads(r["detail_json"] or "{}")
+        except ValueError:
+            det = {}
+        out.append({
+            "id": int(r["id"]),
+            "org_id": r["org_id"],
+            "actor_user_id": r["actor_user_id"],
+            "actor_email": r["actor_email"],
+            "action": r["action"],
+            "target_type": r["target_type"],
+            "target_id": r["target_id"],
+            "ip_address": r["ip_address"],
+            "detail": det,
+            "created_at": r["created_at"],
+        })
+    return out
+
+
+# ---------------------------------------------------------------- authentication & org users
 
 AUTH_SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    org_id               INTEGER NOT NULL DEFAULT 1,
+    email                TEXT COLLATE NOCASE,
     username             TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    display_name         TEXT NOT NULL DEFAULT '',
+    role_id              INTEGER,
     password_hash        TEXT NOT NULL,
     must_change_password INTEGER NOT NULL DEFAULT 0,
+    disabled             INTEGER NOT NULL DEFAULT 0,
+    invite_token_hash    TEXT,
+    invite_expires_at    REAL,
+    auth_provider        TEXT NOT NULL DEFAULT 'local',
+    external_subject     TEXT,
+    mfa_enabled          INTEGER NOT NULL DEFAULT 0,
     created_at           TEXT NOT NULL,
     updated_at           TEXT NOT NULL,
     last_login_at        TEXT
@@ -856,8 +1664,14 @@ def reset_demo_data() -> bool:
                 DELETE FROM lookalike_scans;
                 DELETE FROM lookalike_marks;
                 DELETE FROM login_attempts;
+                DELETE FROM domains WHERE seeded_demo = 1;
                 """
             )
+            has_hist = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'audit_history'"
+            ).fetchone()
+            if has_hist:
+                conn.execute("DELETE FROM audit_history")
             has_seq = conn.execute(
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'"
             ).fetchone()
@@ -897,10 +1711,17 @@ def sync_auth_from(source_path: str) -> bool:
             ).fetchone()
             if not has_users:
                 return False
-            src_users = src.execute(
-                "SELECT username, password_hash, must_change_password, created_at, updated_at, last_login_at "
-                "FROM users WHERE must_change_password = 0 ORDER BY updated_at DESC, id ASC"
-            ).fetchall()
+            src_cols = {row[1] for row in src.execute("PRAGMA table_info(users)")}
+            if "email" in src_cols:
+                src_users = src.execute(
+                    "SELECT username, email, password_hash, must_change_password, created_at, updated_at, last_login_at "
+                    "FROM users WHERE must_change_password = 0 ORDER BY updated_at DESC, id ASC"
+                ).fetchall()
+            else:
+                src_users = src.execute(
+                    "SELECT username, NULL AS email, password_hash, must_change_password, created_at, updated_at, last_login_at "
+                    "FROM users WHERE must_change_password = 0 ORDER BY updated_at DESC, id ASC"
+                ).fetchall()
             if not src_users:
                 return False
             src_newest = max((u["updated_at"] or "" for u in src_users), default="")
@@ -926,23 +1747,27 @@ def sync_auth_from(source_path: str) -> bool:
                     "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                     (src_secret["value"],),
                 )
+            rmap = _seed_org_roles_conn(dst, 1)
             if dst_cnt == 1 and len(src_users) == 1:
                 u0 = src_users[0]
+                em0 = u0["email"] or (u0["username"] if "@" in u0["username"] else f"{u0['username']}@setup.failsafe.internal")
                 dst.execute(
-                    "UPDATE users SET username = ?, password_hash = ?, must_change_password = 0, "
+                    "UPDATE users SET username = ?, email = ?, password_hash = ?, must_change_password = 0, "
                     "updated_at = ?, last_login_at = ? WHERE id = (SELECT id FROM users ORDER BY id ASC LIMIT 1)",
-                    (u0["username"], u0["password_hash"], u0["updated_at"], u0["last_login_at"]),
+                    (u0["username"], em0, u0["password_hash"], u0["updated_at"], u0["last_login_at"]),
                 )
             else:
-                for u in src_users:
+                for idx, u in enumerate(src_users):
+                    em = u["email"] or (u["username"] if "@" in u["username"] else f"{u['username']}@setup.failsafe.internal")
+                    rid = rmap["org_owner"] if idx == 0 else rmap["read_only"]
                     dst.execute(
                         "INSERT INTO users "
-                        "(username, password_hash, must_change_password, created_at, updated_at, last_login_at) "
-                        "VALUES (?, ?, 0, ?, ?, ?) "
+                        "(org_id, email, username, role_id, password_hash, must_change_password, created_at, updated_at, last_login_at) "
+                        "VALUES (1, ?, ?, ?, ?, 0, ?, ?, ?) "
                         "ON CONFLICT(username) DO UPDATE SET "
                         "password_hash = excluded.password_hash, must_change_password = 0, "
                         "updated_at = excluded.updated_at, last_login_at = excluded.last_login_at",
-                        (u["username"], u["password_hash"], u["created_at"], u["updated_at"], u["last_login_at"]),
+                        (em, u["username"], rid, u["password_hash"], u["created_at"], u["updated_at"], u["last_login_at"]),
                     )
             dst.commit()
         return user_count() > 0
@@ -952,45 +1777,229 @@ def sync_auth_from(source_path: str) -> bool:
 
 
 def _user_row(r) -> dict:
+    keys = r.keys()
     return {
-        "id": r["id"],
+        "id": int(r["id"]),
+        "org_id": int(r["org_id"]) if ("org_id" in keys and r["org_id"] is not None) else 1,
+        "email": r["email"] if "email" in keys else None,
         "username": r["username"],
+        "display_name": r["display_name"] if ("display_name" in keys and r["display_name"]) else "",
+        "role_id": int(r["role_id"]) if ("role_id" in keys and r["role_id"] is not None) else None,
         "password_hash": r["password_hash"],
         "must_change_password": bool(r["must_change_password"]),
+        "disabled": bool(r["disabled"]) if "disabled" in keys else False,
+        "invite_expires_at": r["invite_expires_at"] if "invite_expires_at" in keys else None,
+        "auth_provider": r["auth_provider"] if "auth_provider" in keys else "local",
+        "mfa_enabled": bool(r["mfa_enabled"]) if "mfa_enabled" in keys else False,
         "created_at": r["created_at"],
         "updated_at": r["updated_at"],
         "last_login_at": r["last_login_at"],
     }
 
 
-def user_count() -> int:
-    r = _execute("SELECT COUNT(*) AS n FROM users", fetch="one")
+def user_count(*, org_id: int | None = None) -> int:
+    if org_id is not None:
+        r = _execute("SELECT COUNT(*) AS n FROM users WHERE org_id = ?", (org_id,), fetch="one")
+    else:
+        r = _execute("SELECT COUNT(*) AS n FROM users", fetch="one")
     return int(r["n"]) if r else 0
 
 
-def get_user_by_id(user_id: int) -> dict | None:
-    r = _execute("SELECT * FROM users WHERE id = ?", (user_id,), fetch="one")
+def get_user_by_id(user_id: int, *, org_id: int | None = None) -> dict | None:
+    if org_id is not None:
+        r = _execute("SELECT * FROM users WHERE id = ? AND org_id = ?", (user_id, org_id), fetch="one")
+    else:
+        r = _execute("SELECT * FROM users WHERE id = ?", (user_id,), fetch="one")
     return _user_row(r) if r else None
 
 
 def get_user_by_username(username: str) -> dict | None:
-    r = _execute("SELECT * FROM users WHERE username = ? COLLATE NOCASE", (username,), fetch="one")
+    clean = (username or "").strip()
+    if not clean:
+        return None
+    r = _execute(
+        "SELECT * FROM users WHERE username = ? COLLATE NOCASE OR email = ? COLLATE NOCASE LIMIT 1",
+        (clean, clean), fetch="one",
+    )
     return _user_row(r) if r else None
 
 
-def create_user(username: str, password_hash: str, *, must_change_password: bool = False) -> dict | None:
+def get_user_by_email(email: str) -> dict | None:
+    clean = (email or "").strip().lower()
+    if not clean:
+        return None
+    r = _execute("SELECT * FROM users WHERE email = ? COLLATE NOCASE", (clean,), fetch="one")
+    return _user_row(r) if r else None
+
+
+def list_org_users(org_id: int) -> list[dict]:
+    rows = _execute(
+        "SELECT u.id, u.org_id, u.email, u.username, u.display_name, u.role_id, u.must_change_password, "
+        "u.disabled, u.auth_provider, u.mfa_enabled, u.created_at, u.updated_at, u.last_login_at, "
+        "r.name AS role_name, r.slug AS role_slug "
+        "FROM users u LEFT JOIN roles r ON r.id = u.role_id WHERE u.org_id = ? ORDER BY u.id ASC",
+        (org_id,), fetch="all",
+    ) or []
+    return [
+        {
+            "id": int(r["id"]),
+            "org_id": int(r["org_id"]),
+            "email": r["email"] or r["username"],
+            "username": r["username"],
+            "display_name": r["display_name"] or "",
+            "role_id": int(r["role_id"]) if r["role_id"] is not None else None,
+            "role_name": r["role_name"] or "Unassigned",
+            "role_slug": r["role_slug"] or "",
+            "must_change_password": bool(r["must_change_password"]),
+            "disabled": bool(r["disabled"]),
+            "auth_provider": r["auth_provider"] or "local",
+            "mfa_enabled": bool(r["mfa_enabled"]),
+            "created_at": r["created_at"],
+            "updated_at": r["updated_at"],
+            "last_login_at": r["last_login_at"],
+        }
+        for r in rows
+    ]
+
+
+def create_user(
+    username: str,
+    password_hash: str,
+    *,
+    must_change_password: bool = False,
+    org_id: int = 1,
+    email: str | None = None,
+    display_name: str = "",
+    role_id: int | None = None,
+    role_slug: str | None = None,
+    invite_token_hash: str | None = None,
+    invite_expires_at: float | None = None,
+) -> dict | None:
+    init_db()
     now = _now()
+    clean_user = username.strip()
+    clean_email = (email.strip().lower() if email else (clean_user.lower() if "@" in clean_user else f"{clean_user.lower()}@setup.failsafe.internal"))
+    if role_id is None:
+        target_slug = role_slug or ("org_owner" if user_count(org_id=org_id) == 0 else "read_only")
+        role_obj = get_role_by_slug(org_id, target_slug)
+        if not role_obj:
+            ensure_default_roles(org_id)
+            role_obj = get_role_by_slug(org_id, target_slug)
+        role_id = role_obj["id"] if role_obj else None
     rid = _execute(
-        "INSERT INTO users (username, password_hash, must_change_password, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?)",
-        (username, password_hash, 1 if must_change_password else 0, now, now),
+        "INSERT INTO users (org_id, email, username, display_name, role_id, password_hash, must_change_password, "
+        "disabled, invite_token_hash, invite_expires_at, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
+        (org_id, clean_email, clean_user, display_name.strip()[:80], role_id, password_hash,
+         1 if must_change_password else 0, invite_token_hash, invite_expires_at, now, now),
     )
     return get_user_by_id(rid) if rid is not None else None
 
 
+def create_org_user(
+    org_id: int,
+    email: str,
+    display_name: str,
+    password_hash: str,
+    *,
+    role_id: int | None = None,
+    must_change_password: bool = True,
+    invite_token_hash: str | None = None,
+    invite_expires_at: float | None = None,
+) -> tuple[dict | None, str | None]:
+    clean_email = (email or "").strip().lower()
+    if role_id is None:
+        ro = get_role_by_slug(org_id, "read_only")
+        if not ro:
+            ensure_default_roles(org_id)
+            ro = get_role_by_slug(org_id, "read_only")
+        role_id = ro["id"] if ro else None
+    now = _now()
+    try:
+        with closing(_connect()) as conn:
+            cur = conn.execute(
+                "INSERT INTO users (org_id, email, username, display_name, role_id, password_hash, "
+                "must_change_password, disabled, invite_token_hash, invite_expires_at, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
+                (org_id, clean_email, clean_email, (display_name or "").strip()[:80], role_id, password_hash,
+                 1 if must_change_password else 0, invite_token_hash, invite_expires_at, now, now),
+            )
+            conn.commit()
+            u = get_user_by_id(cur.lastrowid, org_id=org_id)
+            return u, None
+    except sqlite3.IntegrityError:
+        return None, "an account with that email already exists"
+    except sqlite3.Error as exc:
+        log.error("db error creating org user: %s", exc)
+        return None, "could not create user"
+
+
+def set_user_disabled(org_id: int, user_id: int, disabled: bool) -> bool:
+    try:
+        with closing(_connect()) as conn:
+            cur = conn.execute(
+                "UPDATE users SET disabled = ?, updated_at = ? WHERE id = ? AND org_id = ?",
+                (1 if disabled else 0, _now(), user_id, org_id),
+            )
+            if cur.rowcount != 1:
+                return False
+            if disabled:
+                conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (user_id,))
+            conn.commit()
+            return True
+    except sqlite3.Error as exc:
+        log.error("db error toggling user disabled: %s", exc)
+        return False
+
+
+def set_user_role(org_id: int, user_id: int, role_id: int) -> bool:
+    return _execute(
+        "UPDATE users SET role_id = ?, updated_at = ? WHERE id = ? AND org_id = ?",
+        (role_id, _now(), user_id, org_id),
+    ) is not None
+
+
+def reset_org_user_password(org_id: int, user_id: int, password_hash: str, *,
+                            invite_token_hash: str | None = None, invite_expires_at: float | None = None) -> bool:
+    try:
+        with closing(_connect()) as conn:
+            cur = conn.execute(
+                "UPDATE users SET password_hash = ?, must_change_password = 1, invite_token_hash = ?, "
+                "invite_expires_at = ?, updated_at = ? WHERE id = ? AND org_id = ?",
+                (password_hash, invite_token_hash, invite_expires_at, _now(), user_id, org_id),
+            )
+            if cur.rowcount != 1:
+                return False
+            conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (user_id,))
+            conn.commit()
+            return True
+    except sqlite3.Error as exc:
+        log.error("db error resetting user password: %s", exc)
+        return False
+
+
+def get_user_by_invite_hash(token_hash: str, *, now: float) -> dict | None:
+    if not token_hash:
+        return None
+    r = _execute(
+        "SELECT * FROM users WHERE invite_token_hash = ? AND invite_expires_at > ? AND COALESCE(disabled, 0) = 0",
+        (token_hash, now), fetch="one",
+    )
+    return _user_row(r) if r else None
+
+
+def consume_invite(user_id: int, password_hash: str) -> bool:
+    return _execute(
+        "UPDATE users SET password_hash = ?, must_change_password = 0, invite_token_hash = NULL, "
+        "invite_expires_at = NULL, updated_at = ? WHERE id = ?",
+        (password_hash, _now(), user_id),
+    ) is not None
+
+
 def update_user_password(user_id: int, password_hash: str, *, must_change_password: bool = False) -> bool:
     return _execute(
-        "UPDATE users SET password_hash = ?, must_change_password = ?, updated_at = ? WHERE id = ?",
+        "UPDATE users SET password_hash = ?, must_change_password = ?, invite_token_hash = NULL, "
+        "invite_expires_at = NULL, updated_at = ? WHERE id = ?",
         (password_hash, 1 if must_change_password else 0, _now(), user_id),
     ) is not None
 
@@ -1018,6 +2027,23 @@ def update_user_username(user_id: int, new_username: str) -> tuple[bool, str | N
     return False, "could not update username"
 
 
+def update_user_email(user_id: int, new_email: str) -> tuple[bool, str | None]:
+    clean = new_email.strip().lower()
+    try:
+        with closing(_connect()) as conn:
+            cur = conn.execute(
+                "UPDATE users SET email = ?, username = ?, updated_at = ? WHERE id = ?",
+                (clean, clean, _now(), user_id),
+            )
+            conn.commit()
+            return (cur.rowcount == 1, None if cur.rowcount == 1 else "account not found")
+    except sqlite3.IntegrityError:
+        return False, "email is already in use"
+    except sqlite3.Error as exc:
+        log.error("db error: %s", exc)
+        return False, "could not update email"
+
+
 def touch_user_login(user_id: int) -> bool:
     return _execute("UPDATE users SET last_login_at = ? WHERE id = ?", (_now(), user_id)) is not None
 
@@ -1033,18 +2059,33 @@ def create_auth_session(token_hash: str, user_id: int, csrf_token: str, *, now: 
 def get_auth_session(token_hash: str, *, now: float) -> dict | None:
     r = _execute(
         "SELECT s.token_hash, s.user_id, s.csrf_token, s.created_at, s.expires_at, s.last_seen_at, "
-        "u.username, u.must_change_password, u.last_login_at "
-        "FROM auth_sessions s JOIN users u ON u.id = s.user_id "
-        "WHERE s.token_hash = ? AND s.expires_at > ?",
+        "u.org_id, u.email, u.username, u.display_name, u.role_id, u.must_change_password, u.last_login_at, "
+        "o.name AS org_name, o.slug AS org_slug, rl.name AS role_name, rl.slug AS role_slug "
+        "FROM auth_sessions s "
+        "JOIN users u ON u.id = s.user_id "
+        "LEFT JOIN organizations o ON o.id = u.org_id "
+        "LEFT JOIN roles rl ON rl.id = u.role_id "
+        "WHERE s.token_hash = ? AND s.expires_at > ? AND COALESCE(u.disabled, 0) = 0",
         (token_hash, now),
         fetch="one",
     )
     if not r:
         return None
+    oid = int(r["org_id"]) if r["org_id"] is not None else 1
+    perms = user_permissions(int(r["user_id"]))
     return {
         "token_hash": r["token_hash"],
-        "user_id": r["user_id"],
+        "user_id": int(r["user_id"]),
+        "org_id": oid,
+        "org_name": r["org_name"] or "Default Organisation",
+        "org_slug": r["org_slug"] or "default-org",
+        "email": r["email"] or r["username"],
         "username": r["username"],
+        "display_name": r["display_name"] or "",
+        "role_id": int(r["role_id"]) if r["role_id"] is not None else None,
+        "role_name": r["role_name"] or "Read-only / Auditor",
+        "role_slug": r["role_slug"] or "read_only",
+        "permissions": perms,
         "must_change_password": bool(r["must_change_password"]),
         "last_login_at": r["last_login_at"],
         "csrf_token": r["csrf_token"],

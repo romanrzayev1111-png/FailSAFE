@@ -299,6 +299,9 @@
         </div>
         <div class="kf-list">
           <div class="kf-row"><span class="kf-k">Domain</span><span class="kf-v mono">{{ domain }}</span></div>
+          {% if domain_meta is defined and domain_meta and domain_meta.seeded_demo %}
+          <div class="kf-row"><span class="kf-k">Ownership</span><span class="kf-v">Demo-verified (seeded)</span></div>
+          {% endif %}
           <div class="kf-row"><span class="kf-k">Verdict</span><span class="kf-v" style="color:var(--{{ v_tone }}-tx)">{{ v_lbl }}</span></div>
           {% if reject_readiness is defined and reject_readiness %}
           <div class="kf-row"><span class="kf-k">Ready for p=reject?</span><span class="kf-v" style="color:var(--{{ 'sage' if reject_readiness.status in ('already_reject', 'ready') else 'mustard' }}-tx)">{{ reject_readiness.label }}</span></div>
@@ -331,8 +334,10 @@
             {% endfor %}
           </select>
           {% endif %}
+          {% if 'report.export' in (user_permissions or []) %}
           <a href="/api/report/pdf?domain={{ domain|urlencode }}{% if mismatch %}&amp;inventory=any{% endif %}" class="btn primary">Download PDF</a>
-          <button type="button" onclick="window.print()" class="btn">Print report</button>
+          {% endif %}
+          <button type="button" onclick="window.print()" class="btn{{ ' primary' if 'report.export' not in (user_permissions or []) }}">Print report</button>
           <a href="/domains/{{ domain|urlencode }}" class="btn">Open domain detail</a>
         </div>
         <p class="cap-12" style="margin:8px 0 0">Download PDF builds a standalone A4 document; Print uses browser page setup.</p>

@@ -48,7 +48,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, db, smtp_demo
+from app import auth, db, rbac, smtp_demo
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
 from app.dmarc import organizational_domain
 from app.lookalike import MARKS as LOOKALIKE_MARKS
@@ -197,16 +197,86 @@ def _pick_quick_domains(scored: list[dict], limit: int = 5) -> list[dict]:
     return picked
 
 
-def _nav_context() -> dict:
-    """Real sidebar badge counters & quick domain jump list for authenticated pages (never called on /login)."""
+def _actor(request: Request) -> tuple[int, dict | None, frozenset[str]]:
+    user = getattr(request.state, "user", None)
+    org_id = int(user["org_id"]) if (user and user.get("org_id")) else 1
+    perms = getattr(request.state, "permissions", None) or frozenset()
+    return org_id, user, perms
+
+
+def _client_ip_early(request: Request) -> str:
+    return request.client.host if request.client and request.client.host else "unknown"
+
+
+async def _audit(
+    request: Request,
+    action: str,
+    *,
+    target_type: str | None = None,
+    target_id: str | None = None,
+    detail: dict | None = None,
+    org_id: int | None = None,
+    actor_user_id: int | None = None,
+    actor_email: str | None = None,
+) -> None:
+    req_oid, user, _ = _actor(request)
+    oid = org_id if org_id is not None else (req_oid if user else None)
+    uid = actor_user_id if actor_user_id is not None else (user["id"] if user else None)
+    em = actor_email if actor_email is not None else ((user.get("email") or user.get("username")) if user else None)
+    await run_in_threadpool(
+        lambda: db.append_audit_log(
+            oid,
+            uid,
+            em,
+            action,
+            target_type=target_type,
+            target_id=target_id,
+            ip_address=_client_ip_early(request),
+            detail=detail,
+        )
+    )
+
+
+async def _require_perm(request: Request, permission: str) -> Response | None:
+    """Enforce a permission string strictly via request.state.permissions (never role names)."""
+    if auth.has_permission(request, permission):
+        return None
+    await _audit(
+        request,
+        "authz.denied",
+        target_type="route",
+        target_id=request.url.path,
+        detail={"permission": permission, "method": request.method},
+    )
+    hdrs = {k.lower(): v for k, v in request.headers.items()}
+    if auth._wants_json(request.url.path, hdrs) or request.method != "GET":
+        return JSONResponse({"error": f"permission '{permission}' required"}, status_code=403)
+    return _page(
+        request,
+        "forbidden.html",
+        {"required_permission": permission, "path": request.url.path},
+        status_code=403,
+    )
+
+
+def _domain_access_state(org_id: int, domain: str) -> str:
+    """Return 'verified', 'pending', 'failed', 'verification_lost', or 'not_in_org'."""
+    if db.is_verified_org_domain_or_subdomain(org_id, domain):
+        return "verified"
+    row = db.get_org_domain(org_id, domain) or db.get_org_domain(org_id, organizational_domain(domain))
+    return row["status"] if row else "not_in_org"
+
+
+def _nav_context(org_id: int = 1) -> dict:
+    """Real sidebar badge counters & quick domain jump list for `org_id` (never called on /login)."""
     try:
-        inv = db.latest_global_inventory()
+        inv = db.latest_global_inventory(org_id=org_id)
         unauth = int(((inv or {}).get("buckets") or {}).get("UNAUTHORIZED", {}).get("senders") or 0)
         senders_cnt = len((inv or {}).get("senders") or []) if inv and not inv.get("error") else 0
-        la = db.latest_lookalike_overview()
+        la = db.latest_lookalike_overview(org_id=org_id, verified_only=True)
         mail_ready = int(la.get("total_mail_ready") or 0)
-        unack = db.count_unack_events()
-        doms = db.portfolio(limit_domains=200)
+        unack = db.count_unack_events(org_id=org_id)
+        doms = db.portfolio(limit_domains=200, org_id=org_id, verified_only=True)
         scored = [d for d in doms if d.get("verdict")]
         scored.sort(key=lambda d: (_PORTFOLIO_RISK_ORDER.get(d["verdict"], 9), d.get("score") if d.get("score") is not None else 999, d["domain"]))
         default_dom = scored[0]["domain"] if scored else (doms[0]["domain"] if doms else "")
@@ -234,11 +304,12 @@ def _nav_context() -> dict:
 
 
 def _page(request, name, ctx=None, status_code=200):
-    user = getattr(request.state, "user", None)
-    nav_counts = _nav_context() if (user and name != "login.html") else None
+    org_id, user, perms = _actor(request)
+    nav_counts = _nav_context(org_id) if (user and name not in ("login.html", "invite.html")) else None
     base = {
         "product": "FailSafe",
         "current_user": user,
+        "user_permissions": perms,
         "csrf_token": getattr(request.state, "csrf_token", "") or "",
         "nav_counts": nav_counts,
     }
@@ -249,12 +320,12 @@ def _offline_fields(scan: dict) -> dict:
     return {"offline": bool(scan.get("offline")), "cached_at": scan.get("cached_at")}
 
 
-async def _scan_and_save(domain: str) -> tuple[dict, dict]:
-    """Collect + evaluate + persist. Returns (scan, verdict)."""
+async def _scan_and_save(domain: str, *, org_id: int = 1) -> tuple[dict, dict]:
+    """Collect + evaluate + persist for `org_id`. Returns (scan, verdict)."""
     scan = await run_in_threadpool(collect, domain)
     verdict = evaluate(scan)
     if not (offline_mode() and scan.get("error") and "not in the offline demo cache" in scan["error"]):
-        await run_in_threadpool(db.save_scan, domain, scan, verdict)
+        await run_in_threadpool(lambda: db.save_scan(domain, scan, verdict, org_id=org_id))
     return scan, verdict
 
 
@@ -291,11 +362,17 @@ async def unhandled(request: Request, exc: Exception):
 
 @app.get("/", response_class=HTMLResponse)
 async def overview_page(request: Request):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
     return _page(request, "overview.html", {"verdicts": VERDICTS})
 
 
 @app.get("/scan", response_class=HTMLResponse)
-async def legacy_scan_redirect(domain: str = ""):
+async def legacy_scan_redirect(request: Request, domain: str = ""):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
     raw = (domain or "").strip()
     if raw:
         return RedirectResponse(f"/domains/{quote(raw, safe='')}", status_code=302)
@@ -304,23 +381,35 @@ async def legacy_scan_redirect(domain: str = ""):
 
 @app.post("/api/scan")
 async def api_scan(request: Request):
+    denied = await _require_perm(request, "scan.run")
+    if denied:
+        return denied
     domain, raw, bad = await _json_domain(request, "scan")
     if bad:
         return bad
-    result, status, _entry = await _record_scan(domain, raw, request.state.audit_session)
+    org_id, _, _ = _actor(request)
+    if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, domain):
+        return JSONResponse(
+            {"error": f"'{domain}' is not a verified domain in your organisation. Add and verify it on Domains, or use Quick check."},
+            status_code=403,
+        )
+    result, status, _entry = await _record_scan(domain, raw, request.state.audit_session, org_id=org_id)
+    await _audit(request, "scan.run", target_type="domain", target_id=domain, detail={"verdict": result.get("verdict")})
     return JSONResponse(result, status_code=status)
 
 
-async def scan_domain(raw, session_id: str):
+async def scan_domain(raw, session_id: str, *, org_id: int = 1):
     domain, error = _domain_input(raw, "scan")
     if error:
         return {"error": error}, 400, None
-    return await _record_scan(domain, raw, session_id)
+    if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, domain):
+        return {"error": f"'{domain}' is not a verified domain in your organisation."}, 403, None
+    return await _record_scan(domain, raw, session_id, org_id=org_id)
 
 
-async def _record_scan(domain: str, raw: str, session_id: str):
+async def _record_scan(domain: str, raw: str, session_id: str, *, org_id: int = 1):
     started = time.monotonic()
-    scan, result = await _scan_and_save(domain)
+    scan, result = await _scan_and_save(domain, org_id=org_id)
     result["scan_ms"] = int((time.monotonic() - started) * 1000)
     result["scanned_domain"] = domain
     result["input"] = raw.strip()[:MAX_DOMAIN_INPUT]
@@ -330,8 +419,11 @@ async def _record_scan(domain: str, raw: str, session_id: str):
     result["spf_includes"] = spf_includes(scan.get("spf"))
     result["dkim_hints"] = {k["selector"]: h["name"] for k in ((scan.get("dkim") or {}).get("found") or [])
                             if (h := dkim_selector_hint(k.get("selector")))}
+    result["reject_readiness"] = reject_readiness(result, scan=scan)
     await run_in_threadpool(history.initialize)
-    entry = await run_in_threadpool(history.save, session_id, "scan", domain, result["verdict"] or "ERROR", result)
+    entry = await run_in_threadpool(
+        lambda: history.save(session_id, "scan", domain, result["verdict"] or "ERROR", result, org_id=org_id)
+    )
     return result, 502 if result["error"] else 200, entry
 
 
@@ -354,7 +446,7 @@ def parse_domain_list(value) -> list[str]:
 
 
 async def batch_scan(entries: list[str], collect_fn=None, timeout: float = BATCH_TIMEOUT_SECONDS,
-                     concurrency: int = BATCH_CONCURRENCY, save: bool = True) -> dict:
+                     concurrency: int = BATCH_CONCURRENCY, save: bool = True, *, org_id: int = 1) -> dict:
     """Scan many domains concurrently. A failing or slow domain becomes an error row; the batch never fails."""
     collect_fn = collect_fn or collect
     sem = asyncio.Semaphore(max(1, concurrency))
@@ -379,7 +471,7 @@ async def batch_scan(entries: list[str], collect_fn=None, timeout: float = BATCH
             scan = {"domain": domain, "error": "scan returned no data"}
         verdict = evaluate(scan)
         if save:
-            await run_in_threadpool(db.save_scan, domain, scan, verdict)
+            await run_in_threadpool(lambda: db.save_scan(domain, scan, verdict, org_id=org_id))
         row.update(verdict=verdict.get("verdict"), summary=verdict.get("summary"),
                    policy=db.describe_policy(scan.get("dmarc")), spf_state=db.describe_spf(scan.get("spf")),
                    dkim_state=db.describe_dkim(scan.get("dkim")),
@@ -398,6 +490,10 @@ async def batch_scan(entries: list[str], collect_fn=None, timeout: float = BATCH
 
 @app.post("/api/scan/batch")
 async def api_scan_batch(request: Request):
+    denied = await _require_perm(request, "scan.run")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     ctype = request.headers.get("content-type", "")
     try:
         if ctype.startswith("text/plain"):
@@ -413,9 +509,20 @@ async def api_scan_batch(request: Request):
     if len(entries) > BATCH_MAX_DOMAINS:
         return JSONResponse({"error": f"at most {BATCH_MAX_DOMAINS} domains per batch ({len(entries)} given)"},
                             status_code=400)
+    unverified = []
+    for raw in entries:
+        norm, err = normalize_domain(raw)
+        if not err and not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, norm):
+            unverified.append(norm)
+    if unverified:
+        return JSONResponse(
+            {"error": f"Batch scan requires verified organisation domains (unverified: {', '.join(unverified[:5])}). Use Quick check for external domains."},
+            status_code=403,
+        )
     started = time.monotonic()
-    result = await batch_scan(entries)
+    result = await batch_scan(entries, org_id=org_id)
     result["batch_ms"] = int((time.monotonic() - started) * 1000)
+    await _audit(request, "scan.batch", target_type="batch", detail={"count": len(entries)})
     return result
 
 
@@ -468,17 +575,17 @@ def _rua_summary(inv: dict | None) -> dict | None:
     }
 
 
-def _build_overview(range_key: str) -> dict:
+def _build_overview(range_key: str, *, org_id: int = 1) -> dict:
     now_ts = time.time()
     seconds = OVERVIEW_RANGES[range_key]
     since_iso = datetime.fromtimestamp(now_ts - seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     now_iso = datetime.fromtimestamp(now_ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    domains = db.portfolio()
+    domains = db.portfolio(org_id=org_id, verified_only=True)
     for d in domains:
-        d.update(_lookalike_cols(db.lookalike_mail_ready(d["domain"])))
+        d.update(_lookalike_cols(db.lookalike_mail_ready(d["domain"], org_id=org_id)))
     domains.sort(key=lambda d: (
-        _PORTFOLIO_RISK_ORDER.get(d["verdict"], 4),
+        _PORTFOLIO_RISK_ORDER.get(d["verdict"], 9),
         d["score"] if d.get("score") is not None else 999,
         d["domain"],
     ))
@@ -486,12 +593,12 @@ def _build_overview(range_key: str) -> dict:
     errors = sum(1 for d in domains if d["error"])
     scored = [d for d in domains if d.get("score") is not None and not d.get("error")]
     mean_score = round(sum(d["score"] for d in scored) / len(scored), 1) if scored else None
-    worst = min(scored, key=lambda d: (d["score"], _PORTFOLIO_RISK_ORDER.get(d["verdict"], 4), d["domain"])) if scored else None
+    worst = min(scored, key=lambda d: (d["score"], _PORTFOLIO_RISK_ORDER.get(d["verdict"], 9), d["domain"])) if scored else None
     worst_obj = {"domain": worst["domain"], "score": worst["score"], "verdict": worst["verdict"]} if worst else None
     last_scan_at = max((d["scanned_at"] for d in domains if d.get("scanned_at")), default=None)
 
     # Trend series: primary watched domain (worst posture first), else worst portfolio domain with >=2 scans
-    watches = db.list_watches()
+    watches = db.list_watches(org_id=org_id)
     watched_set = {w["domain"] for w in watches}
     trend_domain = None
     for d in domains:
@@ -509,7 +616,7 @@ def _build_overview(range_key: str) -> dict:
 
     trend = None
     if trend_domain:
-        raw_scans = list(reversed(db.scan_history_since(trend_domain, since_iso, limit=500)))
+        raw_scans = list(reversed(db.scan_history_since(trend_domain, since_iso, limit=500, org_id=org_id)))
         scored_scans = [s for s in raw_scans if s.get("score") is not None and not s.get("error")]
         sampled = _downsample_trend(scored_scans)
         prev_score = scored_scans[0]["score"] if scored_scans else None
@@ -535,18 +642,18 @@ def _build_overview(range_key: str) -> dict:
         }
 
     # Drift events filtered by selected range
-    events = db.list_events(since=since_iso, limit=200)
+    events = db.list_events(since=since_iso, limit=200, org_id=org_id)
     events.sort(key=lambda ev: (
         1 if ev.get("acknowledged_at") else 0,
         SEVERITIES.index(ev["severity"]) if ev["severity"] in SEVERITIES else 9,
         -int(datetime.strptime(ev["detected_at"], "%Y-%m-%dT%H:%M:%SZ").timestamp()),
     ))
     unack_in_range = [ev for ev in events if not ev.get("acknowledged_at")]
-    unack_total = db.count_unack_events()
+    unack_total = db.count_unack_events(org_id=org_id)
 
-    inv = db.latest_global_inventory()
+    inv = db.latest_global_inventory(org_id=org_id)
     rua = _rua_summary(inv)
-    lookalikes = db.latest_lookalike_overview()
+    lookalikes = db.latest_lookalike_overview(org_id=org_id, verified_only=True)
     default_report = worst_obj["domain"] if worst_obj else (domains[0]["domain"] if domains else "")
 
     return {
@@ -591,16 +698,24 @@ def _build_overview(range_key: str) -> dict:
 
 
 @app.get("/api/overview")
-async def api_overview(range: str = "24h"):
+async def api_overview(request: Request, range: str = "24h"):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
     key = (range or "24h").strip().lower()
     if key not in OVERVIEW_RANGES:
         return JSONResponse({"error": f"range must be one of {', '.join(OVERVIEW_RANGES)}"}, status_code=400)
-    return await run_in_threadpool(_build_overview, key)
+    org_id, _, _ = _actor(request)
+    return await run_in_threadpool(lambda: _build_overview(key, org_id=org_id))
 
 
 @app.get("/api/rua/latest")
-async def api_rua_latest():
-    inv = await run_in_threadpool(db.latest_global_inventory)
+async def api_rua_latest(request: Request):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    inv = await run_in_threadpool(lambda: db.latest_global_inventory(org_id=org_id))
     if inv and not inv.get("error"):
         total = int(inv.get("total_volume") or 0)
         passed = int(inv.get("pass_volume") or 0)
@@ -609,10 +724,15 @@ async def api_rua_latest():
 
 
 @app.get("/api/dashboard")
-async def api_dashboard():
-    domains = await run_in_threadpool(db.portfolio)
+async def api_dashboard(request: Request):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    domains = await run_in_threadpool(lambda: db.portfolio(org_id=org_id, verified_only=True))
     for d in domains:
-        d.update(_lookalike_cols(await run_in_threadpool(db.lookalike_mail_ready, d["domain"])))
+        dom = d["domain"]
+        d.update(_lookalike_cols(await run_in_threadpool(lambda dm=dom: db.lookalike_mail_ready(dm, org_id=org_id))))
     counts = {v: sum(1 for d in domains if d["verdict"] == v) for v in VERDICTS}
     return {"domains": domains, "counts": counts, "errors": sum(1 for d in domains if d["error"]),
             "offline": offline_info()}
@@ -622,11 +742,18 @@ async def api_dashboard():
 
 @app.get("/senders", response_class=HTMLResponse)
 async def senders(request: Request):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
     return _page(request, "senders.html")
 
 
 @app.post("/api/rua")
 async def api_rua(request: Request):
+    denied = await _require_perm(request, "rua.upload")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     try:
         async with request.form(max_files=MAX_UPLOAD_FILES) as form:
             uploads = [u for u in form.getlist("file") if hasattr(u, "read")]
@@ -638,11 +765,21 @@ async def api_rua(request: Request):
                     break
     except Exception:
         return JSONResponse({"error": "upload must be multipart/form-data with a 'file' field"}, status_code=400)
-    result, status, _entry = await analyze_rua(files, request.state.audit_session)
+    result, status, _entry = await analyze_rua(files, request.state.audit_session, org_id=org_id)
+    if status == 403:
+        await _audit(request, "rua.rejected", target_type="rua", detail={"reason": result.get("error")})
+    elif status == 200:
+        await _audit(
+            request,
+            "rua.upload",
+            target_type="rua",
+            target_id=",".join(result.get("policy_domains") or []),
+            detail={"total_volume": result.get("total_volume"), "files": len(files)},
+        )
     return JSONResponse(result, status_code=status)
 
 
-async def analyze_rua(files: list[tuple[str, bytes]], session_id: str, *, demo: bool = False):
+async def analyze_rua(files: list[tuple[str, bytes]], session_id: str, *, demo: bool = False, org_id: int = 1):
     if not files:
         return {"error": "choose a DMARC aggregate report (.xml, .xml.gz or .zip)"}, 400, None
     for name, data in files:
@@ -654,42 +791,92 @@ async def analyze_rua(files: list[tuple[str, bytes]], session_id: str, *, demo: 
     result["offline"] = offline_mode()
     if result["error"]:
         return result, 422, None
-    subject = ", ".join(result["policy_domains"]) or "RUA"
-    await run_in_threadpool(db.save_inventory, session_id, result)
+    policy_domains = result.get("policy_domains") or []
+    unverified_pds = []
+    for pd in policy_domains:
+        if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, pd):
+            unverified_pds.append(pd)
+    if not policy_domains or unverified_pds:
+        bad_list = ", ".join(unverified_pds) if unverified_pds else "unknown"
+        return {
+            "error": (
+                f"RUA report policy_published domain ({bad_list}) is not a verified domain in your organisation. "
+                "Verify domain ownership on Domains before uploading aggregate reports."
+            )
+        }, 403, None
+    subject = ", ".join(policy_domains) or "RUA"
+    await run_in_threadpool(lambda: db.save_inventory(session_id, result, org_id=org_id))
     await run_in_threadpool(history.initialize)
-    entry = await run_in_threadpool(history.save, session_id, "rua", subject, f"{result['total_volume']:,} messages", result)
+    entry = await run_in_threadpool(
+        lambda: history.save(session_id, "rua", subject, f"{result['total_volume']:,} messages", result, org_id=org_id)
+    )
     return result, 200, entry
 
 
 # ---------------------------------------------------------------- report + simulator
 
+async def _verdict_for_report(name: str, raw_domain: str, session_id: str, *, org_id: int, can_scan: bool) -> dict:
+    """Scan and record when actor holds scan.run; reuse stored scan for read-only / non-scanning roles."""
+    if can_scan:
+        verdict, _status, _entry = await _record_scan(name, raw_domain, session_id, org_id=org_id)
+        return verdict
+    recent = await run_in_threadpool(lambda: db.latest_scan(name, None, org_id=org_id))
+    if recent and not recent.get("error"):
+        scan = recent["scan"]
+        v = await run_in_threadpool(evaluate, scan)
+        return v | {
+            "scanned_domain": name,
+            "input": raw_domain.strip()[:MAX_DOMAIN_INPUT],
+            "records": {k: scan.get(k) for k in RAW_SECTIONS},
+            "spf_includes": spf_includes(scan.get("spf")),
+            "dkim_hints": {k["selector"]: h["name"] for k in ((scan.get("dkim") or {}).get("found") or [])
+                           if (h := dkim_selector_hint(k.get("selector")))},
+            **_offline_fields(scan),
+        }
+    return {"error": f"{name} has not been scanned yet, and your role does not include scan.run."}
+
+
 @app.get("/report", response_class=HTMLResponse)
 async def report(request: Request, domain: str = "", inventory: str = ""):
-    p_doms = await run_in_threadpool(db.portfolio, 200)
+    denied = await _require_perm(request, "report.view")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
+    p_doms = await run_in_threadpool(lambda: db.portfolio(200, org_id=org_id, verified_only=True))
     ctx = {"input": domain.strip()[:MAX_DOMAIN_INPUT], "error": None,
            "portfolio_domains": [d["domain"] for d in p_doms],
            "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}
     name, err = normalize_domain(domain) if domain.strip() else (None, "no domain given")
     if err or len(domain) > MAX_DOMAIN_INPUT:
         ctx["error"] = (f"'{ctx['input'][:80]}' is not a valid domain name" if domain.strip() else
-                        "Add ?domain=example.com to the address, or use Generate report on the scan page.")
+                        "Add ?domain=example.com to the address, or select a verified domain.")
         return _page(request, "report.html", ctx, status_code=400)
-    session_id = request.state.audit_session
-    verdict, _status, _entry = await _record_scan(name, domain, session_id)
-    if verdict["error"]:
-        ctx.update(domain=name, error=f"The scan of {name} failed: {verdict['error']}")
-        return _page(request, "report.html", ctx, status_code=502)
-    entry = await run_in_threadpool(history.latest, session_id, "rua")
-    inv = entry["payload"] if entry else await run_in_threadpool(db.load_inventory, session_id, SESSION_MAX_AGE)
+    dstate = await run_in_threadpool(_domain_access_state, org_id, name)
+    if dstate != "verified":
+        code = 404 if dstate == "not_in_org" else 403
+        ctx.update(domain=name, error=f"{name} is not a verified domain in your organisation.")
+        return _page(request, "report.html", ctx, status_code=code)
+    session_id = getattr(request.state, "audit_session", "") or "report"
+    verdict = await _verdict_for_report(name, domain, session_id, org_id=org_id, can_scan=("scan.run" in perms))
+    if verdict.get("error"):
+        ctx.update(domain=name, error=f"Could not build report for {name}: {verdict['error']}")
+        return _page(request, "report.html", ctx, status_code=502 if "scan.run" in perms else 409)
+    entry = await run_in_threadpool(lambda: history.latest(session_id, "rua", org_id=org_id))
+    inv = entry["payload"] if entry else await run_in_threadpool(
+        lambda: db.load_inventory(session_id, SESSION_MAX_AGE, org_id=org_id)
+    )
     if inv is None and inventory == "any":
-        inv = await run_in_threadpool(db.latest_global_inventory)
+        inv = await run_in_threadpool(lambda: db.latest_global_inventory(org_id=org_id))
     plan = build_roadmap(verdict, inventory=inv, force_inventory=(inventory == "any"))
     used = inv if plan["inventory_used"] else None
     readiness = reject_readiness(verdict, scan=verdict.get("records"), inventory=used)
     verdict["reject_readiness"] = readiness
+    dom_meta = await run_in_threadpool(db.get_org_domain, org_id, name) or await run_in_threadpool(
+        db.get_org_domain, org_id, organizational_domain(name)
+    )
     ctx.update(domain=name, verdict=verdict, score=posture_score(verdict), roadmap=plan, inventory=used,
-               reject_readiness=readiness,
-               lookalike=await run_in_threadpool(db.lookalike_report, name),
+               reject_readiness=readiness, domain_meta=dom_meta,
+               lookalike=await run_in_threadpool(lambda: db.lookalike_report(name, org_id=org_id)),
                summary=executive_summary(verdict, plan, used),
                mismatch=bool(used) and not inventory_matches(name, used), **_offline_fields(verdict))
     return _page(request, "report.html", ctx)
@@ -697,22 +884,35 @@ async def report(request: Request, domain: str = "", inventory: str = ""):
 
 @app.get("/api/report/pdf")
 async def api_report_pdf(request: Request, domain: str = "", inventory: str = ""):
-    """Direct protected PDF audit report download (uses app/pdf_report.py)."""
+    """Direct protected PDF audit report download (requires report.export + verified org domain)."""
+    denied = await _require_perm(request, "report.export")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
     name, err = normalize_domain(domain) if domain.strip() else (None, "no domain given")
     if err or len(domain) > MAX_DOMAIN_INPUT:
         return JSONResponse({"error": "enter a valid domain name"}, status_code=400)
-    session_id = request.state.audit_session
-    verdict, _status, _entry = await _record_scan(name, domain, session_id)
-    if verdict["error"]:
-        return JSONResponse({"error": f"The scan of {name} failed: {verdict['error']}"}, status_code=502)
-    entry = await run_in_threadpool(history.latest, session_id, "rua")
-    inv = entry["payload"] if entry else await run_in_threadpool(db.load_inventory, session_id, SESSION_MAX_AGE)
+    dstate = await run_in_threadpool(_domain_access_state, org_id, name)
+    if dstate != "verified":
+        return JSONResponse(
+            {"error": f"{name} is not a verified domain in your organisation"},
+            status_code=404 if dstate == "not_in_org" else 403,
+        )
+    session_id = getattr(request.state, "audit_session", "") or "pdf"
+    verdict = await _verdict_for_report(name, domain, session_id, org_id=org_id, can_scan=("scan.run" in perms))
+    if verdict.get("error"):
+        return JSONResponse({"error": f"Could not export report for {name}: {verdict['error']}"}, status_code=502)
+    entry = await run_in_threadpool(lambda: history.latest(session_id, "rua", org_id=org_id))
+    inv = entry["payload"] if entry else await run_in_threadpool(
+        lambda: db.load_inventory(session_id, SESSION_MAX_AGE, org_id=org_id)
+    )
     if inv is None and inventory == "any":
-        inv = await run_in_threadpool(db.latest_global_inventory)
+        inv = await run_in_threadpool(lambda: db.latest_global_inventory(org_id=org_id))
     plan = build_roadmap(verdict, inventory=inv, force_inventory=(inventory == "any"))
     used = inv if plan["inventory_used"] else None
     verdict["reject_readiness"] = reject_readiness(verdict, scan=verdict.get("records"), inventory=used)
     pdf_bytes = await run_in_threadpool(build_pdf, verdict, plan, date.today(), used)
+    await _audit(request, "report.export", target_type="domain", target_id=name)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -723,16 +923,26 @@ async def api_report_pdf(request: Request, domain: str = "", inventory: str = ""
 @app.post("/api/simulate")
 async def api_simulate(request: Request):
     """Builds and evaluates a forged message in memory. Sends no email and opens no SMTP connection."""
+    denied = await _require_perm(request, "validation.run")
+    if denied:
+        return denied
     domain, _raw, bad = await _json_domain(request, "simulate")
     if bad:
         return bad
-    recent = await run_in_threadpool(db.latest_scan, domain, SIMULATOR_SCAN_MAX_AGE)
+    org_id, _, _ = _actor(request)
+    if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, domain):
+        return JSONResponse(
+            {"error": f"'{domain}' is not a verified domain in your organisation."},
+            status_code=403,
+        )
+    recent = await run_in_threadpool(lambda: db.latest_scan(domain, SIMULATOR_SCAN_MAX_AGE, org_id=org_id))
     if recent and recent["offline"] == offline_mode():
         scan = recent["scan"]
     else:
-        scan, _ = await _scan_and_save(domain)
+        scan, _ = await _scan_and_save(domain, org_id=org_id)
     result = await run_in_threadpool(simulate, scan, get_addresses, get_mx_addresses)
     result.update(_offline_fields(scan))
+    await _audit(request, "validation.simulate", target_type="domain", target_id=domain)
     if result["error"]:
         return JSONResponse(result, status_code=502)
     return result
@@ -767,8 +977,12 @@ def _monitor_status() -> dict:
 
 
 @app.get("/api/changes")
-async def api_changes(domain: str = "", severity: str = "", since: str = "", until: str = "", limit: int = 100,
-                      changed_within: int = 86400):
+async def api_changes(request: Request, domain: str = "", severity: str = "", since: str = "", until: str = "",
+                      limit: int = 100, changed_within: int = 86400):
+    denied = await _require_perm(request, "monitor.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     name = None
     if domain.strip():
         name, err = normalize_domain(domain)
@@ -781,26 +995,35 @@ async def api_changes(domain: str = "", severity: str = "", since: str = "", unt
     until_iso, err2 = _iso_param(until, "until")
     if err1 or err2:
         return JSONResponse({"error": err1 or err2}, status_code=400)
-    events = await run_in_threadpool(db.list_events, name, sevs or None, since_iso, until_iso, max(1, min(limit, 1000)))
+    lim = max(1, min(limit, 1000))
+    events = await run_in_threadpool(
+        lambda: db.list_events(name, sevs or None, since_iso, until_iso, lim, org_id=org_id)
+    )
     events.sort(key=lambda e: (1 if e.get("acknowledged_at") else 0,          # unacknowledged first
                                SEVERITIES.index(e["severity"]) if e["severity"] in SEVERITIES else 9,
                                -int(datetime.strptime(e["detected_at"], "%Y-%m-%dT%H:%M:%SZ").timestamp())))
-    # Row marker: posture changed within this window. (Changed *at the latest scan* would vanish at the next
-    # routine re-scan, which with a short demo interval is seconds later.)
     window = max(60, min(changed_within, 90 * 86400))
     cutoff = datetime.fromtimestamp(time.time() - window, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    changed = await run_in_threadpool(db.domains_with_events_since, cutoff)
+    changed = await run_in_threadpool(lambda: db.domains_with_events_since(cutoff, org_id=org_id))
     return {"events": events, "count": len(events), "changed_domains": changed, "changed_within_seconds": window,
             "monitor": _monitor_status()}
 
 
 @app.get("/api/monitor")
-async def api_monitor_list():
-    return {"monitored": await run_in_threadpool(db.list_monitored), "monitor": _monitor_status()}
+async def api_monitor_list(request: Request):
+    denied = await _require_perm(request, "monitor.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    return {"monitored": await run_in_threadpool(lambda: db.list_monitored(org_id=org_id)), "monitor": _monitor_status()}
 
 
 @app.post("/api/monitor")
 async def api_monitor(request: Request):
+    denied = await _require_perm(request, "monitor.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     try:
         body = await request.json()
     except Exception:
@@ -814,18 +1037,27 @@ async def api_monitor(request: Request):
     domain, err = _domain_input(body.get("domain"), "monitor")
     if err:
         return JSONResponse({"error": err}, status_code=400)
-    ok = await run_in_threadpool(db.add_monitored if action == "add" else db.remove_monitored, domain)
+    if action == "add" and not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, domain):
+        return JSONResponse({"error": f"'{domain}' is not a verified domain in your organisation."}, status_code=403)
+    fn = db.add_monitored if action == "add" else db.remove_monitored
+    ok = await run_in_threadpool(lambda: fn(domain, org_id=org_id))
     if not ok:
         return JSONResponse({"error": "could not update the monitoring list"}, status_code=500)
-    return {"domain": domain, "action": action, "monitored": await run_in_threadpool(db.list_monitored),
+    await _audit(request, f"monitor.{action}", target_type="domain", target_id=domain)
+    return {"domain": domain, "action": action, "monitored": await run_in_threadpool(lambda: db.list_monitored(org_id=org_id)),
             "monitor": _monitor_status()}
 
 
 @app.get("/api/posture")
-async def api_posture(period: int = 86400):
-    report = await run_in_threadpool(posture_report, max(60, min(period, 90 * 86400)))
-    report["monitor"] = _monitor_status()
-    return report
+async def api_posture(request: Request, period: int = 86400):
+    denied = await _require_perm(request, "monitor.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    clamped = max(60, min(period, 90 * 86400))
+    rep = await run_in_threadpool(lambda: posture_report(clamped, org_id=org_id, verified_only=True))
+    rep["monitor"] = _monitor_status()
+    return rep
 
 
 # ---------------------------------------------------------------- watches (scheduled monitoring per domain)
@@ -843,10 +1075,10 @@ def _lookalike_cols(la: dict | None) -> dict:
             "lookalikes_checked_at": la["checked_at"] if la else None}
 
 
-def _watch_row(w: dict, now: float) -> dict:
+def _watch_row(w: dict, now: float, *, org_id: int = 1) -> dict:
     default = monitor_interval()
     interval = w["interval_seconds"] or default
-    latest = db.latest_scan(w["domain"])
+    latest = db.latest_scan(w["domain"], org_id=org_id)
     if not w["enabled"]:
         status = "paused"
     elif w["consecutive_failures"]:
@@ -867,7 +1099,7 @@ def _watch_row(w: dict, now: float) -> dict:
             (0 if w["next_run_at"] is None else max(0, round(w["next_run_at"] - now))),
             "verdict": latest["verdict"] if latest else None, "score": latest["score"] if latest else None,
             "policy": latest["policy"] if latest else None, "scanned_at": latest["scanned_at"] if latest else None,
-            **_lookalike_cols(db.lookalike_mail_ready(w["domain"])), "error": None}
+            **_lookalike_cols(db.lookalike_mail_ready(w["domain"], org_id=org_id)), "error": None}
 
 
 def _watch_interval(body: dict):
@@ -906,27 +1138,35 @@ async def _json_object(request: Request):
     return body if isinstance(body, dict) else None
 
 
-async def _watch_or_404(domain: str):
+async def _watch_or_404(domain: str, *, org_id: int = 1):
     name, err = _domain_input(domain, "watch")
     if err:
         return None, None, JSONResponse({"error": err}, status_code=400)
-    watch = await run_in_threadpool(db.get_watch, name)
+    watch = await run_in_threadpool(lambda: db.get_watch(name, org_id=org_id))
     if not watch:
         return name, None, JSONResponse({"error": f"{name} is not watched"}, status_code=404)
     return name, watch, None
 
 
 @app.get("/api/watches")
-async def api_watches():
+async def api_watches(request: Request):
+    denied = await _require_perm(request, "monitor.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     now = time.time()
-    watches = await run_in_threadpool(db.list_watches)
-    rows = [await run_in_threadpool(_watch_row, w, now) for w in watches]
+    watches = await run_in_threadpool(lambda: db.list_watches(org_id=org_id))
+    rows = [await run_in_threadpool(lambda w_item=w: _watch_row(w_item, now, org_id=org_id)) for w in watches]
     return {"watches": rows, "intervals": interval_options(), "default_interval_seconds": monitor_interval(),
             "now": _iso_ts(now), "monitor": _monitor_status(), "error": None}
 
 
 @app.post("/api/watches")
 async def api_watch_add(request: Request):
+    denied = await _require_perm(request, "monitor.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     body = await _json_object(request)
     if body is None:
         return JSONResponse({"error": 'send JSON like {"domain": "example.com", "label": "Finance", '
@@ -938,17 +1178,27 @@ async def api_watch_add(request: Request):
     err4 = None if isinstance(lookalikes, bool) else "lookalikes_enabled must be true or false"
     if err or err2 or err3 or err4:
         return JSONResponse({"error": err or err2 or err3 or err4}, status_code=400)
-    if await run_in_threadpool(db.get_watch, domain):
+    if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, domain):
+        return JSONResponse(
+            {"error": f"'{domain}' is not a verified domain in your organisation. Verify ownership on Domains first."},
+            status_code=403,
+        )
+    if await run_in_threadpool(lambda: db.get_watch(domain, org_id=org_id)):
         return JSONResponse({"error": f"{domain} is already watched"}, status_code=409)
-    if not await run_in_threadpool(db.add_watch, domain, label, interval, lookalikes):
+    if not await run_in_threadpool(lambda: db.add_watch(domain, label, interval, lookalikes, org_id=org_id)):
         return JSONResponse({"error": "could not save the watch"}, status_code=500)
-    watch = await run_in_threadpool(db.get_watch, domain)
-    return JSONResponse(await run_in_threadpool(_watch_row, watch, time.time()), status_code=201)
+    watch = await run_in_threadpool(lambda: db.get_watch(domain, org_id=org_id))
+    await _audit(request, "watch.add", target_type="domain", target_id=domain, detail={"interval_seconds": interval})
+    return JSONResponse(await run_in_threadpool(lambda: _watch_row(watch, time.time(), org_id=org_id)), status_code=201)
 
 
 @app.patch("/api/watches/{domain}")
 async def api_watch_update(domain: str, request: Request):
-    name, watch, bad = await _watch_or_404(domain)
+    denied = await _require_perm(request, "monitor.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    name, watch, bad = await _watch_or_404(domain, org_id=org_id)
     if bad:
         return bad
     body = await _json_object(request)
@@ -970,6 +1220,8 @@ async def api_watch_update(domain: str, request: Request):
     if "enabled" in body:
         if not isinstance(body["enabled"], bool):
             return JSONResponse({"error": "enabled must be true or false"}, status_code=400)
+        if body["enabled"] and not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, name):
+            return JSONResponse({"error": f"'{name}' is no longer verified; re-verify DNS ownership before resuming."}, status_code=403)
         fields["enabled"] = body["enabled"]
         if body["enabled"] and not watch["enabled"]:
             fields["next_run_at"] = now                                          # resume: run at the next tick
@@ -977,46 +1229,66 @@ async def api_watch_update(domain: str, request: Request):
         if not isinstance(body["lookalikes_enabled"], bool):
             return JSONResponse({"error": "lookalikes_enabled must be true or false"}, status_code=400)
         fields["lookalikes_enabled"] = body["lookalikes_enabled"]
-    if not await run_in_threadpool(lambda: db.update_watch(name, **fields)):
+    if not await run_in_threadpool(lambda: db.update_watch(name, org_id=org_id, **fields)):
         return JSONResponse({"error": "could not update the watch"}, status_code=500)
-    return await run_in_threadpool(_watch_row, await run_in_threadpool(db.get_watch, name), time.time())
+    await _audit(request, "watch.update", target_type="domain", target_id=name, detail=fields)
+    updated_w = await run_in_threadpool(lambda: db.get_watch(name, org_id=org_id))
+    return await run_in_threadpool(lambda: _watch_row(updated_w, time.time(), org_id=org_id))
 
 
 @app.delete("/api/watches/{domain}")
-async def api_watch_delete(domain: str):
-    name, _watch, bad = await _watch_or_404(domain)
+async def api_watch_delete(domain: str, request: Request):
+    denied = await _require_perm(request, "monitor.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    name, _watch, bad = await _watch_or_404(domain, org_id=org_id)
     if bad:
         return bad
-    if not await run_in_threadpool(db.remove_monitored, name):
+    if not await run_in_threadpool(lambda: db.remove_monitored(name, org_id=org_id)):
         return JSONResponse({"error": "could not remove the watch"}, status_code=500)
+    await _audit(request, "watch.delete", target_type="domain", target_id=name)
     return {"domain": name, "removed": True, "scan_history_kept": True, "error": None}
 
 
 @app.post("/api/watches/{domain}/run")
-async def api_watch_run(domain: str):
-    name, _watch, bad = await _watch_or_404(domain)
+async def api_watch_run(domain: str, request: Request):
+    denied = await _require_perm(request, "monitor.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    name, _watch, bad = await _watch_or_404(domain, org_id=org_id)
     if bad:
         return bad
     if monitor is None:
         return JSONResponse({"error": "monitoring is off (FAILSAFE_MONITOR=0); use the scan page instead"},
                             status_code=409)
-    result = await monitor.run_watch(name, force=True)          # same claim as scheduled runs
+    result = await monitor.run_watch(name, force=True, org_id=org_id)          # same claim as scheduled runs
     if result.get("skipped"):
         return JSONResponse({"error": f"{name} is already being scanned"}, status_code=409)
-    row = await run_in_threadpool(_watch_row, await run_in_threadpool(db.get_watch, name), time.time())
+    await _audit(request, "watch.run", target_type="domain", target_id=name)
+    updated_w = await run_in_threadpool(lambda: db.get_watch(name, org_id=org_id))
+    row = await run_in_threadpool(lambda: _watch_row(updated_w, time.time(), org_id=org_id))
     row.update(run_error=result.get("error"), events=len(result.get("events") or []))
     return row
 
 
 @app.get("/api/watches/{domain}/history")
-async def api_watch_history(domain: str, limit: int = 200):
+async def api_watch_history(domain: str, request: Request, limit: int = 200):
+    denied = await _require_perm(request, "monitor.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     name, err = _domain_input(domain, "show")
     if err:
         return JSONResponse({"error": err}, status_code=400)
-    limit = max(1, min(limit, 1000))
-    scans = await run_in_threadpool(db.scan_history, name, limit)
-    events = await run_in_threadpool(db.list_events, name, None, None, None, limit)
-    return {"domain": name, "watched": bool(await run_in_threadpool(db.get_watch, name)),
+    dstate = await run_in_threadpool(_domain_access_state, org_id, name)
+    if dstate == "not_in_org" and not await run_in_threadpool(lambda: db.get_watch(name, org_id=org_id)):
+        return JSONResponse({"error": f"{name} not found in this organisation"}, status_code=404)
+    lim = max(1, min(limit, 1000))
+    scans = await run_in_threadpool(lambda: db.scan_history(name, lim, org_id=org_id))
+    events = await run_in_threadpool(lambda: db.list_events(name, None, None, None, lim, org_id=org_id))
+    return {"domain": name, "watched": bool(await run_in_threadpool(lambda: db.get_watch(name, org_id=org_id))),
             "scans": [{"id": s["id"], "scanned_at": s["scanned_at"], "verdict": s["verdict"], "score": s["score"],
                        "policy": s["policy"], "error": s["error"], "seeded": s["seeded"], "offline": s["offline"]}
                       for s in reversed(scans)],                 # oldest -> newest, ready to chart
@@ -1024,10 +1296,15 @@ async def api_watch_history(domain: str, limit: int = 200):
 
 
 @app.post("/api/events/{event_id}/ack")
-async def api_event_ack(event_id: int):
-    event = await run_in_threadpool(db.ack_event, event_id)
+async def api_event_ack(event_id: int, request: Request):
+    denied = await _require_perm(request, "event.ack")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    event = await run_in_threadpool(lambda: db.ack_event(event_id, org_id=org_id))
     if not event:
         return JSONResponse({"error": f"no change event {event_id}"}, status_code=404)
+    await _audit(request, "event.ack", target_type="event", target_id=str(event_id), detail={"domain": event.get("domain")})
     return {"event": event, "error": None}
 
 
@@ -1036,36 +1313,55 @@ async def api_event_ack(event_id: int):
 LOOKALIKE_NOTE_MAX = 200
 
 
-async def _with_marks(org: str, result: dict) -> dict:
-    marks = await run_in_threadpool(db.lookalike_marks, org)
+async def _with_marks(org: str, result: dict, *, org_id: int = 1) -> dict:
+    marks = await run_in_threadpool(lambda: db.lookalike_marks(org, org_id=org_id))
     return apply_lookalike_marks(result, marks)
 
 
 @app.post("/api/lookalike")
 async def api_lookalike(request: Request):
+    denied = await _require_perm(request, "lookalike.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     domain, _raw, bad = await _json_domain(request, "check")
     if bad:
         return bad
+    if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, domain):
+        return JSONResponse(
+            {"error": f"'{domain}' is not a verified domain in your organisation."},
+            status_code=403,
+        )
     org = organizational_domain(domain)
     result = await run_in_threadpool(lookalike_scan, domain)
     if result["error"]:
-        # offline and not cached -> 404; a failed live scan -> 502. Never a made-up result.
         return JSONResponse(result, status_code=404 if result.get("offline") else 502)
-    await run_in_threadpool(db.save_lookalike_scan, org, result)
-    return await _with_marks(org, result)
+    await run_in_threadpool(lambda: db.save_lookalike_scan(org, result, org_id=org_id))
+    await _audit(request, "lookalike.scan", target_type="domain", target_id=org)
+    return await _with_marks(org, result, org_id=org_id)
 
 
 @app.get("/api/lookalike/{domain}")
-async def api_lookalike_latest(domain: str):
+async def api_lookalike_latest(domain: str, request: Request):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     name, err = _domain_input(domain, "show")
     if err:
         return JSONResponse({"error": err}, status_code=400)
+    dstate = await run_in_threadpool(_domain_access_state, org_id, name)
+    if dstate != "verified":
+        return JSONResponse(
+            {"error": f"{name} is not a verified domain in your organisation"},
+            status_code=404 if dstate == "not_in_org" else 403,
+        )
     org = organizational_domain(name)
-    stored = await run_in_threadpool(db.latest_lookalike_scan, org)
+    stored = await run_in_threadpool(lambda: db.latest_lookalike_scan(org, org_id=org_id))
     if not stored:
         return JSONResponse({"domain": org, "error": f"no lookalike scan stored for {org}; POST /api/lookalike first"},
                             status_code=404)
-    return await _with_marks(org, stored)
+    return await _with_marks(org, stored, org_id=org_id)
 
 
 async def _mark_body(request: Request):
@@ -1089,9 +1385,15 @@ async def _mark_body(request: Request):
 
 @app.post("/api/lookalike/mark")
 async def api_lookalike_mark(request: Request):
+    denied = await _require_perm(request, "lookalike.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     org, cand, body, bad = await _mark_body(request)
     if bad:
         return bad
+    if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, org):
+        return JSONResponse({"error": f"'{org}' is not a verified domain in your organisation."}, status_code=403)
     mark = body.get("mark")
     if mark not in LOOKALIKE_MARKS:
         return JSONResponse({"error": "mark must be 'owned' or 'known'"}, status_code=400)
@@ -1103,8 +1405,9 @@ async def api_lookalike_mark(request: Request):
         return JSONResponse({"error": f"note is longer than {LOOKALIKE_NOTE_MAX} characters"}, status_code=400)
     if cand == org:
         return JSONResponse({"error": "the candidate is the domain itself"}, status_code=400)
-    if not await run_in_threadpool(db.set_lookalike_mark, org, cand, mark, note):
+    if not await run_in_threadpool(lambda: db.set_lookalike_mark(org, cand, mark, note, org_id=org_id)):
         return JSONResponse({"error": "could not save the mark"}, status_code=500)
+    await _audit(request, "lookalike.mark", target_type="domain", target_id=org, detail={"candidate": cand, "mark": mark})
     return {"domain": org, "candidate": cand, "mark": mark, "note": note, "error": None}
 
 
@@ -1122,7 +1425,7 @@ def _age(stored_at: str | None) -> str | None:
     return "just now"
 
 
-async def _lookalike_ctx(domain: str, *, run: bool = False) -> tuple[dict, int]:
+async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1) -> tuple[dict, int]:
     """Context for templates/_lookalike_results.html: the stored scan (or a fresh run) with marks applied."""
     ctx = {"la_domain": None, "la_result": None, "la_error": None, "la_panel": None, "la_age": None}
     if not domain.strip():
@@ -1131,6 +1434,10 @@ async def _lookalike_ctx(domain: str, *, run: bool = False) -> tuple[dict, int]:
     if err:
         ctx["la_error"] = err
         return ctx, 400
+    dstate = await run_in_threadpool(_domain_access_state, org_id, name)
+    if dstate != "verified":
+        ctx["la_error"] = f"{name} is not a verified domain in your organisation."
+        return ctx, (403 if run or dstate != "not_in_org" else 404)
     org = organizational_domain(name)
     ctx["la_domain"] = org
     status = 200
@@ -1139,40 +1446,65 @@ async def _lookalike_ctx(domain: str, *, run: bool = False) -> tuple[dict, int]:
         if result["error"]:
             ctx["la_error"] = result["error"]
             return ctx, 404 if result.get("offline") else 502
-        await run_in_threadpool(db.save_lookalike_scan, org, result)
-    stored = await run_in_threadpool(db.latest_lookalike_scan, org)
+        await run_in_threadpool(lambda: db.save_lookalike_scan(org, result, org_id=org_id))
+    stored = await run_in_threadpool(lambda: db.latest_lookalike_scan(org, org_id=org_id))
     if stored:
-        result = await _with_marks(org, stored)
+        result = await _with_marks(org, stored, org_id=org_id)
         ctx.update(la_result=result, la_panel=lookalike_panel_counts(result), la_age=_age(stored.get("stored_at")))
     return ctx, status
 
 
 @app.get("/lookalike", response_class=HTMLResponse)
 async def lookalike_page(request: Request, domain: str = "", embed: str = ""):
-    ctx, _status = await _lookalike_ctx(domain)
-    return _page(request, "lookalike.html", {**ctx, "input": domain.strip()[:MAX_DOMAIN_INPUT], "embed": embed == "1"})
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    ctx, status = await _lookalike_ctx(domain, org_id=org_id)
+    return _page(
+        request, "lookalike.html",
+        {**ctx, "input": domain.strip()[:MAX_DOMAIN_INPUT], "embed": embed == "1"},
+        status_code=status,
+    )
 
 
 @app.get("/lookalike/results", response_class=HTMLResponse)
 async def lookalike_results(request: Request, domain: str = ""):
-    ctx, status = await _lookalike_ctx(domain)
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    ctx, status = await _lookalike_ctx(domain, org_id=org_id)
     return _page(request, "_lookalike_results.html", ctx, status_code=status)
 
 
 @app.post("/lookalike/results", response_class=HTMLResponse)
 async def lookalike_run(request: Request, domain: str = ""):
     """Runs the check (offline: reads the cache) and returns the results fragment."""
-    ctx, status = await _lookalike_ctx(domain, run=True)
+    denied = await _require_perm(request, "lookalike.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    ctx, status = await _lookalike_ctx(domain, run=True, org_id=org_id)
+    if status == 200 and ctx.get("la_domain"):
+        await _audit(request, "lookalike.scan", target_type="domain", target_id=ctx["la_domain"])
     return _page(request, "_lookalike_results.html", ctx, status_code=status)
 
 
 @app.delete("/api/lookalike/mark")
 async def api_lookalike_unmark(request: Request):
+    denied = await _require_perm(request, "lookalike.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     org, cand, _body, bad = await _mark_body(request)
     if bad:
         return bad
-    if not await run_in_threadpool(db.remove_lookalike_mark, org, cand):
+    if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, org):
+        return JSONResponse({"error": f"'{org}' is not a verified domain in your organisation."}, status_code=403)
+    if not await run_in_threadpool(lambda: db.remove_lookalike_mark(org, cand, org_id=org_id)):
         return JSONResponse({"error": f"{cand} is not marked for {org}"}, status_code=404)
+    await _audit(request, "lookalike.unmark", target_type="domain", target_id=org, detail={"candidate": cand})
     return {"domain": org, "candidate": cand, "mark": None, "error": None}
 
 
@@ -1217,14 +1549,29 @@ def _render_login(request: Request, *, next_url: str = "/", error: str | None = 
 
 async def _render_account(request: Request, *, first_login: bool = False, error: str | None = None,
                           success: str | None = None, pw_error: str | None = None,
-                          user_error: str | None = None, status_code: int = 200) -> Response:
-    user = request.state.user
+                          user_error: str | None = None, active_tab: str = "account",
+                          status_code: int = 200) -> Response:
+    org_id, user, perms = _actor(request)
     active_sessions = await run_in_threadpool(db.count_user_sessions, user["id"], now=time.time())
+    org = await run_in_threadpool(db.get_org, org_id)
+    org_domains = await run_in_threadpool(db.list_org_domains, org_id)
+    verified_identity_domains = [
+        d["name"] for d in org_domains if d["status"] == "verified" and not d.get("seeded_demo")
+    ]
     return _page(
         request,
         "account.html",
         {
             "first_login": first_login or bool(user and user.get("must_change_password")),
+            "active_settings_tab": active_tab,
+            "org": org,
+            "verified_identity_domains": verified_identity_domains,
+            "permission_groups": rbac.PERMISSION_GROUPS,
+            "all_permissions": rbac.ALL_PERMISSIONS,
+            "can_manage_org": "settings.manage" in perms,
+            "can_manage_users": "user.manage" in perms,
+            "can_manage_roles": "role.manage" in perms,
+            "can_view_audit": "audit.view" in perms,
             "error": error,
             "success": success,
             "pw_error": pw_error,
@@ -1274,7 +1621,17 @@ async def login_submit(request: Request):
 
     user = await run_in_threadpool(auth.authenticate_user, username, raw_secret)
     if not user:
+        known = await run_in_threadpool(db.get_user_by_username, username)
         newly_locked = await run_in_threadpool(auth.record_login_failure, client_ip, username)
+        await _audit(
+            request,
+            "auth.login.locked" if newly_locked > 0 else "auth.login.failure",
+            org_id=known["org_id"] if known else 1,
+            actor_user_id=known["id"] if known else None,
+            actor_email=username[:160],
+            target_type="user",
+            target_id=username[:160],
+        )
         if newly_locked > 0:
             return _render_login(
                 request, next_url=next_url, error="Too many failed login attempts. Try again later.",
@@ -1286,6 +1643,15 @@ async def login_submit(request: Request):
     await run_in_threadpool(db.touch_user_login, user["id"])
     old_token = request.cookies.get(auth.AUTH_COOKIE_NAME)
     new_token, _csrf, max_age = await run_in_threadpool(auth.rotate_session, old_token, user["id"])
+    await _audit(
+        request,
+        "auth.login.success",
+        org_id=user["org_id"],
+        actor_user_id=user["id"],
+        actor_email=user.get("email") or user["username"],
+        target_type="user",
+        target_id=str(user["id"]),
+    )
 
     dest = "/account?first_login=1" if user["must_change_password"] else next_url
     resp = RedirectResponse(dest, status_code=303)
@@ -1309,6 +1675,7 @@ async def logout_submit(request: Request):
         submitted = request.headers.get("x-csrf-token") or ""
     if not auth.verify_session_csrf(session, submitted):
         return JSONResponse({"error": "invalid or missing CSRF token"}, status_code=403)
+    await _audit(request, "auth.logout", target_type="user", target_id=str(session["user_id"]))
     raw_token = request.cookies.get(auth.AUTH_COOKIE_NAME)
     await run_in_threadpool(auth.invalidate_session, raw_token)
     resp = RedirectResponse("/login", status_code=303)
@@ -1317,14 +1684,103 @@ async def logout_submit(request: Request):
     return resp
 
 
+def _render_invite(request: Request, token: str, *, invite_user: dict | None, error: str | None = None,
+                   status_code: int = 200) -> Response:
+    icsrf = auth.make_login_csrf()
+    resp = _page(
+        request,
+        "invite.html",
+        {
+            "csrf_token": icsrf,
+            "invite_token": token[:128],
+            "invite_user": invite_user,
+            "expired": invite_user is None,
+            "error": error,
+            "min_password_length": auth.MIN_PASSWORD_LENGTH,
+        },
+        status_code=status_code,
+    )
+    resp.set_cookie(
+        auth.INVITE_CSRF_COOKIE_NAME,
+        icsrf,
+        max_age=1800,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="strict",
+        path="/invite",
+    )
+    return resp
+
+
+@app.get("/invite/{token}", response_class=HTMLResponse)
+async def invite_page(request: Request, token: str):
+    inv_user = await run_in_threadpool(auth.lookup_invite_token, token)
+    return _render_invite(request, token, invite_user=inv_user, status_code=200 if inv_user else 404)
+
+
+@app.post("/invite/{token}", response_class=HTMLResponse)
+async def invite_accept(request: Request, token: str):
+    inv_user = await run_in_threadpool(auth.lookup_invite_token, token)
+    if not inv_user:
+        return _render_invite(request, token, invite_user=None, status_code=404)
+    try:
+        form = await request.form()
+    except Exception:
+        return _render_invite(request, token, invite_user=inv_user, error="Invalid form submission.", status_code=400)
+    submitted_csrf = str(form.get("csrf_token") or "")
+    cookie_csrf = request.cookies.get(auth.INVITE_CSRF_COOKIE_NAME)
+    if not auth.verify_login_csrf(cookie_csrf, submitted_csrf):
+        return _render_invite(
+            request, token, invite_user=inv_user, error="Invalid or expired form token. Please try again.", status_code=403
+        )
+    new_val = str(form.get("new_password") or "")
+    confirm_val = str(form.get("confirm_password") or "")
+    policy_err = auth.validate_password_policy(new_val, confirm_val)
+    if policy_err:
+        return _render_invite(request, token, invite_user=inv_user, error=policy_err, status_code=400)
+
+    new_hash = await run_in_threadpool(auth.hash_password, new_val)
+    if not await run_in_threadpool(db.consume_invite, inv_user["id"], new_hash):
+        return _render_invite(request, token, invite_user=inv_user, error="Could not activate account.", status_code=500)
+    await run_in_threadpool(db.touch_user_login, inv_user["id"])
+    new_token, _csrf, max_age = await run_in_threadpool(auth.rotate_session, None, inv_user["id"], revoke_all=True)
+    await _audit(
+        request,
+        "user.invite_accepted",
+        org_id=inv_user["org_id"],
+        actor_user_id=inv_user["id"],
+        actor_email=inv_user.get("email") or inv_user["username"],
+        target_type="user",
+        target_id=str(inv_user["id"]),
+    )
+    resp = RedirectResponse("/", status_code=303)
+    _set_auth_cookie(resp, request, new_token, max_age)
+    resp.delete_cookie(auth.INVITE_CSRF_COOKIE_NAME, path="/invite")
+    return resp
+
+
 @app.get("/account", response_class=HTMLResponse)
-async def account_page(request: Request, first_login: str = "", saved: str = ""):
+async def account_page(request: Request, first_login: str = "", saved: str = "", tab: str = "account"):
     msg = None
     if saved == "password":
         msg = "Password updated. All other sessions have been signed out."
     elif saved == "username":
         msg = "Username updated."
-    return await _render_account(request, first_login=(first_login == "1"), success=msg)
+    allowed_tabs = {"account", "org", "users", "roles", "audit"}
+    chosen_tab = tab if tab in allowed_tabs else "account"
+    if chosen_tab == "users":
+        denied = await _require_perm(request, "user.manage")
+        if denied:
+            return denied
+    elif chosen_tab == "roles":
+        denied = await _require_perm(request, "role.manage")
+        if denied:
+            return denied
+    elif chosen_tab == "audit":
+        denied = await _require_perm(request, "audit.view")
+        if denied:
+            return denied
+    return await _render_account(request, first_login=(first_login == "1"), success=msg, active_tab=chosen_tab)
 
 
 @app.post("/account/password", response_class=HTMLResponse)
@@ -1360,6 +1816,7 @@ async def account_change_password(request: Request):
     new_token, _csrf, max_age = await run_in_threadpool(
         auth.rotate_session, old_token, user["id"], revoke_all=True,
     )
+    await _audit(request, "account.password_change", target_type="user", target_id=str(user["id"]))
     resp = RedirectResponse("/account?saved=password", status_code=303)
     _set_auth_cookie(resp, request, new_token, max_age)
     return resp
@@ -1391,12 +1848,45 @@ async def account_change_username(request: Request):
     if not ok:
         status = 409 if db_err and "taken" in db_err else 500
         return await _render_account(request, user_error=db_err or "Could not update username.", status_code=status)
+    await _audit(request, "account.username_change", target_type="user", target_id=str(user["id"]), detail={"username": new_username})
     return RedirectResponse("/account?saved=username", status_code=303)
 
 
 @app.get("/settings", response_class=HTMLResponse)
-async def settings_page(request: Request, first_login: str = "", saved: str = ""):
-    return await account_page(request, first_login=first_login, saved=saved)
+async def settings_page(request: Request, first_login: str = "", saved: str = "", tab: str = "account"):
+    return await account_page(request, first_login=first_login, saved=saved, tab=tab)
+
+
+@app.get("/settings/org", response_class=HTMLResponse)
+async def settings_org_page(request: Request):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
+    return await _render_account(request, active_tab="org")
+
+
+@app.get("/settings/users", response_class=HTMLResponse)
+async def settings_users_page(request: Request):
+    denied = await _require_perm(request, "user.manage")
+    if denied:
+        return denied
+    return await _render_account(request, active_tab="users")
+
+
+@app.get("/settings/roles", response_class=HTMLResponse)
+async def settings_roles_page(request: Request):
+    denied = await _require_perm(request, "role.manage")
+    if denied:
+        return denied
+    return await _render_account(request, active_tab="roles")
+
+
+@app.get("/settings/audit", response_class=HTMLResponse)
+async def settings_audit_page(request: Request):
+    denied = await _require_perm(request, "audit.view")
+    if denied:
+        return denied
+    return await _render_account(request, active_tab="audit")
 
 
 # ---------------------------------------------------------------- unified UI v2 routes & APIs
@@ -1478,10 +1968,25 @@ PLANNED_PAGES: dict[str, dict] = {
         ],
         "note": "Scheduled for a future milestone — not active in this build.",
     },
+    "automation": {
+        "title": "Automation",
+        "summary": (
+            "Orchestrate automated remediation tickets, DNS change-request drafts, and scheduled response "
+            "playbooks when verified domains regress in posture. Visibility and execution are governed by "
+            "dedicated automation permissions (automation.view, automation.run, automation.manage)."
+        ),
+        "capabilities": [
+            "Generate pre-validated SPF and DMARC DNS change tickets when posture regresses on watched domains.",
+            "Trigger playbook notifications with separation-of-duties approval gates before execution.",
+            "Enforce strict permission boundaries: SOC admins manage users/roles without automation execution rights.",
+            "Remain completely local and inactive whenever FAILSAFE_OFFLINE=1 is enabled.",
+        ],
+        "note": "Scheduled for a future milestone — not active in this build.",
+    },
 }
 
-_DEMO_CHALLENGES: dict[tuple[str, str], smtp_demo.Challenge] = {}
-_DEMO_VERIFIED: dict[tuple[str, str], float] = {}
+_DEMO_CHALLENGES: dict[tuple[int, str, str], smtp_demo.Challenge] = {}
+_DEMO_VERIFIED: dict[tuple[int, str, str], float] = {}
 _MAX_CHALLENGES = 128
 
 
@@ -1495,20 +2000,35 @@ def _prune_challenges() -> None:
         _DEMO_CHALLENGES.pop(next(iter(_DEMO_CHALLENGES)), None)
 
 
-def _build_domains_list() -> dict:
-    domains = db.portfolio(limit_domains=500)
-    watches = {w["domain"]: w for w in db.list_watches()}
+def _format_org_domain(d: dict, *, show_token: bool) -> dict:
+    return {
+        "id": d["id"],
+        "name": d["name"],
+        "status": d["status"],
+        "seeded_demo": bool(d.get("seeded_demo")),
+        "verified_at": d.get("verified_at"),
+        "last_checked_at": d.get("last_checked_at"),
+        "last_error": d.get("last_error"),
+        "created_at": d.get("created_at"),
+        "verify_record_name": smtp_demo.domain_verify_record_name(d["name"]).rstrip(".") if show_token else None,
+        "verify_token": d["verify_token"] if show_token else None,
+    }
+
+
+def _build_domains_list(*, org_id: int = 1, show_tokens: bool = False) -> dict:
+    domains = db.portfolio(limit_domains=500, org_id=org_id, verified_only=True)
+    watches = {w["domain"]: w for w in db.list_watches(org_id=org_id)}
     for d in domains:
         dom = d["domain"]
-        d.update(_lookalike_cols(db.lookalike_mail_ready(dom)))
+        d.update(_lookalike_cols(db.lookalike_mail_ready(dom, org_id=org_id)))
         d["watched"] = dom in watches
         d["watch_enabled"] = bool(watches[dom]["enabled"]) if dom in watches else False
-        latest = db.latest_scan(dom, 365 * 86400)
+        latest = db.latest_scan(dom, 365 * 86400, org_id=org_id)
         scan_obj = (latest or {}).get("scan") or {}
         spf_obj = scan_obj.get("spf") or {}
         dmarc_obj = scan_obj.get("dmarc") or {}
         dkim_obj = scan_obj.get("dkim") or {}
-        d["spf_record"] = spf_obj.get("record") or ("No SPF record" if not d.get("error") else "")
+        d["spf_record"] = spf_obj.get("record") or ("No SPF record" if (latest and not d.get("error")) else "")
         d["spf_qualifier"] = spf_obj.get("all_qualifier")
         d["spf_lookups"] = spf_obj.get("lookup_count")
         d["has_rua"] = bool(dmarc_obj.get("rua"))
@@ -1516,16 +2036,18 @@ def _build_domains_list() -> dict:
         found_dkim = dkim_obj.get("found") or []
         d["dkim_summary"] = (
             f"{found_dkim[0].get('selector')} ({found_dkim[0].get('key_bits')}-bit)"
-            if found_dkim else "No selector matched"
+            if found_dkim else ("No selector matched" if latest else "Not scanned yet")
         )
     domains.sort(key=lambda d: (
-        _PORTFOLIO_RISK_ORDER.get(d["verdict"], 4),
+        _PORTFOLIO_RISK_ORDER.get(d["verdict"], 9),
         d["score"] if d.get("score") is not None else 999,
         d["domain"],
     ))
     counts = {v: sum(1 for d in domains if d["verdict"] == v) for v in VERDICTS}
+    org_domains = [_format_org_domain(od, show_token=show_tokens) for od in db.list_org_domains(org_id)]
     return {
         "domains": domains,
+        "org_domains": org_domains,
         "total": len(domains),
         "counts": counts,
         "errors": sum(1 for d in domains if d.get("error")),
@@ -1537,12 +2059,20 @@ def _build_domains_list() -> dict:
 
 @app.get("/domains", response_class=HTMLResponse)
 async def domains_page(request: Request):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
     return _page(request, "domains.html", {"verdicts": VERDICTS})
 
 
 @app.get("/api/domains")
-async def api_domains():
-    return await run_in_threadpool(_build_domains_list)
+async def api_domains(request: Request):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
+    show_tokens = bool(perms & {"domain.manage", "domain.verify"})
+    return await run_in_threadpool(lambda: _build_domains_list(org_id=org_id, show_tokens=show_tokens))
 
 
 def _plain_verdict_headline(domain: str, verdict: str | None, scan: dict) -> str:
@@ -1562,7 +2092,8 @@ def _plain_verdict_headline(domain: str, verdict: str | None, scan: dict) -> str
     return f"Could not determine spoofing posture for {domain}"
 
 
-def _explain_verdict_decision(domain: str, scan: dict, verdict_res: dict, inventory: dict | None = None) -> dict:
+def _explain_verdict_decision(domain: str, scan: dict, verdict_res: dict, inventory: dict | None = None,
+                              *, org_id: int | None = 1) -> dict:
     """Mirror app/verdict.py's exact 2-stage decision tree + band penalty formula with zero invented numbers."""
     verdict = verdict_res.get("verdict")
     chain = verdict_res.get("reason_chain") or []
@@ -1673,7 +2204,7 @@ def _explain_verdict_decision(domain: str, scan: dict, verdict_res: dict, invent
     dkim_found = (scan.get("dkim") or {}).get("found") or []
     mx_hosts = (scan.get("mx") or {}).get("hosts") or []
     mta_sts = scan.get("mta_sts") or {}
-    la_info = db.lookalike_mail_ready(domain)
+    la_info = db.lookalike_mail_ready(domain, org_id=org_id) if org_id is not None else None
     la_cnt = la_info["mail_ready"] if la_info else None
 
     eff_pol = (
@@ -1730,6 +2261,14 @@ def _explain_verdict_decision(domain: str, scan: dict, verdict_res: dict, invent
 
 @app.get("/domains/{domain:path}", response_class=HTMLResponse)
 async def domain_detail_page(request: Request, domain: str, tab: str = "posture", rescan: str = ""):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
+    if rescan == "1":
+        denied_scan = await _require_perm(request, "scan.run")
+        if denied_scan:
+            return denied_scan
+    org_id, _, perms = _actor(request)
     norm, err = _domain_input(domain, "inspect")
     valid_tabs = ("posture", "spoof", "senders", "roadmap", "lookalikes", "history")
     active_tab = tab if tab in valid_tabs else "posture"
@@ -1740,9 +2279,32 @@ async def domain_detail_page(request: Request, domain: str, tab: str = "posture"
             "active_tab": active_tab,
         }, status_code=400)
 
+    dstate = await run_in_threadpool(_domain_access_state, org_id, norm)
+    dom_meta = await run_in_threadpool(db.get_org_domain, org_id, norm) or await run_in_threadpool(
+        db.get_org_domain, org_id, organizational_domain(norm)
+    )
+    if dstate == "not_in_org":
+        return _page(request, "domain_detail.html", {
+            "domain": norm,
+            "error": f"{norm} is not registered in this organisation. Add and verify it on Domains, or run a Quick check.",
+            "active_tab": active_tab,
+        }, status_code=404)
+    if dstate != "verified":
+        show_tok = bool(perms & {"domain.manage", "domain.verify"})
+        return _page(request, "domain_detail.html", {
+            "domain": norm,
+            "domain_meta": _format_org_domain(dom_meta, show_token=show_tok) if dom_meta else None,
+            "error": f"{norm} is '{dstate}'. Publish the _failsafe-verify TXT record and verify ownership on Domains first.",
+            "active_tab": active_tab,
+        }, status_code=403)
+
     session_id = getattr(request.state, "audit_session", "") or secrets.token_urlsafe(24)
-    recent = None if rescan == "1" else await run_in_threadpool(db.latest_scan, norm, SIMULATOR_SCAN_MAX_AGE)
-    if recent and recent["offline"] == offline_mode() and not recent.get("error"):
+    can_scan = "scan.run" in perms
+    max_age = SIMULATOR_SCAN_MAX_AGE if (can_scan and rescan != "1") else None
+    recent = None if rescan == "1" else await run_in_threadpool(lambda: db.latest_scan(norm, max_age, org_id=org_id))
+    if not recent and not can_scan:
+        recent = await run_in_threadpool(lambda: db.latest_scan(norm, None, org_id=org_id))
+    if recent and (not can_scan or recent["offline"] == offline_mode()) and not recent.get("error"):
         scan = recent["scan"]
         verdict = (await run_in_threadpool(evaluate, scan)) | {
             "scanned_domain": norm,
@@ -1753,11 +2315,18 @@ async def domain_detail_page(request: Request, domain: str, tab: str = "posture"
             **_offline_fields(scan),
         }
         scanned_at = recent.get("scanned_at")
-    else:
-        verdict, _st, _entry = await _record_scan(norm, norm, session_id)
+    elif can_scan:
+        verdict, _st, _entry = await _record_scan(norm, norm, session_id, org_id=org_id)
         scan = verdict.get("records") or {}
-        latest_row = await run_in_threadpool(db.latest_scan, norm, 365 * 86400)
+        latest_row = await run_in_threadpool(lambda: db.latest_scan(norm, 365 * 86400, org_id=org_id))
         scanned_at = (latest_row or {}).get("scanned_at")
+    else:
+        return _page(request, "domain_detail.html", {
+            "domain": norm,
+            "domain_meta": _format_org_domain(dom_meta, show_token=False) if dom_meta else None,
+            "error": f"{norm} has not been scanned yet, and your role does not include scan.run.",
+            "active_tab": active_tab,
+        }, status_code=409)
 
     if verdict.get("error"):
         return _page(request, "domain_detail.html", {
@@ -1766,15 +2335,15 @@ async def domain_detail_page(request: Request, domain: str, tab: str = "posture"
             "active_tab": active_tab,
         }, status_code=502)
 
-    inv = await run_in_threadpool(db.latest_global_inventory)
+    inv = await run_in_threadpool(lambda: db.latest_global_inventory(org_id=org_id))
     rua_matches = bool(inv and not inv.get("error") and inventory_matches(norm, inv))
     matched_inv = inv if rua_matches else None
-    decision = await run_in_threadpool(_explain_verdict_decision, norm, scan, verdict, matched_inv)
+    decision = await run_in_threadpool(lambda: _explain_verdict_decision(norm, scan, verdict, matched_inv, org_id=org_id))
     plan = build_roadmap(verdict, inventory=matched_inv)
     phases = dated_roadmap(plan, date.today())
-    watch = await run_in_threadpool(db.get_watch, norm)
-    la_ctx, _la_st = await _lookalike_ctx(norm)
-    domain_events = await run_in_threadpool(db.list_events, norm, None, None, None, 50)
+    watch = await run_in_threadpool(lambda: db.get_watch(norm, org_id=org_id))
+    la_ctx, _la_st = await _lookalike_ctx(norm, org_id=org_id)
+    domain_events = await run_in_threadpool(lambda: db.list_events(norm, None, None, None, 50, org_id=org_id))
     unack_dom_events = sum(1 for ev in domain_events if not ev.get("acknowledged_at"))
 
     first_fix = None
@@ -1783,9 +2352,11 @@ async def domain_detail_page(request: Request, domain: str, tab: str = "posture"
             first_fix = st["records"][0]
             break
 
+    show_tok = bool(perms & {"domain.manage", "domain.verify"})
     return _page(request, "domain_detail.html", {
         **la_ctx,
         "domain": norm,
+        "domain_meta": _format_org_domain(dom_meta, show_token=show_tok) if dom_meta else None,
         "error": None,
         "active_tab": active_tab,
         "active_domain": norm,
@@ -1810,7 +2381,11 @@ async def domain_detail_page(request: Request, domain: str, tab: str = "posture"
 
 @app.post("/api/rua/demo")
 async def api_rua_demo(request: Request):
-    """Load the bundled fictional northwind.example RUA fixtures into the inventory."""
+    """Load the bundled fictional northwind.example RUA fixtures into the inventory (requires rua.upload + verified northwind.example)."""
+    denied = await _require_perm(request, "rua.upload")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     root = APP_DIR.parent / "fixtures"
     paths = sorted(root.glob("*northwind.example*"))
     if not paths:
@@ -1819,43 +2394,61 @@ async def api_rua_demo(request: Request):
     if not paths:
         return JSONResponse({"error": "demo RUA fixtures not found"}, status_code=404)
     files = [(p.name, p.read_bytes()) for p in paths]
-    result, status, _entry = await analyze_rua(files, request.state.audit_session)
+    result, status, _entry = await analyze_rua(files, request.state.audit_session, demo=True, org_id=org_id)
+    if status == 200:
+        await _audit(request, "rua.demo_load", target_type="domain", target_id="northwind.example")
     return JSONResponse(result, status_code=status)
 
 
 @app.post("/api/smtp-demo/challenge")
 async def api_smtp_challenge(request: Request):
+    denied = await _require_perm(request, "validation.run")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     domain, _raw, bad = await _json_domain(request, "verify")
     if bad:
         return bad
+    if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, domain):
+        return JSONResponse({"error": f"'{domain}' is not a verified domain in your organisation."}, status_code=403)
     res = smtp_demo.create_challenge(domain)
     if res["error"] or not res["challenge"]:
         return JSONResponse({"error": res["error"] or "could not create challenge"}, status_code=400)
     _prune_challenges()
     ch = res["challenge"]
     session_id = getattr(request.state, "audit_session", "") or "default"
-    _DEMO_CHALLENGES[(session_id, domain)] = ch
+    _DEMO_CHALLENGES[(org_id, session_id, domain)] = ch
     return {"domain": domain, "name": ch.name.rstrip("."), "value": ch.value, "ttl_seconds": smtp_demo.CHALLENGE_TTL, "error": None}
 
 
 @app.post("/api/smtp-demo/verify")
 async def api_smtp_verify(request: Request):
+    denied = await _require_perm(request, "validation.run")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     domain, _raw, bad = await _json_domain(request, "verify")
     if bad:
         return bad
+    if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, domain):
+        return JSONResponse({"verified": False, "error": f"'{domain}' is not a verified domain in your organisation."}, status_code=403)
     _prune_challenges()
     session_id = getattr(request.state, "audit_session", "") or "default"
-    ch = _DEMO_CHALLENGES.get((session_id, domain))
+    ch = _DEMO_CHALLENGES.get((org_id, session_id, domain))
     if not ch:
         return JSONResponse({"verified": False, "error": "Generate a TXT token first."}, status_code=400)
     res = await run_in_threadpool(smtp_demo.verify_challenge, ch)
     if res.get("verified"):
-        _DEMO_VERIFIED[(session_id, domain)] = time.monotonic() + smtp_demo.CHALLENGE_TTL
+        _DEMO_VERIFIED[(org_id, session_id, domain)] = time.monotonic() + smtp_demo.CHALLENGE_TTL
     return JSONResponse(res, status_code=200 if res.get("verified") else 422)
 
 
 @app.post("/api/smtp-demo/run")
 async def api_smtp_run(request: Request):
+    denied = await _require_perm(request, "validation.run")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     try:
         body = await request.json()
     except Exception:
@@ -1869,18 +2462,24 @@ async def api_smtp_run(request: Request):
         domain, err = _domain_input(raw_dom, "verify")
         if err:
             return JSONResponse({"error": err}, status_code=400)
+        if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, domain):
+            return JSONResponse({"error": f"'{domain}' is not a verified domain in your organisation."}, status_code=403)
         _prune_challenges()
         session_id = getattr(request.state, "audit_session", "") or "default"
-        if (session_id, domain) not in _DEMO_VERIFIED:
+        if (org_id, session_id, domain) not in _DEMO_VERIFIED:
             return JSONResponse({
                 "error": "Verify the _failsafe TXT token first, or enable Local demo bypass (.example addresses on 127.0.0.1).",
             }, status_code=403)
     res = await smtp_demo.run_local_demo(policy)
+    await _audit(request, "validation.smtp_demo", target_type="smtp_demo", detail={"policy": policy, "bypass": bypass})
     return JSONResponse(res, status_code=400 if res.get("error") else 200)
 
 
 @app.get("/monitoring", response_class=HTMLResponse)
 async def monitoring_page(request: Request):
+    denied = await _require_perm(request, "monitor.view")
+    if denied:
+        return denied
     return _page(request, "monitoring.html", {
         "intervals": interval_options(),
         "default_interval": monitor_interval(),
@@ -1889,11 +2488,15 @@ async def monitoring_page(request: Request):
 
 @app.get("/reports", response_class=HTMLResponse)
 async def reports_hub(request: Request, domain: str = "", inventory: str = "any"):
+    denied = await _require_perm(request, "report.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
     chosen = (domain or "").strip()
     if not chosen:
-        doms = await run_in_threadpool(db.portfolio, 200)
+        doms = await run_in_threadpool(lambda: db.portfolio(200, org_id=org_id, verified_only=True))
         scored = [d for d in doms if d.get("verdict")]
-        scored.sort(key=lambda d: (_PORTFOLIO_RISK_ORDER.get(d["verdict"], 4), d.get("score") if d.get("score") is not None else 999, d["domain"]))
+        scored.sort(key=lambda d: (_PORTFOLIO_RISK_ORDER.get(d["verdict"], 9), d.get("score") if d.get("score") is not None else 999, d["domain"]))
         chosen = scored[0]["domain"] if scored else (doms[0]["domain"] if doms else "")
     if not chosen:
         return _page(request, "report.html", {
@@ -1909,6 +2512,9 @@ async def reports_hub(request: Request, domain: str = "", inventory: str = "any"
 
 @app.get("/how-verdicts-work", response_class=HTMLResponse)
 async def how_verdicts_work_page(request: Request):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
     return _page(request, "how_verdicts_work.html", {
         "score_bands": SCORE_BANDS,
         "score_penalty": SCORE_PENALTY,
@@ -1920,10 +2526,547 @@ async def planned_module_page(request: Request, slug: str):
     key = (slug or "").strip().lower()
     if key == "phishing":
         return RedirectResponse("/planned/email-analysis", status_code=302)
+    req_perm = "automation.view" if key == "automation" else "domain.view"
+    denied = await _require_perm(request, req_perm)
+    if denied:
+        return denied
     spec = PLANNED_PAGES.get(key)
     if not spec:
         return JSONResponse({"error": "planned module not found"}, status_code=404)
-    return _page(request, "planned.html", {"slug": key, "spec": spec, "all_planned": PLANNED_PAGES})
+    _, _, perms = _actor(request)
+    visible_planned = {
+        k: v for k, v in PLANNED_PAGES.items()
+        if k != "automation" or "automation.view" in perms
+    }
+    return _page(request, "planned.html", {"slug": key, "spec": spec, "all_planned": visible_planned})
+
+
+@app.post("/api/automation/run")
+async def api_automation_run(request: Request):
+    denied = await _require_perm(request, "automation.run")
+    if denied:
+        return denied
+    await _audit(request, "automation.run", target_type="automation")
+    return {"status": "planned", "message": "Automation engine is scheduled for a future milestone.", "error": None}
+
+
+@app.post("/api/automation/playbooks")
+async def api_automation_playbooks(request: Request):
+    denied = await _require_perm(request, "automation.manage")
+    if denied:
+        return denied
+    await _audit(request, "automation.manage", target_type="automation")
+    return {"status": "planned", "message": "Playbook management is scheduled for a future milestone.", "error": None}
+
+
+# ---------------------------------------------------------------- quick check (ephemeral, never stored)
+
+@app.get("/quick-check", response_class=HTMLResponse)
+async def quick_check_page(request: Request, domain: str = ""):
+    denied = await _require_perm(request, "quickcheck.run")
+    if denied:
+        return denied
+    return _page(request, "quick_check.html", {"initial_domain": domain.strip()[:MAX_DOMAIN_INPUT]})
+
+
+@app.post("/api/quick-check")
+async def api_quick_check(request: Request):
+    """Ephemeral passive public DNS posture check. Never persisted, monitored, or added to portfolio."""
+    denied = await _require_perm(request, "quickcheck.run")
+    if denied:
+        return denied
+    domain, raw, bad = await _json_domain(request, "check")
+    if bad:
+        return bad
+    started = time.monotonic()
+    scan = await run_in_threadpool(collect, domain)
+    result = await run_in_threadpool(evaluate, scan)
+    result["scan_ms"] = int((time.monotonic() - started) * 1000)
+    result["scanned_domain"] = domain
+    result["input"] = raw.strip()[:MAX_DOMAIN_INPUT]
+    result["ephemeral"] = True
+    result["stored"] = False
+    result["records"] = {k: scan.get(k) for k in RAW_SECTIONS}
+    result.update(_offline_fields(scan))
+    result["spf_includes"] = spf_includes(scan.get("spf"))
+    result["dkim_hints"] = {
+        k["selector"]: h["name"] for k in ((scan.get("dkim") or {}).get("found") or [])
+        if (h := dkim_selector_hint(k.get("selector")))
+    }
+    if not result.get("error"):
+        result["score"] = posture_score(result)
+        result["verdict_label"] = VERDICT_LABELS.get(result.get("verdict"), result.get("verdict"))
+        result["headline"] = _plain_verdict_headline(domain, result.get("verdict"), scan)
+        result["reject_readiness"] = reject_readiness(result, scan=scan, inventory=None)
+        result["decision"] = await run_in_threadpool(
+            lambda: _explain_verdict_decision(domain, scan, result, None, org_id=None)
+        )
+    await _audit(request, "quickcheck.run", target_type="domain", target_id=domain, detail={"ephemeral": True})
+    return JSONResponse(result, status_code=502 if result.get("error") else 200)
+
+
+# ---------------------------------------------------------------- organisation, domain verification, users, roles & audit
+
+@app.get("/api/org")
+async def api_org_get(request: Request):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
+    org = await run_in_threadpool(db.get_org, org_id)
+    show_tokens = bool(perms & {"domain.manage", "domain.verify"})
+    doms = [_format_org_domain(d, show_token=show_tokens) for d in await run_in_threadpool(db.list_org_domains, org_id)]
+    return {"org": org, "domains": doms, "error": None}
+
+
+@app.patch("/api/org")
+async def api_org_update(request: Request):
+    denied = await _require_perm(request, "settings.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    body = await _json_object(request)
+    if not body or not isinstance(body.get("name"), str):
+        return JSONResponse({"error": 'send JSON like {"name": "Acme Corp"}'}, status_code=400)
+    new_name = body["name"].strip()
+    if len(new_name) < 2 or len(new_name) > 80:
+        return JSONResponse({"error": "organisation name must be 2–80 characters"}, status_code=400)
+    if not await run_in_threadpool(db.update_org_name, org_id, new_name):
+        return JSONResponse({"error": "could not update organisation name"}, status_code=500)
+    await _audit(request, "org.update", target_type="org", target_id=str(org_id), detail={"name": new_name})
+    return {"org": await run_in_threadpool(db.get_org, org_id), "error": None}
+
+
+@app.get("/api/org/domains")
+async def api_org_domains_list(request: Request):
+    denied = await _require_perm(request, "domain.view")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
+    show_tokens = bool(perms & {"domain.manage", "domain.verify"})
+    doms = [_format_org_domain(d, show_token=show_tokens) for d in await run_in_threadpool(db.list_org_domains, org_id)]
+    return {"domains": doms, "error": None}
+
+
+@app.post("/api/org/domains")
+async def api_org_domains_add(request: Request):
+    denied = await _require_perm(request, "domain.manage")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    domain, _raw, bad = await _json_domain(request, "add")
+    if bad:
+        return bad
+    token = smtp_demo.make_domain_verify_token()
+    created, err = await run_in_threadpool(
+        lambda: db.add_org_domain(org_id, domain, token, status="pending", created_by=user["id"] if user else None)
+    )
+    if not created:
+        status = 409 if (err and "already" in err) else 500
+        return JSONResponse({"error": err or "could not register domain"}, status_code=status)
+    await _audit(request, "domain.add", target_type="domain", target_id=domain)
+    return JSONResponse({"domain": _format_org_domain(created, show_token=True), "error": None}, status_code=201)
+
+
+@app.post("/api/org/domains/{domain}/verify")
+async def api_org_domains_verify(domain: str, request: Request):
+    denied = await _require_perm(request, "domain.verify")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    norm, err = _domain_input(domain, "verify")
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    dom_row = await run_in_threadpool(db.get_org_domain, org_id, norm)
+    if not dom_row:
+        return JSONResponse({"error": f"{norm} is not registered in this organisation"}, status_code=404)
+    res = await run_in_threadpool(smtp_demo.verify_domain_txt, norm, dom_row["verify_token"])
+    if res.get("verified"):
+        updated = await run_in_threadpool(lambda: db.set_domain_verification(org_id, norm, status="verified"))
+        await _audit(request, "domain.verify.success", target_type="domain", target_id=norm)
+        # Run initial baseline posture scan once ownership is proven
+        await _scan_and_save(norm, org_id=org_id)
+        return {"verified": True, "domain": _format_org_domain(updated, show_token=True), "error": None}
+    updated = await run_in_threadpool(
+        lambda: db.set_domain_verification(org_id, norm, status="failed", error=res.get("error"))
+    )
+    await _audit(
+        request, "domain.verify.failure", target_type="domain", target_id=norm,
+        detail={"reason": res.get("error")},
+    )
+    return JSONResponse(
+        {"verified": False, "domain": _format_org_domain(updated, show_token=True), "error": res.get("error")},
+        status_code=422,
+    )
+
+
+@app.delete("/api/org/domains/{domain}")
+async def api_org_domains_remove(domain: str, request: Request):
+    denied = await _require_perm(request, "domain.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    norm, err = _domain_input(domain, "remove")
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    dom_row = await run_in_threadpool(db.get_org_domain, org_id, norm)
+    if not dom_row:
+        return JSONResponse({"error": f"{norm} is not registered in this organisation"}, status_code=404)
+    users = await run_in_threadpool(db.list_org_users, org_id)
+    in_use = [u["email"] for u in users if not u["disabled"] and (u.get("email") or "").lower().endswith("@" + norm)]
+    if in_use:
+        return JSONResponse(
+            {"error": f"Cannot remove {norm} while active organisation users authenticate with '@{norm}' emails."},
+            status_code=409,
+        )
+    if not await run_in_threadpool(db.remove_org_domain, org_id, norm):
+        return JSONResponse({"error": "could not remove domain"}, status_code=500)
+    await _audit(request, "domain.remove", target_type="domain", target_id=norm)
+    return {"domain": norm, "removed": True, "error": None}
+
+
+@app.get("/api/org/users")
+async def api_org_users_list(request: Request):
+    denied = await _require_perm(request, "user.manage")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
+    users = await run_in_threadpool(db.list_org_users, org_id)
+    roles = await run_in_threadpool(db.list_roles, org_id)
+    assignable = [
+        {"id": r["id"], "name": r["name"], "slug": r["slug"]}
+        for r in roles
+        if rbac.check_grant_ceiling(perms, r["permissions"]) is None
+    ]
+    return {"users": users, "assignable_roles": assignable, "error": None}
+
+
+@app.post("/api/org/users")
+async def api_org_users_create(request: Request):
+    denied = await _require_perm(request, "user.manage")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
+    body = await _json_object(request)
+    if body is None:
+        return JSONResponse({"error": "request body must be a JSON object"}, status_code=400)
+    clean_email, email_err = await run_in_threadpool(auth.validate_org_email, org_id, body.get("email"))
+    if email_err:
+        return JSONResponse({"error": email_err}, status_code=422)
+    disp = str(body.get("display_name") or "").strip()[:80]
+    raw_role_id = body.get("role_id")
+    if raw_role_id in (None, ""):
+        role = await run_in_threadpool(db.get_role_by_slug, org_id, "read_only")
+    else:
+        try:
+            rid = int(raw_role_id)
+        except (TypeError, ValueError):
+            return JSONResponse({"error": "role_id must be an integer"}, status_code=400)
+        role = await run_in_threadpool(db.get_role, org_id, rid)
+        if not role:
+            return JSONResponse({"error": "role not found in this organisation"}, status_code=404)
+    if not role:
+        return JSONResponse({"error": "default Read-only role not available"}, status_code=500)
+    ceiling_err = rbac.check_grant_ceiling(perms, role["permissions"])
+    if ceiling_err:
+        await _audit(
+            request, "authz.escalation_blocked", target_type="role", target_id=str(role["id"]),
+            detail={"email": clean_email, "role": role["name"]},
+        )
+        return JSONResponse({"error": ceiling_err}, status_code=403)
+
+    one_time_pw = secrets.token_urlsafe(18)
+    pw_hash = await run_in_threadpool(auth.hash_password, one_time_pw)
+    with_invite = bool(body.get("create_invite", True))
+    raw_invite, inv_hash, inv_exp = auth.make_invite_token() if with_invite else (None, None, None)
+    created, db_err = await run_in_threadpool(
+        lambda: db.create_org_user(
+            org_id, clean_email, disp, pw_hash,
+            role_id=role["id"], must_change_password=True,
+            invite_token_hash=inv_hash, invite_expires_at=inv_exp,
+        )
+    )
+    if not created:
+        status = 409 if (db_err and "already" in db_err) else 500
+        return JSONResponse({"error": db_err or "could not create user"}, status_code=status)
+    await _audit(
+        request, "user.create", target_type="user", target_id=str(created["id"]),
+        detail={"email": clean_email, "role": role["name"], "invite_issued": with_invite},
+    )
+    return JSONResponse({
+        "user": {
+            "id": created["id"],
+            "email": created["email"],
+            "display_name": created["display_name"],
+            "role_id": role["id"],
+            "role_name": role["name"],
+            "must_change_password": bool(created["must_change_password"]),
+            "disabled": False,
+        },
+        "one_time_password": one_time_pw,
+        "invite_url": f"/invite/{raw_invite}" if raw_invite else None,
+        "invite_expires_in_seconds": auth.INVITE_TTL_SECONDS if raw_invite else None,
+        "error": None,
+    }, status_code=201)
+
+
+@app.patch("/api/org/users/{user_id}")
+async def api_org_users_update(user_id: int, request: Request):
+    denied = await _require_perm(request, "user.manage")
+    if denied:
+        return denied
+    org_id, actor, perms = _actor(request)
+    target = await run_in_threadpool(lambda: db.get_user_by_id(user_id, org_id=org_id))
+    if not target:
+        return JSONResponse({"error": "user not found in this organisation"}, status_code=404)
+    body = await _json_object(request)
+    if body is None:
+        return JSONResponse({"error": "request body must be a JSON object"}, status_code=400)
+
+    target_perms = await run_in_threadpool(db.user_permissions, target["id"])
+    # Separation of duties: cannot modify an account that holds permissions the actor does not hold
+    target_ceiling = rbac.check_grant_ceiling(perms, target_perms)
+    if target_ceiling:
+        await _audit(
+            request, "authz.escalation_blocked", target_type="user", target_id=str(target["id"]),
+            detail={"reason": "target holds permissions above actor"},
+        )
+        return JSONResponse({"error": "cannot modify a user holding permissions you do not hold"}, status_code=403)
+
+    if "role_id" in body and body["role_id"] is not None:
+        try:
+            new_role_id = int(body["role_id"])
+        except (TypeError, ValueError):
+            return JSONResponse({"error": "role_id must be an integer"}, status_code=400)
+        if new_role_id != target["role_id"]:
+            if actor and target["id"] == actor["id"]:
+                await _audit(request, "authz.escalation_blocked", target_type="user", target_id=str(target["id"]),
+                             detail={"reason": "self_role_change"})
+                return JSONResponse({"error": "you cannot change your own role"}, status_code=403)
+            new_role = await run_in_threadpool(db.get_role, org_id, new_role_id)
+            if not new_role:
+                return JSONResponse({"error": "role not found in this organisation"}, status_code=404)
+            ceiling_err = rbac.check_grant_ceiling(perms, new_role["permissions"])
+            if ceiling_err:
+                await _audit(request, "authz.escalation_blocked", target_type="role", target_id=str(new_role_id),
+                             detail={"target_user_id": target["id"], "role": new_role["name"]})
+                return JSONResponse({"error": ceiling_err}, status_code=403)
+            if rbac.is_full_owner_permissions(target_perms) and not rbac.is_full_owner_permissions(new_role["permissions"]):
+                other_owners = await run_in_threadpool(
+                    lambda: db.count_active_owners(org_id, exclude_user_id=target["id"])
+                )
+                if other_owners == 0:
+                    return JSONResponse({"error": "cannot demote the organisation's last active Org owner"}, status_code=409)
+            if not await run_in_threadpool(db.set_user_role, org_id, target["id"], new_role["id"]):
+                return JSONResponse({"error": "could not update user role"}, status_code=500)
+            await _audit(
+                request, "user.role_change", target_type="user", target_id=str(target["id"]),
+                detail={"email": target["email"], "new_role": new_role["name"]},
+            )
+
+    if "disabled" in body:
+        if not isinstance(body["disabled"], bool):
+            return JSONResponse({"error": "disabled must be true or false"}, status_code=400)
+        if body["disabled"] and actor and target["id"] == actor["id"]:
+            return JSONResponse({"error": "you cannot disable your own account"}, status_code=403)
+        if body["disabled"] and rbac.is_full_owner_permissions(target_perms):
+            other_owners = await run_in_threadpool(
+                lambda: db.count_active_owners(org_id, exclude_user_id=target["id"])
+            )
+            if other_owners == 0:
+                return JSONResponse({"error": "cannot disable the organisation's last active Org owner"}, status_code=409)
+        if not await run_in_threadpool(db.set_user_disabled, org_id, target["id"], body["disabled"]):
+            return JSONResponse({"error": "could not update account status"}, status_code=500)
+        await _audit(
+            request, "user.disable" if body["disabled"] else "user.enable",
+            target_type="user", target_id=str(target["id"]), detail={"email": target["email"]},
+        )
+
+    users = await run_in_threadpool(db.list_org_users, org_id)
+    updated_user = next((u for u in users if u["id"] == target["id"]), None)
+    return {"user": updated_user, "error": None}
+
+
+@app.post("/api/org/users/{user_id}/reset-password")
+async def api_org_users_reset_password(user_id: int, request: Request):
+    denied = await _require_perm(request, "user.manage")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
+    target = await run_in_threadpool(lambda: db.get_user_by_id(user_id, org_id=org_id))
+    if not target:
+        return JSONResponse({"error": "user not found in this organisation"}, status_code=404)
+    target_perms = await run_in_threadpool(db.user_permissions, target["id"])
+    if rbac.check_grant_ceiling(perms, target_perms):
+        return JSONResponse({"error": "cannot reset password for a user holding permissions you do not hold"}, status_code=403)
+    one_time_pw = secrets.token_urlsafe(18)
+    pw_hash = await run_in_threadpool(auth.hash_password, one_time_pw)
+    raw_invite, inv_hash, inv_exp = auth.make_invite_token()
+    ok = await run_in_threadpool(
+        lambda: db.reset_org_user_password(
+            org_id, target["id"], pw_hash, invite_token_hash=inv_hash, invite_expires_at=inv_exp
+        )
+    )
+    if not ok:
+        return JSONResponse({"error": "could not reset user password"}, status_code=500)
+    await _audit(request, "user.password_reset", target_type="user", target_id=str(target["id"]),
+                 detail={"email": target["email"]})
+    return {
+        "user_id": target["id"],
+        "email": target["email"],
+        "one_time_password": one_time_pw,
+        "invite_url": f"/invite/{raw_invite}",
+        "error": None,
+    }
+
+
+@app.post("/api/org/users/{user_id}/revoke-sessions")
+async def api_org_users_revoke_sessions(user_id: int, request: Request):
+    denied = await _require_perm(request, "user.manage")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
+    target = await run_in_threadpool(lambda: db.get_user_by_id(user_id, org_id=org_id))
+    if not target:
+        return JSONResponse({"error": "user not found in this organisation"}, status_code=404)
+    target_perms = await run_in_threadpool(db.user_permissions, target["id"])
+    if rbac.check_grant_ceiling(perms, target_perms):
+        return JSONResponse({"error": "cannot revoke sessions for a user holding permissions you do not hold"}, status_code=403)
+    await run_in_threadpool(db.delete_user_sessions, target["id"])
+    await _audit(request, "user.sessions_revoked", target_type="user", target_id=str(target["id"]),
+                 detail={"email": target["email"]})
+    return {"user_id": target["id"], "revoked": True, "error": None}
+
+
+@app.get("/api/org/roles")
+async def api_org_roles_list(request: Request):
+    org_id, _, perms = _actor(request)
+    if not (perms & {"role.manage", "user.manage"}):
+        return await _require_perm(request, "role.manage")
+    roles = await run_in_threadpool(db.list_roles, org_id)
+    for r in roles:
+        r["editable"] = ("role.manage" in perms) and (rbac.check_grant_ceiling(perms, r["permissions"]) is None)
+    return {
+        "roles": roles,
+        "permission_groups": [
+            {"group": g, "permissions": [{"key": k, "description": d} for k, d in items]}
+            for g, items in rbac.PERMISSION_GROUPS
+        ],
+        "actor_permissions": sorted(perms),
+        "error": None,
+    }
+
+
+@app.post("/api/org/roles")
+async def api_org_roles_create(request: Request):
+    denied = await _require_perm(request, "role.manage")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
+    body = await _json_object(request)
+    if body is None:
+        return JSONResponse({"error": "request body must be a JSON object"}, status_code=400)
+    raw_name = str(body.get("name") or "").strip()
+    if not rbac.ROLE_NAME_RE.match(raw_name):
+        return JSONResponse({"error": "role name must be 2–48 characters (letters, digits, spaces, '/', '_', '-', '.')"}, status_code=400)
+    cleaned_perms, perm_err = rbac.validate_permissions(body.get("permissions"))
+    if perm_err or cleaned_perms is None:
+        return JSONResponse({"error": perm_err or "invalid permissions"}, status_code=400)
+    ceiling_err = rbac.check_grant_ceiling(perms, cleaned_perms)
+    if ceiling_err:
+        await _audit(request, "authz.escalation_blocked", target_type="role", target_id=raw_name,
+                     detail={"requested_permissions": list(cleaned_perms)})
+        return JSONResponse({"error": ceiling_err}, status_code=403)
+    desc = str(body.get("description") or "").strip()[:300]
+    slug = rbac.slugify_role(raw_name)
+    created, db_err = await run_in_threadpool(
+        lambda: db.create_role(org_id, raw_name, slug, desc, cleaned_perms)
+    )
+    if not created:
+        status = 409 if (db_err and "already" in db_err) else 500
+        return JSONResponse({"error": db_err or "could not create role"}, status_code=status)
+    await _audit(request, "role.create", target_type="role", target_id=str(created["id"]),
+                 detail={"name": created["name"], "permissions": list(cleaned_perms)})
+    return JSONResponse({"role": created, "error": None}, status_code=201)
+
+
+@app.patch("/api/org/roles/{role_id}")
+async def api_org_roles_update(role_id: int, request: Request):
+    denied = await _require_perm(request, "role.manage")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
+    existing = await run_in_threadpool(db.get_role, org_id, role_id)
+    if not existing:
+        return JSONResponse({"error": "role not found in this organisation"}, status_code=404)
+    if rbac.check_grant_ceiling(perms, existing["permissions"]):
+        await _audit(request, "authz.escalation_blocked", target_type="role", target_id=str(role_id),
+                     detail={"reason": "role holds permissions above actor"})
+        return JSONResponse({"error": "cannot modify a role holding permissions you do not hold"}, status_code=403)
+    body = await _json_object(request)
+    if body is None:
+        return JSONResponse({"error": "request body must be a JSON object"}, status_code=400)
+    new_name = None
+    if "name" in body and body["name"] is not None:
+        cand_name = str(body["name"]).strip()
+        if not rbac.ROLE_NAME_RE.match(cand_name):
+            return JSONResponse({"error": "role name must be 2–48 valid characters"}, status_code=400)
+        new_name = cand_name
+    new_desc = str(body["description"]).strip()[:300] if ("description" in body and body["description"] is not None) else None
+    new_perms = None
+    if "permissions" in body:
+        new_perms, perm_err = rbac.validate_permissions(body.get("permissions"))
+        if perm_err or new_perms is None:
+            return JSONResponse({"error": perm_err or "invalid permissions"}, status_code=400)
+        ceiling_err = rbac.check_grant_ceiling(perms, new_perms)
+        if ceiling_err:
+            await _audit(request, "authz.escalation_blocked", target_type="role", target_id=str(role_id),
+                         detail={"requested_permissions": list(new_perms)})
+            return JSONResponse({"error": ceiling_err}, status_code=403)
+        if rbac.is_full_owner_permissions(existing["permissions"]) and not rbac.is_full_owner_permissions(new_perms):
+            if existing["slug"] == "org_owner":
+                return JSONResponse({"error": "Org owner system role must retain all permissions"}, status_code=409)
+    updated, db_err = await run_in_threadpool(
+        lambda: db.update_role(org_id, role_id, name=new_name, description=new_desc, permissions=new_perms)
+    )
+    if not updated:
+        status = 409 if (db_err and ("already" in db_err or "retain" in db_err)) else 500
+        return JSONResponse({"error": db_err or "could not update role"}, status_code=status)
+    await _audit(request, "role.update", target_type="role", target_id=str(role_id),
+                 detail={"name": updated["name"], "permissions": updated["permissions"]})
+    return {"role": updated, "error": None}
+
+
+@app.delete("/api/org/roles/{role_id}")
+async def api_org_roles_delete(role_id: int, request: Request):
+    denied = await _require_perm(request, "role.manage")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
+    existing = await run_in_threadpool(db.get_role, org_id, role_id)
+    if not existing:
+        return JSONResponse({"error": "role not found in this organisation"}, status_code=404)
+    if rbac.check_grant_ceiling(perms, existing["permissions"]):
+        return JSONResponse({"error": "cannot delete a role holding permissions you do not hold"}, status_code=403)
+    ok, db_err = await run_in_threadpool(db.delete_role, org_id, role_id)
+    if not ok:
+        status = 409 if (db_err and ("system" in db_err or "reassign" in db_err)) else 500
+        return JSONResponse({"error": db_err or "could not delete role"}, status_code=status)
+    await _audit(request, "role.delete", target_type="role", target_id=str(role_id), detail={"name": existing["name"]})
+    return {"role_id": role_id, "deleted": True, "error": None}
+
+
+@app.get("/api/org/audit")
+async def api_org_audit(request: Request, action: str = "", actor: str = "", target_type: str = "", limit: int = 200):
+    denied = await _require_perm(request, "audit.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    entries = await run_in_threadpool(
+        lambda: db.list_audit_log(org_id, action=action or None, actor_email=actor or None,
+                                  target_type=target_type or None, limit=limit)
+    )
+    return {"entries": entries, "count": len(entries), "error": None}
 
 
 # Outermost ASGI middleware: protects HTTP routes, WebSocket upgrades, and CSRF enforcement.

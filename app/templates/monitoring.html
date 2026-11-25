@@ -14,7 +14,10 @@
 {% set crumb = 'Monitoring' %}
 {% include "_shell_open.html" %}
 
-<main class="fs-page tpl-table">
+{% set uperms = user_permissions or [] %}
+<main class="fs-page tpl-table"
+  data-can-manage="{{ '1' if 'monitor.manage' in uperms else '0' }}"
+  data-can-ack="{{ '1' if 'event.ack' in uperms else '0' }}">
   <div class="page-bar">
     <div class="page-bar-left">
       <h1 class="page-title">Monitoring</h1>
@@ -31,6 +34,7 @@
   <div id="watch-error" class="fs-error hidden" role="alert"></div>
 
   <!-- Add Watch Panel -->
+  {% if 'monitor.manage' in uperms %}
   <section class="panel panel-pad">
     <form id="watch-form" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" autocomplete="off">
       <label for="watch-domain" class="panel-title" style="margin-right:4px">Add watch</label>
@@ -50,6 +54,7 @@
       <button type="submit" class="btn primary">Add watch</button>
     </form>
   </section>
+  {% endif %}
 
   <div class="tpl-table-body">
     <div class="tpl-table-main">
@@ -308,37 +313,41 @@
       const tdNext = el("td", "tx-2 num", !w.enabled ? "paused" : (w.next_run_at ? w.next_run_at.slice(11, 19) + " UTC" : "due"));
 
       const tdAct = el("td", "r");
-      const actWrap = el("div");
-      actWrap.style.cssText = "display:inline-flex;gap:4px";
+      if (document.querySelector("main.fs-page")?.dataset.canManage === "1") {
+        const actWrap = el("div");
+        actWrap.style.cssText = "display:inline-flex;gap:4px";
 
-      const runB = el("button", "btn sm", "Run");
-      runB.type = "button";
-      runB.style.padding = "0 7px";
-      runB.addEventListener("click", async () => {
-        runB.disabled = true;
-        try { await apiCall("POST", `/api/watches/${encodeURIComponent(w.domain)}/run`); await loadAll(); }
-        catch (e) { showErr(e.message); }
-        finally { runB.disabled = false; }
-      });
+        const runB = el("button", "btn sm", "Run");
+        runB.type = "button";
+        runB.style.padding = "0 7px";
+        runB.addEventListener("click", async () => {
+          runB.disabled = true;
+          try { await apiCall("POST", `/api/watches/${encodeURIComponent(w.domain)}/run`); await loadAll(); }
+          catch (e) { showErr(e.message); }
+          finally { runB.disabled = false; }
+        });
 
-      const togB = el("button", "btn sm", w.enabled ? "Pause" : "Resume");
-      togB.type = "button";
-      togB.style.padding = "0 7px";
-      togB.addEventListener("click", async () => {
-        try { await apiCall("PATCH", `/api/watches/${encodeURIComponent(w.domain)}`, { enabled: !w.enabled }); await loadAll(); }
-        catch (e) { showErr(e.message); }
-      });
+        const togB = el("button", "btn sm", w.enabled ? "Pause" : "Resume");
+        togB.type = "button";
+        togB.style.padding = "0 7px";
+        togB.addEventListener("click", async () => {
+          try { await apiCall("PATCH", `/api/watches/${encodeURIComponent(w.domain)}`, { enabled: !w.enabled }); await loadAll(); }
+          catch (e) { showErr(e.message); }
+        });
 
-      const delB = el("button", "btn sm", "Remove");
-      delB.type = "button";
-      delB.style.padding = "0 7px";
-      delB.addEventListener("click", async () => {
-        try { await apiCall("DELETE", `/api/watches/${encodeURIComponent(w.domain)}`); if (expandedDom === w.domain) expandedDom = null; await loadAll(); }
-        catch (e) { showErr(e.message); }
-      });
+        const delB = el("button", "btn sm", "Remove");
+        delB.type = "button";
+        delB.style.padding = "0 7px";
+        delB.addEventListener("click", async () => {
+          try { await apiCall("DELETE", `/api/watches/${encodeURIComponent(w.domain)}`); if (expandedDom === w.domain) expandedDom = null; await loadAll(); }
+          catch (e) { showErr(e.message); }
+        });
 
-      actWrap.append(runB, togB, delB);
-      tdAct.append(actWrap);
+        actWrap.append(runB, togB, delB);
+        tdAct.append(actWrap);
+      } else {
+        tdAct.append(el("span", "cap-12", "View only"));
+      }
 
       tr.append(tdChev, tdDom, tdSt, tdVerd, tdScore, tdLa, tdInt, tdNext, tdAct);
       nodes.push(tr);
@@ -462,7 +471,10 @@
       a.style.fontWeight = "600";
       tdDom.append(a);
 
-      const tdType = el("td", "mono tx-2 trunc", ev.type);
+      const tdType = el("td");
+      const spType = el("span", "mono tx-2 trunc", ev.type);
+      spType.title = ev.type || "";
+      tdType.append(spType);
       const tdDesc = el("td");
       const spD = el("span", "trunc", ev.description);
       spD.title = ev.description;
@@ -473,7 +485,7 @@
       const tdAct = el("td", "r");
       if (ev.acknowledged_at) {
         tdAct.append(el("span", "badge neutral", "Acked"));
-      } else {
+      } else if (document.querySelector("main.fs-page")?.dataset.canAck === "1") {
         const b = el("button", "btn sm", "Ack");
         b.type = "button";
         b.addEventListener("click", async () => {
@@ -482,6 +494,8 @@
           catch (e) { showErr(e.message); b.disabled = false; }
         });
         tdAct.append(b);
+      } else {
+        tdAct.append(el("span", "cap-12", "Unacked"));
       }
 
       tr.append(tdUrg, tdDom, tdType, tdDesc, tdTime, tdAct);
@@ -516,7 +530,7 @@
     } catch (_) {}
   }
 
-  $("watch-form").addEventListener("submit", async (ev) => {
+  $("watch-form")?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     showErr("");
     const dom = $("watch-domain").value.trim();

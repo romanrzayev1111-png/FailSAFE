@@ -16,7 +16,10 @@
 {% set crumb_sub = domain %}
 {% include "_shell_open.html" %}
 
-<main class="fs-page tpl-reading has-tables" data-domain="{{ domain }}" data-initial-tab="{{ active_tab }}">
+{% set uperms = user_permissions or [] %}
+<main class="fs-page tpl-reading has-tables" data-domain="{{ domain }}" data-initial-tab="{{ active_tab }}"
+  data-can-validate="{{ '1' if 'validation.run' in uperms else '0' }}"
+  data-can-export="{{ '1' if 'report.export' in uperms else '0' }}">
   {% if error %}
   <div class="tpl-reading-grid">
     <div class="tpl-reading-main">
@@ -48,6 +51,9 @@
       <div class="page-bar">
         <div class="page-bar-left">
           <h1 class="page-title">{{ domain }}</h1>
+          {% if domain_meta and domain_meta.seeded_demo %}
+          <span class="badge neutral" title="Seeded offline demo domain — not live DNS ownership">Demo-verified (seeded)</span>
+          {% endif %}
           <span class="badge {{ d_tone }}"><span class="dot"></span>{{ decision.verdict_label }}</span>
           {% if decision.score is not none %}
           <span class="score-sq {{ d_tone }}" title="Posture score {{ decision.score }} / 100">{{ decision.score }}</span>
@@ -529,9 +535,11 @@
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               {% if watch %}
+              {% if 'monitor.manage' in uperms %}
               <button type="button" id="watch-run-now-btn" class="btn">Run check now</button>
+              {% endif %}
               <a href="/monitoring" class="btn">All watches</a>
-              {% else %}
+              {% elif 'monitor.manage' in uperms %}
               <select id="watch-new-interval" class="ctrl" aria-label="Watch interval">
                 {% for opt in intervals %}
                 <option value="{{ opt.seconds }}"{{ ' selected' if opt.env_default or opt.seconds == default_interval }}>
@@ -586,8 +594,10 @@
                     <td class="r">
                       {% if ev.acknowledged_at %}
                       <span class="badge neutral">Acked</span>
-                      {% else %}
+                      {% elif 'event.ack' in uperms %}
                       <button type="button" class="btn sm ev-ack-btn" data-ev-id="{{ ev.id }}">Ack</button>
+                      {% else %}
+                      <span class="cap-12">Unacked</span>
                       {% endif %}
                     </td>
                   </tr>
@@ -636,10 +646,14 @@
           <h2 class="panel-title">Quick actions</h2>
         </div>
         <div class="rail-actions">
+          {% if 'report.export' in uperms %}
           <a href="/api/report/pdf?domain={{ domain|urlencode }}&amp;inventory=any" class="btn primary">Download PDF</a>
-          <a href="/reports?domain={{ domain|urlencode }}" class="btn">Executive report</a>
+          {% endif %}
+          <a href="/reports?domain={{ domain|urlencode }}" class="btn{{ ' primary' if 'report.export' not in uperms }}">Executive report</a>
+          {% if 'scan.run' in uperms %}
           <a href="/domains/{{ domain|urlencode }}?rescan=1&amp;tab={{ active_tab }}" class="btn">Rescan domain</a>
-          <button type="button" id="hdr-watch-btn" class="btn">{{ 'Manage watch' if watch else 'Watch domain' }}</button>
+          {% endif %}
+          <button type="button" id="hdr-watch-btn" class="btn">{{ 'Manage watch' if watch else 'Watch history' }}</button>
         </div>
       </section>
 
@@ -725,7 +739,7 @@
       url.searchParams.delete("rescan");
       window.history.replaceState({}, "", url.toString());
     }
-    if (tabName === "spoof" && !simLoaded) runSimulation();
+    if (tabName === "spoof" && !simLoaded && root.dataset.canValidate === "1") runSimulation();
     if (tabName === "history" && !histLoaded) loadHistoryChart();
   }
 

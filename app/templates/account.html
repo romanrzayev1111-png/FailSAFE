@@ -11,15 +11,23 @@
 <body>
 {% set active = 'settings' %}
 {% set crumb = 'Settings' %}
+{% set st_tab = active_settings_tab|default('account') %}
 {% include "_shell_open.html" %}
 
-<main class="fs-page tpl-reading">
+<main class="fs-page tpl-reading has-tables" data-initial-tab="{{ st_tab }}"
+  data-can-org="{{ '1' if can_manage_org else '0' }}"
+  data-can-users="{{ '1' if can_manage_users else '0' }}"
+  data-can-roles="{{ '1' if can_manage_roles else '0' }}"
+  data-can-audit="{{ '1' if can_view_audit else '0' }}"
+  data-self-id="{{ current_user.id if current_user else 0 }}">
   <div class="tpl-reading-grid">
     <div class="tpl-reading-main">
       <div class="page-bar">
         <div class="page-bar-left">
-          <h1 class="page-title">Settings &amp; Account</h1>
-          <span class="cap-12">Local operator credentials and session security</span>
+          <h1 class="page-title">Settings &amp; Administration</h1>
+          {% if org %}
+          <span class="badge neutral"><span class="dot"></span>{{ org.name }}</span>
+          {% endif %}
         </div>
       </div>
 
@@ -27,69 +35,283 @@
       <div class="panel panel-pad" style="border-left:3px solid var(--mustard)">
         <div class="panel-title" style="color:var(--mustard-tx)">Password change required</div>
         <p class="body-14 tx-2" style="margin-top:4px">
-          You signed in with the initial bootstrap password. Choose a new password (at least {{ min_password_length }} characters) to unlock the workspace.
+          You signed in with an initial or reset password. Choose a new password (at least {{ min_password_length }} characters) to unlock the workspace.
         </p>
+      </div>
+      {% else %}
+      <nav class="subtabs" aria-label="Settings sections" role="tablist">
+        <button type="button" class="subtab{{ ' active' if st_tab == 'account' }}" data-stab="account" role="tab">Profile &amp; Password</button>
+        <button type="button" class="subtab{{ ' active' if st_tab == 'org' }}" data-stab="org" role="tab">Organisation</button>
+        {% if can_manage_users %}
+        <button type="button" class="subtab{{ ' active' if st_tab == 'users' }}" data-stab="users" role="tab">Users</button>
+        {% endif %}
+        {% if can_manage_roles %}
+        <button type="button" class="subtab{{ ' active' if st_tab == 'roles' }}" data-stab="roles" role="tab">Roles &amp; Permissions</button>
+        {% endif %}
+        {% if can_view_audit %}
+        <button type="button" class="subtab{{ ' active' if st_tab == 'audit' }}" data-stab="audit" role="tab">Audit log</button>
+        {% endif %}
+      </nav>
+      {% endif %}
+
+      <div id="set-flash-ok" class="fs-ok{{ ' hidden' if not success }}" role="status">{{ success or '' }}</div>
+      <div id="set-flash-err" class="fs-error{{ ' hidden' if not error }}" role="alert">{{ error or '' }}</div>
+
+      <!-- ============================================================== TAB 1: PROFILE & PASSWORD -->
+      <div id="stab-account" class="stab-pane{{ ' hidden' if (not first_login and st_tab != 'account') }}" style="display:flex;flex-direction:column;gap:14px">
+        <section id="sec-password" class="panel panel-pad">
+          <div class="panel-head">
+            <h2 class="panel-title">Change password</h2>
+            <span class="cap-12">Rotates session token &amp; signs out other sessions</span>
+          </div>
+          {% if pw_error %}
+          <div class="fs-error" role="alert" style="margin-bottom:12px">{{ pw_error }}</div>
+          {% endif %}
+          <form method="post" action="/account/password" class="fs-auth-form" autocomplete="off">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="fs-field">
+              <label for="current_password">Current password</label>
+              <input id="current_password" name="current_password" type="password" class="fs-in" required maxlength="256" autocomplete="current-password">
+            </div>
+            <div class="fs-field">
+              <label for="new_password">New password</label>
+              <input id="new_password" name="new_password" type="password" class="fs-in" required minlength="{{ min_password_length }}" maxlength="256" placeholder="At least {{ min_password_length }} characters" autocomplete="new-password">
+            </div>
+            <div class="fs-field">
+              <label for="confirm_password">Confirm new password</label>
+              <input id="confirm_password" name="confirm_password" type="password" class="fs-in" required minlength="{{ min_password_length }}" maxlength="256" placeholder="Repeat new password" autocomplete="new-password">
+            </div>
+            <div>
+              <button type="submit" class="btn primary">Update password</button>
+            </div>
+          </form>
+        </section>
+
+        <section id="sec-username" class="panel panel-pad">
+          <div class="panel-head">
+            <h2 class="panel-title">Change username alias</h2>
+            <span class="cap-12">3–32 characters · login email remains {{ current_user.email if current_user else '' }}</span>
+          </div>
+          {% if user_error %}
+          <div class="fs-error" role="alert" style="margin-bottom:12px">{{ user_error }}</div>
+          {% endif %}
+          <form method="post" action="/account/username" class="fs-auth-form" autocomplete="off">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="fs-field">
+              <label for="new_username">New username</label>
+              <input id="new_username" name="new_username" type="text" class="fs-in" value="{{ current_user.username if current_user else '' }}" required minlength="3" maxlength="32">
+            </div>
+            <div class="fs-field">
+              <label for="user_current_password">Current password</label>
+              <input id="user_current_password" name="current_password" type="password" class="fs-in" required maxlength="256" placeholder="Confirm current password" autocomplete="current-password">
+            </div>
+            <div>
+              <button type="submit" class="btn">Update username</button>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      {% if not first_login %}
+      <!-- ============================================================== TAB 2: ORGANISATION -->
+      <div id="stab-org" class="stab-pane{{ ' hidden' if st_tab != 'org' }}" style="display:flex;flex-direction:column;gap:14px">
+        <section class="panel panel-pad" style="display:flex;flex-direction:column;gap:12px">
+          <div class="panel-head" style="margin-bottom:0">
+            <h2 class="panel-title">Organisation profile</h2>
+            <span class="cap-12">Tenant ID #{{ org.id if org else 1 }} · slug <span class="mono">{{ org.slug if org else 'default-org' }}</span></span>
+          </div>
+          {% if can_manage_org %}
+          <form id="org-form" class="fs-auth-form" autocomplete="off">
+            <div class="fs-field">
+              <label for="org-name-input">Organisation display name</label>
+              <input id="org-name-input" type="text" class="fs-in" value="{{ org.name if org else '' }}" required minlength="2" maxlength="80">
+            </div>
+            <div>
+              <button type="submit" id="org-save-btn" class="btn primary">Save organisation name</button>
+            </div>
+          </form>
+          {% else %}
+          <p class="body-14 tx-2" style="margin:0">
+            Organisation name: <strong>{{ org.name if org else '—' }}</strong>. Modifying organisation settings requires <span class="mono">settings.manage</span>.
+          </p>
+          {% endif %}
+
+          <div style="padding-top:10px;border-top:1px solid var(--divider-soft)">
+            <div class="panel-title" style="margin-bottom:6px">Verified identity domains (eligible for user email accounts)</div>
+            {% if verified_identity_domains %}
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              {% for vid in verified_identity_domains %}
+              <span class="badge sage mono">@{{ vid }}</span>
+              {% endfor %}
+            </div>
+            {% else %}
+            <p class="cap-12" style="margin:0">
+              No non-seeded verified domains yet. Add and verify your organisation's domain on <a href="/domains#add" class="link">Domains</a> before creating user accounts.
+            </p>
+            {% endif %}
+          </div>
+        </section>
+      </div>
+
+      <!-- ============================================================== TAB 3: USERS -->
+      {% if can_manage_users %}
+      <div id="stab-users" class="stab-pane{{ ' hidden' if st_tab != 'users' }}" style="display:flex;flex-direction:column;gap:14px">
+        <!-- One-time credential banner shown ONCE after user creation or password reset -->
+        <section id="cred-reveal-box" class="panel panel-pad hidden" style="border-left:3px solid var(--sage);display:flex;flex-direction:column;gap:8px">
+          <div class="panel-head" style="margin-bottom:0">
+            <h2 class="panel-title" id="cred-reveal-title">One-time user credentials (shown once)</h2>
+            <button type="button" id="cred-reveal-close" class="btn sm">Dismiss</button>
+          </div>
+          <p class="cap-12" style="margin:0">Copy and share securely now. The password and single-use 24-hour invite token are never stored in plaintext.</p>
+          <div class="rec-box">
+            <code id="cred-reveal-pw"></code>
+            <button type="button" id="cred-copy-pw" class="btn sm">Copy password</button>
+          </div>
+          <div id="cred-invite-wrap" class="rec-box hidden">
+            <code id="cred-reveal-inv"></code>
+            <button type="button" id="cred-copy-inv" class="btn sm">Copy invite URL</button>
+          </div>
+        </section>
+
+        <section class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+          <div class="panel-head" style="margin-bottom:0">
+            <h2 class="panel-title">Create organisation user</h2>
+            <span class="cap-12">Email must belong to a verified organisation domain · defaults to Read-only / Auditor</span>
+          </div>
+          <form id="create-user-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end" autocomplete="off">
+            <div class="fs-field">
+              <label for="cu-email">Work email</label>
+              <input id="cu-email" type="email" class="fs-in mono" placeholder="{{ 'user@' ~ verified_identity_domains[0] if verified_identity_domains else 'user@verified-domain.example' }}" required maxlength="160">
+            </div>
+            <div class="fs-field">
+              <label for="cu-name">Display name</label>
+              <input id="cu-name" type="text" class="fs-in" placeholder="Analyst Name" maxlength="80">
+            </div>
+            <div class="fs-field">
+              <label for="cu-role">Initial role (within your permissions)</label>
+              <select id="cu-role" class="ctrl" style="width:100%;height:34px"></select>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button type="submit" id="cu-submit" class="btn primary">Create user</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel panel-pad" style="padding-bottom:8px">
+          <div class="panel-head" style="margin-bottom:8px">
+            <div style="display:flex;align-items:center;gap:8px">
+              <h2 class="panel-title">Organisation users</h2>
+              <span class="count-pill" id="users-count-pill">0</span>
+            </div>
+            <button type="button" id="users-refresh-btn" class="btn sm">Refresh</button>
+          </div>
+          <div class="table-wrap" style="border-bottom:0">
+            <table class="qtbl">
+              <colgroup>
+                <col style="width:28%">
+                <col style="width:24%">
+                <col style="width:16%">
+                <col style="width:32%">
+              </colgroup>
+              <thead>
+                <tr><th>Email</th><th>Role</th><th>Status</th><th class="r">Actions</th></tr>
+              </thead>
+              <tbody id="users-tbody"></tbody>
+            </table>
+          </div>
+        </section>
       </div>
       {% endif %}
 
-      {% if error %}
-      <div class="fs-error" role="alert">{{ error }}</div>
-      {% endif %}
-      {% if success %}
-      <div class="fs-ok" role="status">{{ success }}</div>
+      <!-- ============================================================== TAB 4: ROLES & PERMISSIONS -->
+      {% if can_manage_roles %}
+      <div id="stab-roles" class="stab-pane{{ ' hidden' if st_tab != 'roles' }}" style="display:flex;flex-direction:column;gap:14px">
+        <section class="panel panel-pad" style="padding-bottom:8px">
+          <div class="panel-head" style="margin-bottom:8px">
+            <div style="display:flex;align-items:center;gap:8px">
+              <h2 class="panel-title">Roles</h2>
+              <span class="count-pill" id="roles-count-pill">0</span>
+            </div>
+            <button type="button" id="new-role-btn" class="btn primary sm">New custom role</button>
+          </div>
+          <div class="table-wrap" style="border-bottom:0">
+            <table class="qtbl">
+              <colgroup>
+                <col style="width:26%">
+                <col style="width:42%">
+                <col style="width:12%">
+                <col style="width:20%">
+              </colgroup>
+              <thead>
+                <tr><th>Role</th><th>Description</th><th>Users</th><th class="r">Permissions</th></tr>
+              </thead>
+              <tbody id="roles-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="role-editor-panel" class="panel panel-pad" style="display:flex;flex-direction:column;gap:12px">
+          <div class="panel-head" style="margin-bottom:0">
+            <h2 class="panel-title" id="role-ed-title">Create custom role</h2>
+            <span class="cap-12">Grant ceiling enforced: you may only grant permissions you hold</span>
+          </div>
+          <form id="role-editor-form" style="display:flex;flex-direction:column;gap:12px" autocomplete="off">
+            <input type="hidden" id="role-ed-id" value="">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+              <div class="fs-field">
+                <label for="role-ed-name">Role name</label>
+                <input id="role-ed-name" type="text" class="fs-in" placeholder="Incident Responder" required minlength="2" maxlength="48">
+              </div>
+              <div class="fs-field">
+                <label for="role-ed-desc">Description</label>
+                <input id="role-ed-desc" type="text" class="fs-in" placeholder="Triage drift and export reports" maxlength="300">
+              </div>
+            </div>
+            <div id="role-perm-groups" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px"></div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button type="submit" id="role-save-btn" class="btn primary">Save role</button>
+              <button type="button" id="role-delete-btn" class="btn hidden">Delete custom role</button>
+              <button type="button" id="role-reset-btn" class="btn">Reset to new role</button>
+            </div>
+          </form>
+        </section>
+      </div>
       {% endif %}
 
-      <section id="sec-password" class="panel panel-pad">
-        <div class="panel-head">
-          <h2 class="panel-title">Change password</h2>
-          <span class="cap-12">Rotates session token</span>
-        </div>
-        {% if pw_error %}
-        <div class="fs-error" role="alert" style="margin-bottom:12px">{{ pw_error }}</div>
-        {% endif %}
-        <form method="post" action="/account/password" class="fs-auth-form" autocomplete="off">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <div class="fs-field">
-            <label for="current_password">Current password</label>
-            <input id="current_password" name="current_password" type="password" class="fs-in" required maxlength="256" autocomplete="current-password">
+      <!-- ============================================================== TAB 5: AUDIT LOG -->
+      {% if can_view_audit %}
+      <div id="stab-audit" class="stab-pane{{ ' hidden' if st_tab != 'audit' }}" style="display:flex;flex-direction:column;gap:14px">
+        <section class="panel panel-pad" style="padding-bottom:8px">
+          <div class="panel-head" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
+            <div style="display:flex;align-items:center;gap:8px">
+              <h2 class="panel-title">Append-only security audit log</h2>
+              <span class="count-pill" id="audit-count-pill">0</span>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <input id="aud-action" type="text" class="fs-in mono" style="width:155px;height:28px" placeholder="action (e.g. user.create)">
+              <input id="aud-actor" type="text" class="fs-in mono" style="width:175px;height:28px" placeholder="actor email">
+              <button type="button" id="aud-filter-btn" class="btn sm">Filter</button>
+            </div>
           </div>
-          <div class="fs-field">
-            <label for="new_password">New password</label>
-            <input id="new_password" name="new_password" type="password" class="fs-in" required minlength="{{ min_password_length }}" maxlength="256" placeholder="At least {{ min_password_length }} characters" autocomplete="new-password">
+          <div class="table-wrap" style="border-bottom:0">
+            <table class="qtbl">
+              <colgroup>
+                <col style="width:18%">
+                <col style="width:24%">
+                <col style="width:22%">
+                <col style="width:18%">
+                <col style="width:18%">
+              </colgroup>
+              <thead>
+                <tr><th>Time (UTC)</th><th>Action</th><th>Actor</th><th>Target</th><th>Detail</th></tr>
+              </thead>
+              <tbody id="audit-tbody"></tbody>
+            </table>
           </div>
-          <div class="fs-field">
-            <label for="confirm_password">Confirm new password</label>
-            <input id="confirm_password" name="confirm_password" type="password" class="fs-in" required minlength="{{ min_password_length }}" maxlength="256" placeholder="Repeat new password" autocomplete="new-password">
-          </div>
-          <div>
-            <button type="submit" class="btn primary">Update password</button>
-          </div>
-        </form>
-      </section>
-
-      <section id="sec-username" class="panel panel-pad">
-        <div class="panel-head">
-          <h2 class="panel-title">Change username</h2>
-          <span class="cap-12">3–32 characters</span>
-        </div>
-        {% if user_error %}
-        <div class="fs-error" role="alert" style="margin-bottom:12px">{{ user_error }}</div>
-        {% endif %}
-        <form method="post" action="/account/username" class="fs-auth-form" autocomplete="off">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <div class="fs-field">
-            <label for="new_username">New username</label>
-            <input id="new_username" name="new_username" type="text" class="fs-in" value="{{ current_user.username if current_user else '' }}" required minlength="3" maxlength="32">
-          </div>
-          <div class="fs-field">
-            <label for="user_current_password">Current password</label>
-            <input id="user_current_password" name="current_password" type="password" class="fs-in" required maxlength="256" placeholder="Confirm current password" autocomplete="current-password">
-          </div>
-          <div>
-            <button type="submit" class="btn">Update username</button>
-          </div>
-        </form>
-      </section>
+        </section>
+      </div>
+      {% endif %}
+      {% endif %}
     </div>
 
     <aside class="tpl-reading-rail no-print" aria-label="Session facts and actions">
@@ -98,11 +320,12 @@
           <h2 class="panel-title">Key facts</h2>
         </div>
         <div class="kf-list">
-          <div class="kf-row"><span class="kf-k">Operator</span><span class="kf-v mono">{{ current_user.username if current_user else '—' }}</span></div>
-          <div class="kf-row"><span class="kf-k">Last sign-in</span><span class="kf-v mono">{{ current_user.last_login_at or 'Current session' }}</span></div>
+          <div class="kf-row"><span class="kf-k">Organisation</span><span class="kf-v">{{ current_user.org_name if current_user else '—' }}</span></div>
+          <div class="kf-row"><span class="kf-k">Email</span><span class="kf-v mono">{{ current_user.email if current_user else '—' }}</span></div>
+          <div class="kf-row"><span class="kf-k">Role</span><span class="kf-v">{{ current_user.role_name if current_user else '—' }}</span></div>
+          <div class="kf-row"><span class="kf-k">Permissions</span><span class="kf-v mono">{{ (user_permissions or [])|length }} / {{ all_permissions|length }}</span></div>
           <div class="kf-row"><span class="kf-k">Active sessions</span><span class="kf-v mono">{{ active_sessions }}</span></div>
-          <div class="kf-row"><span class="kf-k">Cookie policy</span><span class="kf-v mono">HttpOnly · Strict</span></div>
-          <div class="kf-row"><span class="kf-k">Binding</span><span class="kf-v mono">127.0.0.1 loopback</span></div>
+          <div class="kf-row"><span class="kf-k">Auth provider</span><span class="kf-v mono">local (scrypt)</span></div>
         </div>
       </section>
 
@@ -113,8 +336,10 @@
         </div>
         <div class="rail-actions">
           <a href="/" class="btn primary">Back to Overview</a>
-          <a href="/domains" class="btn">Audited domains</a>
-          <a href="/monitoring" class="btn">Monitoring</a>
+          <a href="/domains" class="btn">Organisation domains</a>
+          {% if 'quickcheck.run' in (user_permissions or []) %}
+          <a href="/quick-check" class="btn">Quick check</a>
+          {% endif %}
         </div>
       </section>
       {% endif %}
@@ -123,7 +348,7 @@
         <div class="panel-head" style="margin-bottom:8px">
           <h2 class="panel-title">On this page</h2>
         </div>
-        <ul class="toc-list">
+        <ul class="toc-list" id="settings-toc">
           <li><a href="#sec-password">Change password</a></li>
           <li><a href="#sec-username">Change username</a></li>
         </ul>
@@ -133,5 +358,391 @@
 </main>
 
 {% include "_shell_close.html" %}
+{% if not first_login %}
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const root = document.querySelector("main.fs-page");
+  const selfId = Number(root?.dataset.selfId || 0);
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  };
+
+  function flash(msg, isErr = false) {
+    const ok = $("set-flash-ok"), err = $("set-flash-err");
+    ok.classList.toggle("hidden", isErr || !msg);
+    err.classList.toggle("hidden", !isErr || !msg);
+    if (msg) (isErr ? err : ok).textContent = msg;
+  }
+
+  let rolesCache = [];
+  let permGroupsCache = [];
+  let actorPerms = new Set();
+
+  const TOC_MAP = {
+    account: [["#sec-password", "Change password"], ["#sec-username", "Change username"]],
+    org: [["#stab-org", "Organisation profile"], ["#stab-org", "SSO & MFA extension points"]],
+    users: [["#stab-users", "Create organisation user"], ["#users-tbody", "Organisation users"]],
+    roles: [["#roles-tbody", "Roles"], ["#role-editor-panel", "Role & permission editor"]],
+    audit: [["#stab-audit", "Security audit log"]],
+  };
+
+  function updateToc(tab) {
+    const ul = $("settings-toc");
+    if (!ul) return;
+    const items = TOC_MAP[tab] || TOC_MAP.account;
+    ul.replaceChildren(...items.map(([href, lbl]) => {
+      const li = el("li");
+      const a = el("a", "", lbl);
+      a.href = href;
+      li.append(a);
+      return li;
+    }));
+  }
+
+  function activateTab(tab) {
+    document.querySelectorAll(".subtab[data-stab]").forEach((b) => b.classList.toggle("active", b.dataset.stab === tab));
+    document.querySelectorAll(".stab-pane").forEach((p) => p.classList.toggle("hidden", p.id !== "stab-" + tab));
+    updateToc(tab);
+    const url = new URL(window.location.href);
+    url.pathname = "/settings";
+    url.searchParams.set("tab", tab);
+    window.history.replaceState({}, "", url.toString());
+    if (tab === "users" && root.dataset.canUsers === "1") loadUsers();
+    if (tab === "roles" && root.dataset.canRoles === "1") loadRoles();
+    if (tab === "audit" && root.dataset.canAudit === "1") loadAudit();
+  }
+
+  document.querySelectorAll(".subtab[data-stab]").forEach((b) => {
+    b.addEventListener("click", () => activateTab(b.dataset.stab));
+  });
+
+  // Organisation rename
+  $("org-form")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const name = $("org-name-input").value.trim();
+    const r = await fetch("/api/org", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+      body: JSON.stringify({ name }),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || j.error) flash((j && j.error) || "Could not update organisation", true);
+    else flash(`Organisation renamed to "${j.org.name}".`, false);
+  });
+
+  // Users management
+  function showOneTimeCred(email, pw, invUrl) {
+    $("cred-reveal-title").textContent = `Credentials for ${email} (shown once)`;
+    $("cred-reveal-pw").textContent = `One-time password: ${pw}`;
+    $("cred-copy-pw").onclick = async () => { try { await navigator.clipboard.writeText(pw); } catch (_) {} };
+    if (invUrl) {
+      const fullInv = window.location.origin + invUrl;
+      $("cred-reveal-inv").textContent = `24h invite URL: ${fullInv}`;
+      $("cred-copy-inv").onclick = async () => { try { await navigator.clipboard.writeText(fullInv); } catch (_) {} };
+      $("cred-invite-wrap").classList.remove("hidden");
+    } else {
+      $("cred-invite-wrap").classList.add("hidden");
+    }
+    $("cred-reveal-box").classList.remove("hidden");
+  }
+  $("cred-reveal-close")?.addEventListener("click", () => $("cred-reveal-box").classList.add("hidden"));
+
+  async function loadUsers() {
+    if (!$("users-tbody")) return;
+    const r = await fetch("/api/org/users");
+    const data = await r.json().catch(() => null);
+    if (!r.ok || !data) return;
+    const assignable = data.assignable_roles || [];
+    const cuSel = $("cu-role");
+    if (cuSel) {
+      cuSel.replaceChildren(...assignable.map((rl) => {
+        const o = el("option", "", rl.name);
+        o.value = String(rl.id);
+        if (rl.slug === "read_only") o.selected = true;
+        return o;
+      }));
+    }
+    const users = data.users || [];
+    $("users-count-pill").textContent = String(users.length);
+    const assignableIds = new Set(assignable.map((rl) => rl.id));
+
+    $("users-tbody").replaceChildren(...users.map((u) => {
+      const tr = el("tr");
+      const tdEm = el("td");
+      tdEm.append(el("div", "mono trunc", u.email));
+      if (u.display_name) tdEm.append(el("div", "cap-12 trunc", u.display_name));
+
+      const tdRl = el("td");
+      if (u.id !== selfId && assignableIds.has(u.role_id)) {
+        const sel = el("select", "ctrl");
+        sel.style.cssText = "height:26px;font-size:12px;max-width:190px";
+        assignable.forEach((rl) => {
+          const o = el("option", "", rl.name);
+          o.value = String(rl.id);
+          if (rl.id === u.role_id) o.selected = true;
+          sel.append(o);
+        });
+        sel.addEventListener("change", async () => {
+          const pr = await fetch(`/api/org/users/${u.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+            body: JSON.stringify({ role_id: Number(sel.value) }),
+          });
+          const pj = await pr.json().catch(() => null);
+          if (!pr.ok) flash((pj && pj.error) || "Role update denied", true);
+          else flash(`Updated role for ${u.email}.`, false);
+          await loadUsers();
+        });
+        tdRl.append(sel);
+      } else {
+        tdRl.append(el("span", "badge neutral", u.role_name));
+      }
+
+      const tdSt = el("td");
+      if (u.disabled) tdSt.append(el("span", "badge coral", "Disabled"));
+      else if (u.must_change_password) tdSt.append(el("span", "badge mustard", "Reset pending"));
+      else tdSt.append(el("span", "badge sage", "Active"));
+
+      const tdAct = el("td", "r");
+      const wrap = el("div");
+      wrap.style.cssText = "display:inline-flex;gap:4px;flex-wrap:wrap;justify-content:flex-end";
+      if (assignableIds.has(u.role_id)) {
+        const rstBtn = el("button", "btn sm", "Reset pw");
+        rstBtn.type = "button";
+        rstBtn.addEventListener("click", async () => {
+          const rr = await fetch(`/api/org/users/${u.id}/reset-password`, {
+            method: "POST",
+            headers: { "X-CSRF-Token": csrf() },
+          });
+          const rj = await rr.json().catch(() => null);
+          if (!rr.ok) { flash((rj && rj.error) || "Could not reset password", true); return; }
+          showOneTimeCred(u.email, rj.one_time_password, rj.invite_url);
+          await loadUsers();
+        });
+        wrap.append(rstBtn);
+
+        if (u.id !== selfId) {
+          const disBtn = el("button", "btn sm", u.disabled ? "Enable" : "Disable");
+          disBtn.type = "button";
+          disBtn.addEventListener("click", async () => {
+            const dr = await fetch(`/api/org/users/${u.id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+              body: JSON.stringify({ disabled: !u.disabled }),
+            });
+            const dj = await dr.json().catch(() => null);
+            if (!dr.ok) flash((dj && dj.error) || "Could not change account state", true);
+            else flash(`${u.disabled ? "Enabled" : "Disabled"} ${u.email}.`, false);
+            await loadUsers();
+          });
+          wrap.append(disBtn);
+        }
+      }
+      tdAct.append(wrap);
+      tr.append(tdEm, tdRl, tdSt, tdAct);
+      return tr;
+    }));
+  }
+
+  $("create-user-form")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const email = $("cu-email").value.trim();
+    const display_name = $("cu-name").value.trim();
+    const role_id = $("cu-role").value ? Number($("cu-role").value) : null;
+    const r = await fetch("/api/org/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+      body: JSON.stringify({ email, display_name, role_id, create_invite: true }),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || j.error) {
+      flash((j && j.error) || "Could not create user", true);
+      return;
+    }
+    $("cu-email").value = "";
+    $("cu-name").value = "";
+    flash(`Created user ${j.user.email} (${j.user.role_name}).`, false);
+    showOneTimeCred(j.user.email, j.one_time_password, j.invite_url);
+    await loadUsers();
+  });
+  $("users-refresh-btn")?.addEventListener("click", () => loadUsers());
+
+  // Roles & Permissions editor
+  function renderPermCheckboxes(selectedPerms = []) {
+    const selSet = new Set(selectedPerms);
+    const host = $("role-perm-groups");
+    if (!host) return;
+    host.replaceChildren(...permGroupsCache.map((grp) => {
+      const box = el("div", "panel panel-pad");
+      box.style.cssText = "padding:10px 12px;background:var(--bg);display:flex;flex-direction:column;gap:6px";
+      box.append(el("div", "panel-title", grp.group));
+      grp.permissions.forEach((p) => {
+        const held = actorPerms.has(p.key);
+        const lbl = el("label", "fs-check");
+        lbl.style.cssText = "align-items:flex-start;gap:7px" + (held ? "" : ";opacity:.5");
+        const chk = el("input");
+        chk.type = "checkbox";
+        chk.name = "perm";
+        chk.value = p.key;
+        chk.checked = selSet.has(p.key);
+        chk.disabled = !held;
+        const txt = el("span", "mono", p.key);
+        txt.style.fontSize = "12px";
+        txt.title = p.description;
+        lbl.append(chk, txt);
+        box.append(lbl);
+      });
+      return box;
+    }));
+  }
+
+  function resetRoleEditor() {
+    if (!$("role-ed-id")) return;
+    $("role-ed-id").value = "";
+    $("role-ed-title").textContent = "Create custom role";
+    $("role-ed-name").value = "";
+    $("role-ed-name").disabled = false;
+    $("role-ed-desc").value = "";
+    $("role-delete-btn").classList.add("hidden");
+    renderPermCheckboxes(["domain.view", "monitor.view", "report.view"]);
+  }
+
+  function editRoleInForm(rl) {
+    $("role-ed-id").value = String(rl.id);
+    $("role-ed-title").textContent = `Edit role: ${rl.name}`;
+    $("role-ed-name").value = rl.name;
+    $("role-ed-name").disabled = Boolean(rl.is_system);
+    $("role-ed-desc").value = rl.description || "";
+    $("role-delete-btn").classList.toggle("hidden", Boolean(rl.is_system));
+    renderPermCheckboxes(rl.permissions || []);
+  }
+
+  async function loadRoles() {
+    if (!$("roles-tbody")) return;
+    const r = await fetch("/api/org/roles");
+    const data = await r.json().catch(() => null);
+    if (!r.ok || !data) return;
+    rolesCache = data.roles || [];
+    permGroupsCache = data.permission_groups || [];
+    actorPerms = new Set(data.actor_permissions || []);
+    $("roles-count-pill").textContent = String(rolesCache.length);
+
+    $("roles-tbody").replaceChildren(...rolesCache.map((rl) => {
+      const tr = el("tr");
+      const tdNm = el("td");
+      tdNm.append(el("span", "", rl.name));
+      tdNm.firstChild.style.fontWeight = "600";
+      if (rl.is_system) {
+        const sb = el("span", "badge neutral", "default");
+        sb.style.marginLeft = "6px";
+        tdNm.append(sb);
+      }
+      const tdDesc = el("td");
+      const spDesc = el("span", "tx-2 trunc", rl.description || "—");
+      spDesc.title = rl.description || "";
+      tdDesc.append(spDesc);
+      const tdCnt = el("td", "mono", String(rl.user_count ?? 0));
+      const tdAct = el("td", "r");
+      if (rl.editable && rl.slug !== "org_owner") {
+        const eb = el("button", "btn sm", `Edit (${rl.permissions.length})`);
+        eb.type = "button";
+        eb.addEventListener("click", () => editRoleInForm(rl));
+        tdAct.append(eb);
+      } else {
+        tdAct.append(el("span", "cap-12 mono", `${rl.permissions.length} perms`));
+      }
+      tr.append(tdNm, tdDesc, tdCnt, tdAct);
+      return tr;
+    }));
+    if (!$("role-ed-id").value) resetRoleEditor();
+  }
+
+  $("new-role-btn")?.addEventListener("click", () => resetRoleEditor());
+  $("role-reset-btn")?.addEventListener("click", () => resetRoleEditor());
+  $("role-editor-form")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const rid = $("role-ed-id").value;
+    const name = $("role-ed-name").value.trim();
+    const description = $("role-ed-desc").value.trim();
+    const permissions = Array.from(document.querySelectorAll('#role-perm-groups input[name="perm"]:checked')).map((c) => c.value);
+    const url = rid ? `/api/org/roles/${rid}` : "/api/org/roles";
+    const method = rid ? "PATCH" : "POST";
+    const r = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+      body: JSON.stringify({ name, description, permissions }),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || j.error) {
+      flash((j && j.error) || "Could not save role", true);
+      return;
+    }
+    flash(`Saved role "${j.role.name}".`, false);
+    resetRoleEditor();
+    await loadRoles();
+  });
+  $("role-delete-btn")?.addEventListener("click", async () => {
+    const rid = $("role-ed-id").value;
+    if (!rid) return;
+    const r = await fetch(`/api/org/roles/${rid}`, {
+      method: "DELETE",
+      headers: { "X-CSRF-Token": csrf() },
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) { flash((j && j.error) || "Could not delete role", true); return; }
+    flash("Deleted custom role.", false);
+    resetRoleEditor();
+    await loadRoles();
+  });
+
+  // Audit log
+  async function loadAudit() {
+    if (!$("audit-tbody")) return;
+    const act = $("aud-action")?.value.trim() || "";
+    const actor = $("aud-actor")?.value.trim() || "";
+    const qs = new URLSearchParams({ limit: "150" });
+    if (act) qs.set("action", act);
+    if (actor) qs.set("actor", actor);
+    const r = await fetch("/api/org/audit?" + qs.toString());
+    const data = await r.json().catch(() => null);
+    if (!r.ok || !data) return;
+    const entries = data.entries || [];
+    $("audit-count-pill").textContent = String(entries.length);
+    $("audit-tbody").replaceChildren(...entries.map((e) => {
+      const tr = el("tr");
+      const mkCell = (cls, txt) => {
+        const td = el("td");
+        const sp = el("span", cls, txt);
+        sp.title = txt;
+        td.append(sp);
+        return td;
+      };
+      const detStr = e.detail && Object.keys(e.detail).length ? JSON.stringify(e.detail) : "—";
+      const tgtStr = e.target_id ? `${e.target_type || ""}:${e.target_id}` : (e.target_type || "—");
+      tr.append(
+        mkCell("mono tx-2 trunc", (e.created_at || "").replace("T", " ").replace("Z", "")),
+        mkCell("mono trunc", e.action || "—"),
+        mkCell("mono trunc", e.actor_email || "—"),
+        mkCell("mono tx-2 trunc", tgtStr),
+        mkCell("mono tx-2 trunc", detStr),
+      );
+      return tr;
+    }));
+  }
+  $("aud-filter-btn")?.addEventListener("click", () => loadAudit());
+
+  const initTab = root?.dataset.initialTab || "account";
+  updateToc(initTab);
+  if (initTab === "users") loadUsers();
+  else if (initTab === "roles") loadRoles();
+  else if (initTab === "audit") loadAudit();
+})();
+</script>
+{% endif %}
 </body>
 </html>

@@ -265,6 +265,8 @@ def api(calls, monitor_obj=None):
 
 
 def test_watch_validation_bad_domain_unknown_interval_duplicate():
+    from tests.conftest import verify_test_domains
+    verify_test_domains("a.test")
     res = api([
         ("POST", "/api/watches", {"domain": "not a domain!", "interval_seconds": 3600}),
         ("POST", "/api/watches", {"domain": "a.test", "interval_seconds": 1234}),
@@ -284,6 +286,8 @@ def test_watch_validation_bad_domain_unknown_interval_duplicate():
 
 
 def test_env_default_interval_is_offered_and_accepted(monkeypatch):
+    from tests.conftest import verify_test_domains
+    verify_test_domains("a.test")
     monkeypatch.setenv("FAILSAFE_MONITOR_INTERVAL", "10")
     (c1, listing), (c2, made) = api([("GET", "/api/watches", None),
                                      ("POST", "/api/watches", {"domain": "a.test", "interval_seconds": 10})])
@@ -293,6 +297,8 @@ def test_env_default_interval_is_offered_and_accepted(monkeypatch):
 
 def test_watch_crud_pause_resume_remove_keeps_history():
     from app.verdict import evaluate
+    from tests.conftest import verify_test_domains
+    verify_test_domains("a.test")
     db.save_scan("a.test", make_scan(domain="a.test"), evaluate(make_scan(domain="a.test")))
     res = api([
         ("POST", "/api/watches", {"domain": "a.test", "label": "Client A", "interval_seconds": 900}),
@@ -313,6 +319,8 @@ def test_watch_crud_pause_resume_remove_keeps_history():
 
 
 def test_run_now_goes_through_the_claim():
+    from tests.conftest import verify_test_domains
+    verify_test_domains("a.test")
     c = Collect()
     db.add_watch("a.test", None, 900)
     m = mon(c)

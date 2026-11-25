@@ -14,7 +14,7 @@ from httpx import ASGITransport, AsyncClient
 from app import db, main
 from app.rua import analyze_files
 from app.verdict import evaluate
-from tests.conftest import authenticate_client, ensure_test_user
+from tests.conftest import authenticate_client, ensure_test_user, verify_test_domains
 from tests.test_monitor import make_scan
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -91,6 +91,7 @@ def test_overview_empty_db_state_and_invalid_range():
 
 def test_overview_range_filtering_and_ack_persistence():
     dom = "drift.example"
+    verify_test_domains(dom)
     db.add_watch(dom, "Core", 86400)
 
     # 3 historical scans across 15d, 3d, 2h ago (enforced -> partial -> spoofable)
@@ -188,6 +189,7 @@ def test_rua_exact_pass_rate_and_global_hydration():
 
 def test_pages_render_offline_with_security_headers_and_no_preauth_leak(monkeypatch):
     monkeypatch.setenv("FAILSAFE_OFFLINE", "1")
+    verify_test_domains("secret-tenant.example")
     s = make_scan(
         dns={"secret-tenant.example": ["v=spf1 ip4:203.0.113.10 ~all"], "_dmarc.secret-tenant.example": ["v=DMARC1; p=none"]},
         domain="secret-tenant.example",

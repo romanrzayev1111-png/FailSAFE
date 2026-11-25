@@ -62,6 +62,7 @@ def main(argv=None) -> int:
     ap.add_argument("domain")
     ap.add_argument("--scenario", choices=SCENARIOS, default="downgrade")
     ap.add_argument("--hours-ago", type=float, default=24.0, help="age of the seeded earlier scan")
+    ap.add_argument("--org-id", type=int, default=1, help="organisation id owning the seeded demo domain")
     args = ap.parse_args(argv)
 
     domain, err = collector.normalize_domain(args.domain)
@@ -74,16 +75,17 @@ def main(argv=None) -> int:
         print(f"cannot seed {domain}: {now_scan['error']}")
         return 1
 
+    db.upsert_verified_domain(args.org_id, domain, seeded_demo=True)
     earlier, story = build_earlier(now_scan, domain, args.scenario)
     earlier["seeded_demo"] = True
     seeded_at = (datetime.now(timezone.utc) - timedelta(hours=args.hours_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    seeded_id = db.save_scan(domain, earlier, evaluate(earlier), seeded=True, scanned_at=seeded_at)
+    seeded_id = db.save_scan(domain, earlier, evaluate(earlier), seeded=True, scanned_at=seeded_at, org_id=args.org_id)
     if not seeded_id:
         print("could not write the seeded scan")
         return 1
-    db.add_monitored(domain)
+    db.add_monitored(domain, org_id=args.org_id)
 
-    result = rescan_domain(domain, baseline=db.scan_by_id(seeded_id))
+    result = rescan_domain(domain, baseline=db.scan_by_id(seeded_id, org_id=args.org_id), org_id=args.org_id)
     print(f"SEEDED DEMO DATA for {domain}: {story} ({seeded_at}), scan id {seeded_id}; {domain} is now monitored")
     if result["error"]:
         print(f"re-scan failed: {result['error']}")

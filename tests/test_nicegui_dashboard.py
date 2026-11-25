@@ -41,8 +41,9 @@ def test_app_keeps_existing_endpoints_and_restores_history(tmp_path, monkeypatch
     monkeypatch.setattr(main, "get_mx_addresses", lambda _domain: [])
     monkeypatch.setattr(main, "get_ptr", lambda _ip: None)
     async def exercise():
-        from tests.conftest import authenticate_client, ensure_test_user
+        from tests.conftest import authenticate_client, ensure_test_user, verify_test_domains
         ensure_test_user()
+        verify_test_domains("pnone.test", "northwind.example")
         async with main.app.router.lifespan_context(main.app), AsyncClient(
             transport=ASGITransport(app=main.app), base_url="http://test",
         ) as client:

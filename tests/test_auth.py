@@ -12,7 +12,7 @@ from test_roadmap import scan as roadmap_scan
 
 from app import auth, db, main
 from app.dashboard import DEMO_XML
-from tests.conftest import TEST_PASSWORD, TEST_USERNAME, authenticate_client, ensure_test_user
+from tests.conftest import TEST_PASSWORD, TEST_USERNAME, authenticate_client, ensure_test_user, verify_test_domains
 
 
 @pytest.fixture(autouse=True)
@@ -132,6 +132,7 @@ def test_unauthenticated_access_blocked_for_all_route_types(monkeypatch):
 
 def test_authenticated_pdf_export_returns_pdf(monkeypatch):
     monkeypatch.setattr(main, "collect", roadmap_scan)
+    verify_test_domains("pnone.test")
 
     async def go():
         async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://127.0.0.1:8765") as c:
@@ -498,6 +499,7 @@ def test_report_escapes_malicious_txt_record_in_rendered_html(monkeypatch):
         return base
 
     monkeypatch.setattr(main, "collect", evil_collect)
+    verify_test_domains("xss.test")
 
     async def go():
         async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://127.0.0.1:8765") as c:

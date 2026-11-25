@@ -21,6 +21,8 @@ from app.collector import offline_mode
 
 AUTH_COOKIE_NAME = "fs_auth"
 LOGIN_CSRF_COOKIE_NAME = "fs_lcsrf"
+INVITE_CSRF_COOKIE_NAME = "fs_icsrf"
+INVITE_TTL_SECONDS = 24 * 3600
 
 # OWASP scrypt parameters: 128 * 2**17 * 8 * 1 = 128 MiB working memory; maxmem=256 MiB.
 SCRYPT_N = 2 ** 17
@@ -32,6 +34,10 @@ SCRYPT_MAXMEM = 256 * 1024 * 1024
 MIN_PASSWORD_LENGTH = 12
 MAX_PASSWORD_LENGTH = 256
 USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,31}$")
+EMAIL_RE = re.compile(
+    r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@"
+    r"([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)$"
+)
 
 DEFAULT_SESSION_MAX_AGE = 8 * 3600
 DEFAULT_LOGIN_MAX_ATTEMPTS = 5
@@ -42,7 +48,7 @@ _EPHEMERAL_KEY = secrets.token_bytes(32)
 _DB_SECRET_CACHE: dict[tuple[str, int], bytes] = {}
 
 PUBLIC_EXACT_PATHS = frozenset({"/login", "/static/failsafe.css"})
-PUBLIC_PREFIXES = ("/static/brand/", "/static/vendor/fonts/")
+PUBLIC_PREFIXES = ("/static/brand/", "/static/vendor/fonts/", "/invite/")
 MUST_CHANGE_ALLOWED_PATHS = frozenset({"/account", "/settings", "/account/password", "/logout"})
 FORM_CSRF_PATHS = frozenset({"/login", "/logout", "/account/password", "/account/username"})
 STATE_CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -146,13 +152,13 @@ def verify_password(raw: str, stored: str | None) -> bool:
 
 
 def authenticate_user(username: str, raw_secret: str) -> dict | None:
-    """Verify credentials with constant-time dummy scrypt work when username is unknown."""
+    """Verify credentials with constant-time dummy scrypt work when account is unknown or disabled."""
     clean = (username or "").strip()
     if not clean or not isinstance(raw_secret, str) or not raw_secret or len(raw_secret) > MAX_PASSWORD_LENGTH:
         verify_password("x", _dummy_scrypt_hash())
         return None
     user = db.get_user_by_username(clean)
-    if not user:
+    if not user or user.get("disabled"):
         verify_password(raw_secret, _dummy_scrypt_hash())
         return None
     if not verify_password(raw_secret, user["password_hash"]):
@@ -177,6 +183,44 @@ def validate_username(raw: str | None) -> tuple[str | None, str | None]:
     if not USERNAME_RE.match(name):
         return None, "Username must be 3-32 characters (letters, digits, '.', '_', '-', starting with a letter or digit)."
     return name, None
+
+
+def validate_org_email(org_id: int, raw_email: str | None) -> tuple[str | None, str | None]:
+    """Validate email syntax and require its domain to be a non-seeded verified domain of `org_id`."""
+    clean = (raw_email or "").strip().lower()
+    if not clean or len(clean) > 160:
+        return None, "Enter a valid email address (at most 160 characters)."
+    m = EMAIL_RE.match(clean)
+    if not m:
+        return None, "Enter a valid email address."
+    email_domain = m.group(1).lower()
+    dom_row = db.get_org_domain(org_id, email_domain)
+    if not dom_row or dom_row["status"] != "verified" or dom_row.get("seeded_demo"):
+        return None, (
+            f"Email domain '{email_domain}' is not a verified organisation domain. "
+            "Add and verify the domain in this organisation first."
+        )
+    return clean, None
+
+
+def make_invite_token() -> tuple[str, str, float]:
+    """Generate a 24-hour single-use invite token; only its HMAC-SHA256 digest is stored."""
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hmac.new(secret_key(), b"invite:" + raw_token.encode("utf-8"), hashlib.sha256).hexdigest()
+    return raw_token, token_hash, time.time() + INVITE_TTL_SECONDS
+
+
+def lookup_invite_token(raw_token: str | None) -> dict | None:
+    if not raw_token or not isinstance(raw_token, str) or len(raw_token) > 256:
+        return None
+    token_hash = hmac.new(secret_key(), b"invite:" + raw_token.strip().encode("utf-8"), hashlib.sha256).hexdigest()
+    return db.get_user_by_invite_hash(token_hash, now=time.time())
+
+
+def has_permission(request, permission: str) -> bool:
+    """Authoritative permission check (checks permission strings ONLY, never role names)."""
+    perms = getattr(request.state, "permissions", None) or frozenset()
+    return permission in perms
 
 
 def safe_next_url(raw: str | None) -> str:
@@ -253,6 +297,130 @@ def ensure_demo_user(
         return existing["username"], None, True
     user, pw = seed_demo_user(username, None)
     return user, pw, False
+
+
+DEMO_ROLE_ACCOUNTS: tuple[tuple[str, str, str], ...] = (
+    ("owner@demo.failsafe.example", "org_owner", "Demo Org Owner"),
+    ("socadmin@demo.failsafe.example", "soc_admin", "Demo SOC Admin"),
+    ("engineer@demo.failsafe.example", "security_engineer", "Demo Security Engineer"),
+    ("analyst@demo.failsafe.example", "soc_analyst", "Demo SOC Analyst"),
+    ("sysadmin@demo.failsafe.example", "sys_admin", "Demo System Admin"),
+    ("auditor@demo.failsafe.example", "read_only", "Demo Auditor"),
+)
+
+
+def ensure_demo_orgs_and_users(
+    raw_secret: str | None = None,
+    *,
+    reset: bool = False,
+    fallback_dbs: tuple[str, ...] = (),
+) -> dict:
+    """Seed Demo Org (6 default role users) and isolated Contoso Sandbox Org while preserving saved credentials."""
+    db.init_db()
+    db.clear_all_login_attempts()
+    if not raw_secret and not reset:
+        for src in fallback_dbs:
+            if db.sync_auth_from(src):
+                _DB_SECRET_CACHE.clear()
+
+    org1 = db.get_org(1)
+    if not org1:
+        org1 = db.create_org("Demo Org", "demo-org")
+    elif org1["name"] == "Default Organisation":
+        db.update_org_name(1, "Demo Org")
+    org1_id = org1["id"] if org1 else 1
+    db.ensure_default_roles(org1_id)
+
+    # Verified org identity domain (seeded_demo=False so @demo.failsafe.example is valid for org users)
+    db.upsert_verified_domain(org1_id, "demo.failsafe.example", seeded_demo=False)
+    # Fictional RUA domain (seeded_demo=True)
+    db.upsert_verified_domain(org1_id, "northwind.example", seeded_demo=True)
+
+    roles_by_slug = {r["slug"]: r["id"] for r in db.list_roles(org1_id)}
+    created_creds: list[tuple[str, str, str]] = []
+    owner_preserved = False
+
+    # 1. Primary owner account (links existing 'admin' user if already present so saved passwords keep working)
+    owner_email, owner_slug, owner_display = DEMO_ROLE_ACCOUNTS[0]
+    existing_owner = db.get_user_by_email(owner_email) or db.get_user_by_username("admin") or db.first_user()
+    if existing_owner and not reset and not raw_secret and not existing_owner["must_change_password"]:
+        if (existing_owner.get("email") or "").lower() != owner_email:
+            db._execute(
+                "UPDATE users SET email = ?, org_id = ?, role_id = ?, display_name = COALESCE(NULLIF(display_name, ''), ?) "
+                "WHERE id = ?",
+                (owner_email, org1_id, roles_by_slug["org_owner"], owner_display, existing_owner["id"]),
+            )
+        else:
+            db.set_user_role(org1_id, existing_owner["id"], roles_by_slug["org_owner"])
+        owner_preserved = True
+    else:
+        owner_pw = raw_secret if raw_secret else secrets.token_urlsafe(14)
+        owner_hash = hash_password(owner_pw)
+        if existing_owner:
+            db._execute(
+                "UPDATE users SET org_id = ?, email = ?, role_id = ?, display_name = ?, password_hash = ?, "
+                "must_change_password = 0, disabled = 0 WHERE id = ?",
+                (org1_id, owner_email, roles_by_slug["org_owner"], owner_display, owner_hash, existing_owner["id"]),
+            )
+            db.delete_user_sessions(existing_owner["id"])
+        else:
+            db.create_user(
+                "admin",
+                owner_hash,
+                must_change_password=False,
+                org_id=org1_id,
+                email=owner_email,
+                display_name=owner_display,
+                role_id=roles_by_slug["org_owner"],
+            )
+        created_creds.append((owner_email, "Org owner", owner_pw))
+
+    # 2. Remaining 5 default role accounts in Demo Org
+    for email, rslug, disp in DEMO_ROLE_ACCOUNTS[1:]:
+        u = db.get_user_by_email(email)
+        rid = roles_by_slug[rslug]
+        rname = next((r["name"] for r in db.list_roles(org1_id) if r["slug"] == rslug), rslug)
+        if u and not reset and not u["must_change_password"]:
+            db.set_user_role(org1_id, u["id"], rid)
+            continue
+        pw = secrets.token_urlsafe(14)
+        pwh = hash_password(pw)
+        if u:
+            db.update_user_password(u["id"], pwh, must_change_password=False)
+            db.set_user_role(org1_id, u["id"], rid)
+            db.set_user_disabled(org1_id, u["id"], False)
+            db.delete_user_sessions(u["id"])
+        else:
+            db.create_org_user(org1_id, email, disp, pwh, role_id=rid, must_change_password=False)
+        created_creds.append((email, rname, pw))
+
+    # 3. Secondary isolated organisation (Contoso Sandbox Org) for cross-org isolation testing
+    sandbox = db.get_org_by_slug("sandbox-org") or db.create_org("Contoso Sandbox Org", "sandbox-org")
+    if sandbox:
+        sb_id = sandbox["id"]
+        db.ensure_default_roles(sb_id)
+        db.upsert_verified_domain(sb_id, "contoso-sandbox.example", seeded_demo=False)
+        sb_owner_role = db.get_role_by_slug(sb_id, "org_owner")
+        sb_email = "owner@contoso-sandbox.example"
+        sb_user = db.get_user_by_email(sb_email)
+        if not sb_user or reset:
+            sb_pw = secrets.token_urlsafe(14)
+            sb_hash = hash_password(sb_pw)
+            if sb_user:
+                db.update_user_password(sb_user["id"], sb_hash, must_change_password=False)
+                db.delete_user_sessions(sb_user["id"])
+            else:
+                db.create_org_user(
+                    sb_id, sb_email, "Sandbox Owner", sb_hash,
+                    role_id=sb_owner_role["id"] if sb_owner_role else None,
+                    must_change_password=False,
+                )
+
+    return {
+        "owner_email": owner_email,
+        "owner_preserved": owner_preserved,
+        "created_credentials": created_creds,
+    }
 
 
 # ---------------------------------------------------------------- sessions & CSRF
@@ -558,7 +726,19 @@ class AuthMiddleware:
             return
         scope.setdefault("state", {})
         scope["state"]["auth_session"] = session
-        scope["state"]["user"] = {"id": session["user_id"], "username": session["username"]}
+        scope["state"]["user"] = {
+            "id": session["user_id"],
+            "org_id": session["org_id"],
+            "org_name": session["org_name"],
+            "org_slug": session["org_slug"],
+            "email": session["email"],
+            "username": session["username"],
+            "display_name": session["display_name"],
+            "role_id": session["role_id"],
+            "role_name": session["role_name"],
+            "role_slug": session["role_slug"],
+        }
+        scope["state"]["permissions"] = session["permissions"]
         await self.app(scope, receive, send)
 
     async def _handle_http(self, scope, receive, send):
@@ -584,14 +764,24 @@ class AuthMiddleware:
             scope["state"]["auth_session"] = session
             scope["state"]["user"] = {
                 "id": session["user_id"],
+                "org_id": session["org_id"],
+                "org_name": session["org_name"],
+                "org_slug": session["org_slug"],
+                "email": session["email"],
                 "username": session["username"],
+                "display_name": session["display_name"],
+                "role_id": session["role_id"],
+                "role_name": session["role_name"],
+                "role_slug": session["role_slug"],
                 "must_change_password": session["must_change_password"],
                 "last_login_at": session["last_login_at"],
             }
+            scope["state"]["permissions"] = session["permissions"]
             scope["state"]["csrf_token"] = session["csrf_token"]
         else:
             scope["state"]["auth_session"] = None
             scope["state"]["user"] = None
+            scope["state"]["permissions"] = frozenset()
             scope["state"]["csrf_token"] = None
 
         # 1. Public login page and its static CSS/brand assets only

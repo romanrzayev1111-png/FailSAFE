@@ -171,12 +171,15 @@ def _frame(current_user: dict | None = None, csrf_token: str | None = None) -> N
 
 class Dashboard:
     def __init__(self, history: History, session_id: str, scan_domain, analyze_rua,
-                 current_user: dict | None = None, csrf_token: str | None = None) -> None:
+                 current_user: dict | None = None, csrf_token: str | None = None,
+                 permissions: frozenset[str] | None = None) -> None:
         self.history = history
         self.session_id = session_id
         self.scan_domain = scan_domain
         self.analyze_rua = analyze_rua
         self.current_user = current_user
+        self.org_id = int((current_user or {}).get("org_id") or 1)
+        self.permissions = permissions if permissions is not None else frozenset()
         self.csrf_token = csrf_token or ""
         self.scan_entry = None
         self.rua_entry = None
@@ -188,9 +191,9 @@ class Dashboard:
         self.demo_running = False
 
     async def load(self) -> None:
-        self.scan_entry = await run.io_bound(self.history.latest, self.session_id, "scan")
-        self.rua_entry = await run.io_bound(self.history.latest, self.session_id, "rua")
-        self.entries = await run.io_bound(self.history.recent, self.session_id)
+        self.scan_entry = await run.io_bound(lambda: self.history.latest(self.session_id, "scan", org_id=self.org_id))
+        self.rua_entry = await run.io_bound(lambda: self.history.latest(self.session_id, "rua", org_id=self.org_id))
+        self.entries = await run.io_bound(lambda: self.history.recent(self.session_id, org_id=self.org_id))
 
     def render(self) -> None:
         _frame(self.current_user, self.csrf_token)
@@ -227,10 +230,13 @@ class Dashboard:
     async def scan(self) -> None:
         if self.scanning:
             return
+        if "scan.run" not in self.permissions:
+            ui.notify("Permission 'scan.run' required.", type="negative")
+            return
         self.scanning = True
         self.scan_button.props("loading")
         try:
-            result, _status, entry = await self.scan_domain(self.domain.value, self.session_id)
+            result, _status, entry = await self.scan_domain(self.domain.value, self.session_id, org_id=self.org_id)
             if entry:
                 self.scan_entry = entry
                 self.domain.set_value(entry["subject"])
@@ -286,13 +292,17 @@ class Dashboard:
 
     def watch_control(self, domain: str) -> None:
         """"Watch this domain" (24 h default), or "Watching" once a watch exists."""
-        if db.get_watch(domain):
+        if db.get_watch(domain, org_id=self.org_id):
             ui.label("Watching").classes("fs-badge info") \
                 .props('title="This domain is watched · manage it on Overview"')
             return
+        if "monitor.manage" not in self.permissions:
+            return
 
         async def add():
-            await run.io_bound(db.add_watch, domain, None, WATCH_DEFAULT_INTERVAL)
+            if "monitor.manage" not in self.permissions:
+                return
+            await run.io_bound(lambda: db.add_watch(domain, None, WATCH_DEFAULT_INTERVAL, org_id=self.org_id))
             await self.scan_view.refresh()
 
         _button("Watch this domain", add, small=True)
@@ -435,6 +445,9 @@ class Dashboard:
         await self.process_rua([(DEMO_XML.name, data)], demo=True)
 
     async def process_rua(self, files, *, demo=False) -> None:
+        if "rua.upload" not in self.permissions:
+            ui.notify("Permission 'rua.upload' required.", type="negative")
+            return
         if self.analyzing:
             ui.notify("A report is already being processed.")
             return
@@ -442,7 +455,7 @@ class Dashboard:
         self.demo_button.disable()
         self.uploader.disable()
         try:
-            result, _status, entry = await self.analyze_rua(files, self.session_id, demo=demo)
+            result, _status, entry = await self.analyze_rua(files, self.session_id, demo=demo, org_id=self.org_id)
             if result["error"]:
                 ui.notify(result["error"], type="negative")
                 return
@@ -636,6 +649,9 @@ class Dashboard:
                             _dns_record(record)
 
     async def download_pdf(self) -> None:
+        if "report.export" not in self.permissions:
+            ui.notify("Permission 'report.export' required.", type="negative")
+            return
         entry = self.scan_entry
         if not entry or entry["payload"]["error"]:
             return
@@ -644,7 +660,7 @@ class Dashboard:
         ui.download.content(content, f"failsafe-{entry['subject']}.pdf", "application/pdf")
 
     async def refresh_history_and_roadmap(self) -> None:
-        self.entries = await run.io_bound(self.history.recent, self.session_id)
+        self.entries = await run.io_bound(lambda: self.history.recent(self.session_id, org_id=self.org_id))
         await self.history_view.refresh()
         await self.roadmap_view.refresh()
 
@@ -673,7 +689,7 @@ class Dashboard:
                             _button("Open", lambda entry_id=entry["id"]: self.open_entry(entry_id), small=True)
 
     async def open_entry(self, entry_id: int) -> None:
-        entry = await run.io_bound(self.history.load, self.session_id, entry_id)
+        entry = await run.io_bound(lambda: self.history.load(self.session_id, entry_id, org_id=self.org_id))
         if entry is None:
             return
         if entry["kind"] == "scan":
@@ -700,6 +716,7 @@ def mount_dashboard(app: FastAPI, history: History, scan_domain, analyze_rua) ->
             analyze_rua,
             current_user=getattr(request.state, "user", None),
             csrf_token=getattr(request.state, "csrf_token", "") or "",
+            permissions=getattr(request.state, "permissions", frozenset()),
         )
         await page.load()
         page.render()

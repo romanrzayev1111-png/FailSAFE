@@ -935,6 +935,7 @@ table.qtbl th.r, table.qtbl td.r, table.fs-table th.r, table.fs-table td.r { tex
 .row-menu a:hover, .row-menu button:hover { background: #2B2F37; }
 .chk { width: 13.5px; height: 13.5px; accent-color: var(--accent-fill); margin: 0; vertical-align: middle; cursor: pointer; }
 .trunc { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+td.trunc, th.trunc { display: table-cell; }
 
 /* ---------------------------------------------------------------- IOCtopus "How this verdict was decided" + "Key facts" */
 .verdict-grid {

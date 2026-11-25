@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Quick check — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+</head>
+<body>
+{% set active = 'quick-check' %}
+{% set crumb = 'Quick check' %}
+{% include "_shell_open.html" %}
+
+<main class="fs-page tpl-reading has-tables">
+  <div class="tpl-reading-grid">
+    <div class="tpl-reading-main">
+      <div class="page-bar">
+        <div class="page-bar-left">
+          <h1 class="page-title">Quick check</h1>
+          <span class="badge neutral"><span class="dot"></span>Ephemeral · not stored</span>
+        </div>
+      </div>
+
+      <section class="panel panel-pad" style="border-left:3px solid var(--sblue);display:flex;flex-direction:column;gap:10px">
+        <div class="panel-head" style="margin-bottom:0">
+          <h2 class="panel-title">One-off passive DNS posture check</h2>
+          <span class="cap-12">Passive public DNS only · never saved to portfolio or monitored</span>
+        </div>
+        <p class="body-14 tx-2" style="margin:0">
+          Inspect any external or partner domain's published SPF, DKIM, DMARC, MX, and MTA-STS records without adding it to
+          <strong>{{ current_user.org_name if current_user else 'your organisation' }}</strong>. To monitor a domain, add and verify ownership on <a href="/domains" class="link">Domains</a>.
+        </p>
+        <form id="qc-form" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" autocomplete="off">
+          <input id="qc-domain" type="text" class="fs-in mono" style="flex:1;min-width:220px;max-width:420px" value="{{ initial_domain or '' }}" placeholder="example.com" spellcheck="false" maxlength="300" required autofocus>
+          <button type="submit" id="qc-submit" class="btn primary">Run quick check</button>
+        </form>
+      </section>
+
+      <div id="qc-err" class="fs-error hidden" role="alert"></div>
+
+      <div id="qc-result" class="hidden" style="display:flex;flex-direction:column;gap:14px">
+        <section id="qc-headline-card" class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span id="qc-dom-lbl" class="mono" style="font-size:15px;font-weight:600"></span>
+            <span id="qc-verdict-badge" class="badge neutral"></span>
+            <span id="qc-score-sq" class="score-sq neutral">—</span>
+            <span class="badge neutral">Not saved</span>
+          </div>
+          <div>
+            <h2 id="qc-headline" style="font-size:16px;font-weight:600;margin:0"></h2>
+            <p id="qc-summary" class="body-14 tx-2" style="margin-top:4px"></p>
+          </div>
+        </section>
+
+        <section id="qc-rep-card" class="panel panel-pad hidden" style="display:flex;flex-direction:column;gap:8px">
+          <div class="panel-head" style="margin-bottom:0">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h2 class="panel-title">Sender reputation</h2>
+              <span id="qc-rep-badge" class="badge neutral"></span>
+              <span id="qc-rep-sample" class="badge mustard hidden">Sample data — not a real feed</span>
+            </div>
+            <span class="cap-12">Separate from Protection verdict</span>
+          </div>
+          <div id="qc-rep-signals" class="kf-list"></div>
+        </section>
+
+        <section class="panel panel-pad" style="display:flex;flex-direction:column;gap:8px">
+          <div class="panel-head" style="margin-bottom:0">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h2 class="panel-title">Ready for p=reject?</h2>
+              <span id="qc-ready-badge" class="badge neutral"></span>
+            </div>
+            <span class="cap-12">Operational readiness</span>
+          </div>
+          <div id="qc-ready-body" class="body-14 tx-2"></div>
+        </section>
+
+        <section class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+          <div class="panel-head" style="margin-bottom:0">
+            <h2 class="panel-title">Published DNS records</h2>
+            <span id="qc-ms" class="cap-12"></span>
+          </div>
+          <div id="qc-records" class="kf-list"></div>
+        </section>
+      </div>
+    </div>
+
+    <aside class="tpl-reading-rail no-print" aria-label="Quick check facts">
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Key facts</h2></div>
+        <div id="qc-facts" class="kf-list">
+          <div class="kf-row"><span class="kf-k">Persistence</span><span class="kf-v mono">None (ephemeral)</span></div>
+          <div class="kf-row"><span class="kf-k">Method</span><span class="kf-v mono">Passive public DNS</span></div>
+          <div class="kf-row"><span class="kf-k">Organisation</span><span class="kf-v">{{ current_user.org_name if current_user else '—' }}</span></div>
+        </div>
+      </section>
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Quick actions</h2></div>
+        <div class="rail-actions">
+          <a href="/domains" class="btn primary">Verified org domains</a>
+          <a href="/how-verdicts-work" class="btn">How verdicts work</a>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+{% include "_shell_close.html" %}
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  };
+  const TONES = {
+    SPOOFABLE: "coral",
+    MONITORING: "sblue",
+    WEAK_ENFORCEMENT: "mustard",
+    PROTECTED_QUARANTINE: "teal",
+    PROTECTED_REJECT: "sage",
+  };
+  const REP_TONES = { GOOD: "sage", FAIR: "mustard", AT_RISK: "coral", UNKNOWN: "neutral" };
+
+  async function runCheck(dom) {
+    $("qc-err").classList.add("hidden");
+    $("qc-submit").disabled = true;
+    $("qc-submit").textContent = "Checking…";
+    try {
+      const resp = await fetch("/api/quick-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+        body: JSON.stringify({ domain: dom }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data || data.error) {
+        $("qc-result").classList.add("hidden");
+        $("qc-err").textContent = (data && data.error) || `Quick check failed (HTTP ${resp.status})`;
+        $("qc-err").classList.remove("hidden");
+        return;
+      }
+      const tone = TONES[data.verdict] || "neutral";
+      $("qc-dom-lbl").textContent = data.scanned_domain;
+      const vb = $("qc-verdict-badge");
+      vb.className = "badge " + tone;
+      vb.replaceChildren(el("span", "dot"), document.createTextNode(data.verdict_label || data.verdict));
+      const sq = $("qc-score-sq");
+      sq.className = "score-sq " + tone;
+      sq.textContent = data.score != null ? String(data.score) : "—";
+      $("qc-headline-card").style.borderLeft = `3px solid var(--${tone})`;
+      $("qc-headline").textContent = data.headline || "";
+      $("qc-summary").textContent = data.summary || "";
+      $("qc-ms").textContent = `${data.scan_ms ?? 0} ms · ephemeral`;
+
+      const rr = data.reject_readiness || { status: "not_yet", label: "Not yet", reasons: [] };
+      const rTone = (rr.status === "already_reject" || rr.status === "ready") ? "sage" : "mustard";
+      const rb = $("qc-ready-badge");
+      rb.className = "badge " + rTone;
+      rb.replaceChildren(el("span", "dot"), document.createTextNode(rr.label));
+      const rBody = $("qc-ready-body");
+      rBody.replaceChildren();
+      if (rr.reasons && rr.reasons.length) {
+        const ul = el("ul", "body-14 tx-2");
+        ul.style.cssText = "margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px";
+        rr.reasons.forEach((w) => ul.append(el("li", "", w)));
+        rBody.append(ul);
+      } else {
+        rBody.textContent = rr.status === "already_reject"
+          ? "Domain already enforces p=reject at 100%."
+          : "SPF and DKIM look ready; verify RUA sender inventory before tightening.";
+      }
+
+      if (data.reputation) {
+        const rep = data.reputation;
+        const rpTone = REP_TONES[rep.rating] || "neutral";
+        $("qc-rep-card").classList.remove("hidden");
+        const rpb = $("qc-rep-badge");
+        rpb.className = "badge " + rpTone;
+        rpb.replaceChildren(el("span", "dot"), document.createTextNode(rep.label || rep.rating));
+        $("qc-rep-sample").classList.toggle("hidden", !rep.has_sample_data);
+        $("qc-rep-signals").replaceChildren(...(rep.signals || []).map((s) => {
+          const r = el("div", "kf-row");
+          r.append(el("span", "kf-k", s.title || s.key), el("span", "kf-v", `${s.label}: ${s.detail}`));
+          return r;
+        }));
+      } else {
+        $("qc-rep-card").classList.add("hidden");
+      }
+
+      const recs = data.records || {};
+      const recRows = [
+        ["DMARC", (recs.dmarc && recs.dmarc.record) || "No DMARC record"],
+        ["SPF", (recs.spf && recs.spf.record) || "No SPF record"],
+        ["DKIM", ((recs.dkim && recs.dkim.found) || []).map((k) => `${k.selector} (${k.key_bits || "?"}-bit)`).join(", ") || "None at probed selectors"],
+        ["MX", ((recs.mx && recs.mx.hosts) || []).map((h) => `${h.preference} ${h.exchange}`).join(", ") || ((recs.mx && recs.mx.null_mx) ? "0 . (Null MX)" : "No MX")],
+        ["MTA-STS", (recs.mta_sts && recs.mta_sts.record) || "Not published"],
+      ];
+      $("qc-records").replaceChildren(...recRows.map(([k, v]) => {
+        const row = el("div", "kf-row");
+        row.append(el("span", "kf-k", k), el("span", "kf-v mono", v));
+        return row;
+      }));
+
+      if (data.decision && data.decision.key_facts) {
+        const facts = [
+          ["Persistence", "Not saved"],
+          ...data.decision.key_facts.filter(([k]) => k !== "Lookalikes").map(([k, v]) => [k, v]),
+        ];
+        $("qc-facts").replaceChildren(...facts.map(([k, v]) => {
+          const row = el("div", "kf-row");
+          row.append(el("span", "kf-k", k), el("span", "kf-v mono", v));
+          return row;
+        }));
+      }
+      $("qc-result").classList.remove("hidden");
+    } catch (_) {
+      $("qc-err").textContent = "Could not reach the FailSafe server.";
+      $("qc-err").classList.remove("hidden");
+    } finally {
+      $("qc-submit").disabled = false;
+      $("qc-submit").textContent = "Run quick check";
+    }
+  }
+
+  $("qc-form").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const dom = $("qc-domain").value.trim();
+    if (dom) runCheck(dom);
+  });
+
+  if ($("qc-domain").value.trim()) {
+    runCheck($("qc-domain").value.trim());
+  }
+})();
+</script>
+</body>
+</html>
