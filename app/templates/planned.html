@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{{ spec.title }} — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+</head>
+<body>
+{% set active = slug %}
+{% set crumb = 'Planned' %}
+{% set crumb_sub = spec.title %}
+{% include "_shell_open.html" %}
+{% set nc = nav_counts or {} %}
+{% set ob = offline_banner() %}
+
+<main class="fs-page tpl-reading">
+  <div class="tpl-reading-grid">
+    <div class="tpl-reading-main">
+      <section id="plan-overview" class="panel panel-pad" style="padding:22px 24px;display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <h1 class="page-title">{{ spec.title }}</h1>
+          <span class="badge neutral">Planned</span>
+        </div>
+        <p class="body-14 tx-2">{{ spec.summary }}</p>
+        <p class="cap-12" style="margin:0">{{ spec.note }}</p>
+      </section>
+
+      {% if spec.capabilities %}
+      <section id="plan-capabilities" class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+        <h2 class="panel-title">Planned module scope</h2>
+        <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;color:var(--tx-2);font-size:13.5px;line-height:1.52">
+          {% for item in spec.capabilities %}
+          <li class="prose-li">{{ item }}</li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+
+      <section id="plan-boundaries" class="panel panel-pad" style="display:flex;flex-direction:column;gap:8px">
+        <h2 class="panel-title">Architecture and safety boundaries</h2>
+        <p class="body-14 tx-2">
+          Like every existing FailSafe module, this capability is designed to operate locally without cloud dependencies, respect <span class="mono">FAILSAFE_OFFLINE=1</span>, validate untrusted inputs without raising unhandled exceptions, and never send outbound email.
+        </p>
+      </section>
+    </div>
+
+    <aside class="tpl-reading-rail no-print" aria-label="Planned module facts and navigation">
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px">
+          <h2 class="panel-title">Key facts</h2>
+        </div>
+        <div class="kf-list">
+          <div class="kf-row"><span class="kf-k">Status</span><span class="kf-v"><span class="badge neutral">Planned</span></span></div>
+          <div class="kf-row"><span class="kf-k">Execution</span><span class="kf-v mono">Local / offline</span></div>
+          <div class="kf-row"><span class="kf-k">Outbound mail</span><span class="kf-v mono">Disabled</span></div>
+          <div class="kf-row"><span class="kf-k">Audited domains</span><span class="kf-v mono">{{ nc.get('domains_count', 0) }}</span></div>
+          <div class="kf-row"><span class="kf-k">Data mode</span><span class="kf-v">{{ 'DNS snapshot' if ob else 'Live DNS' }}</span></div>
+        </div>
+      </section>
+
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px">
+          <h2 class="panel-title">Quick actions</h2>
+        </div>
+        <div class="rail-actions">
+          <a href="/" class="btn primary">Back to Overview</a>
+          <a href="/domains" class="btn">Audited domains</a>
+          <a href="/reports" class="btn">Executive reports</a>
+        </div>
+      </section>
+
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px">
+          <h2 class="panel-title">On this page</h2>
+        </div>
+        <ul class="toc-list">
+          <li><a href="#plan-overview">Overview</a></li>
+          <li><a href="#plan-capabilities">Planned module scope</a></li>
+          <li><a href="#plan-boundaries">Safety boundaries</a></li>
+        </ul>
+        {% if all_planned %}
+        <div class="cap-12" style="margin:12px 0 6px">Other planned modules</div>
+        <ul class="toc-list">
+          {% for k, p in all_planned.items() %}
+          <li><a href="/planned/{{ k }}" style="{{ 'color:var(--tx);font-weight:600' if k == slug else '' }}">{{ p.title }}</a></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </section>
+    </aside>
+  </div>
+</main>
+
+{% include "_shell_close.html" %}
+</body>
+</html>

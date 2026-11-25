@@ -41,7 +41,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
-from app import db
+from app import db, smtp_demo
 from app.collector import collect, offline_mode
 from app.dmarc import organizational_domain
 from app.lookalike import TECHNIQUE_LABELS, _usable_mx, apply_marks
@@ -56,7 +56,13 @@ SCAN_TIMEOUT_SECONDS = 60
 MONITOR_CONCURRENCY = 2
 LOOKUP_LIMIT = 10
 
-VERDICT_RANK = {"SPOOFABLE": 0, "MONITORED_ONLY": 1, "PARTIALLY_PROTECTED": 2, "ENFORCED": 3}
+VERDICT_RANK = {
+    "SPOOFABLE": 0,
+    "MONITORING": 1,
+    "WEAK_ENFORCEMENT": 2,
+    "PROTECTED_QUARANTINE": 3,
+    "PROTECTED_REJECT": 4,
+}
 POLICY_RANK = {None: -1, "none": 0, "quarantine": 1, "reject": 2}
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
@@ -201,16 +207,17 @@ def detect_changes(domain: str, prev_scan: dict, prev_verdict: str | None,
 
 # ---------------------------------------------------------------- one re-scan
 
-def rescan_domain(domain: str, collect_fn: Callable = collect, baseline: dict | None = None) -> dict:
+def rescan_domain(domain: str, collect_fn: Callable = collect, baseline: dict | None = None,
+                  *, org_id: int = 1) -> dict:
     """Scan, store, compare with the previous successful scan, store events. Never raises."""
     out = {"domain": domain, "scan_id": None, "verdict": None, "events": [], "error": None}
     try:
-        prev = baseline or db.latest_scan(domain)
+        prev = baseline or db.latest_scan(domain, org_id=org_id)
         scan = collect_fn(domain)
         if not isinstance(scan, dict):
             scan = {"domain": domain, "error": "scan returned no data"}
         verdict = evaluate(scan)
-        scan_id = db.save_scan(domain, scan, verdict)
+        scan_id = db.save_scan(domain, scan, verdict, org_id=org_id)
         out.update(scan_id=scan_id, verdict=verdict.get("verdict"))
         if scan.get("error") or verdict.get("error"):
             out["error"] = scan.get("error") or verdict.get("error")
@@ -218,8 +225,8 @@ def rescan_domain(domain: str, collect_fn: Callable = collect, baseline: dict | 
         if prev:
             events = detect_changes(domain, prev["scan"], prev["verdict"], scan, verdict["verdict"])
             for e in events:
-                e.update(scan_id=scan_id, prev_scan_id=prev["id"], seeded=bool(prev.get("seeded")))
-            db.save_events(events)
+                e.update(scan_id=scan_id, prev_scan_id=prev["id"], seeded=bool(prev.get("seeded")), org_id=org_id)
+            db.save_events(events, org_id=org_id)
             out["events"] = events
     except Exception as exc:  # never let one domain break a cycle
         log.exception("re-scan of %s failed", domain)
@@ -266,25 +273,26 @@ def detect_lookalike_changes(domain: str, prev_result: dict, new_result: dict, m
     return events
 
 
-def rescan_lookalikes(domain: str, scan_fn: Callable = lookalike_scan) -> dict:
+def rescan_lookalikes(domain: str, scan_fn: Callable = lookalike_scan, *, org_id: int = 1) -> dict:
     """Lookalike scan of a watched domain, stored under its organizational domain, compared with the
     previously stored lookalike scan; events are stored. The first scan has nothing to compare. Never raises."""
     out = {"domain": domain, "lookalike_scan_id": None, "events": [], "error": None}
     try:
         org = organizational_domain(domain)
-        prev = db.last_stored_lookalike_scan(org)
+        prev = db.last_stored_lookalike_scan(org, org_id=org_id)
         result = scan_fn(domain)
         if not isinstance(result, dict) or result.get("error"):
             out["error"] = (result or {}).get("error") if isinstance(result, dict) else "lookalike scan returned no data"
             return out
-        sid = db.save_lookalike_scan(org, result)
+        sid = db.save_lookalike_scan(org, result, org_id=org_id)
         out["lookalike_scan_id"] = sid
         if prev:
-            events = detect_lookalike_changes(domain, prev["result"], result, db.lookalike_marks(org))
+            events = detect_lookalike_changes(domain, prev["result"], result, db.lookalike_marks(org, org_id=org_id))
             for e in events:   # scan_id refers to the scans table, so the lookalike scan ids go in the evidence
                 e["new_value"].update(lookalike_scan_id=sid, prev_lookalike_scan_id=prev["id"])
                 e["seeded"] = prev["seeded"]
-            db.save_events(events)
+                e["org_id"] = org_id
+            db.save_events(events, org_id=org_id)
             out["events"] = events
     except Exception as exc:
         log.exception("lookalike scan of %s failed", domain)
@@ -373,12 +381,27 @@ def backoff_delay(failures: int, interval: float) -> float:
     return min(interval, BACKOFF_BASE_SECONDS * 2 ** max(0, failures - 1))
 
 
+DEFAULT_VERIFY_RECHECK_SECONDS = 3600
+
+
+def verify_recheck_seconds() -> float:
+    raw = os.environ.get("FAILSAFE_VERIFY_RECHECK_SECONDS", "").strip()
+    if not raw:
+        return float(DEFAULT_VERIFY_RECHECK_SECONDS)
+    try:
+        val = float(raw)
+        return max(0.0, val)
+    except ValueError:
+        return float(DEFAULT_VERIFY_RECHECK_SECONDS)
+
+
 class Monitor:
     def __init__(self, interval: float | None = None, collect_fn: Callable = collect,
                  concurrency: int = MONITOR_CONCURRENCY, scan_timeout: float = SCAN_TIMEOUT_SECONDS,
                  tick: float | None = None, rand: Callable[[], float] = random.random,
                  lookalike_fn: Callable = lookalike_scan, lookalike_every: float | None = None,
-                 lookalike_timeout: float = LOOKALIKE_TIMEOUT_SECONDS):
+                 lookalike_timeout: float = LOOKALIKE_TIMEOUT_SECONDS,
+                 verify_txt_fn: Callable | None = None):
         self.interval = interval if interval is not None else monitor_interval()
         # Never tick slower than the default interval (a 10 s demo interval needs ticks at least that often).
         self.tick_seconds = tick if tick is not None else min(monitor_tick(), self.interval)
@@ -388,6 +411,7 @@ class Monitor:
         self.lookalike_fn = lookalike_fn
         self.lookalike_every = lookalike_every if lookalike_every is not None else lookalike_interval()
         self.lookalike_timeout = lookalike_timeout
+        self.verify_txt_fn = verify_txt_fn or smtp_demo.verify_domain_txt
         self.task: asyncio.Task | None = None
         # Its own small pool: background scans never queue behind or ahead of interactive requests.
         self.pool = ThreadPoolExecutor(max_workers=max(1, concurrency), thread_name_prefix="failsafe-monitor")
@@ -405,12 +429,14 @@ class Monitor:
                 "last_cycle_seconds": self.last_cycle_seconds, "last_events": self.last_events,
                 "last_error": self.last_error}
 
-    async def _one(self, domain: str, sem: asyncio.Semaphore) -> dict:
+    async def _one(self, domain: str, sem: asyncio.Semaphore, org_id: int = 1) -> dict:
         async with sem:
             loop = asyncio.get_running_loop()
             try:
                 return await asyncio.wait_for(
-                    loop.run_in_executor(self.pool, rescan_domain, domain, self.collect_fn), self.scan_timeout)
+                    loop.run_in_executor(self.pool, lambda: rescan_domain(domain, self.collect_fn, org_id=org_id)),
+                    self.scan_timeout,
+                )
             except asyncio.TimeoutError:
                 log.warning("monitor: %s timed out after %ss", domain, self.scan_timeout)
                 return {"domain": domain, "events": [], "error": "timed out"}
@@ -420,24 +446,78 @@ class Monitor:
 
     async def run_cycle(self) -> list[dict]:
         started = time.monotonic()
-        domains = await asyncio.get_running_loop().run_in_executor(self.pool, db.list_monitored)
+        targets = await asyncio.get_running_loop().run_in_executor(self.pool, db.list_all_monitored)
         sem = asyncio.Semaphore(self.concurrency)
-        results = await asyncio.gather(*(self._one(d, sem) for d in domains))
+        results = await asyncio.gather(*(self._one(d, sem, oid) for oid, d in targets))
         self.cycles += 1
         self.last_cycle_at = _now_iso()
         self.last_cycle_seconds = round(time.monotonic() - started, 2)
         self.last_events = sum(len(r.get("events") or []) for r in results)
         errors = [f"{r['domain']}: {r['error']}" for r in results if r.get("error")]
         self.last_error = "; ".join(errors)[:500] or None
-        log.info("monitor cycle %d: %d domains, %d events, %d errors (%.1fs)", self.cycles, len(domains),
+        log.info("monitor cycle %d: %d domains, %d events, %d errors (%.1fs)", self.cycles, len(targets),
                  self.last_events, len(errors), self.last_cycle_seconds)
         return results
 
     # ------------------------------------------------------------ watches
 
-    def _finish(self, domain: str, result: dict, now: float) -> None:
+    def _reverify_domain_sync(self, org_id: int, domain: str, now: float) -> dict | None:
+        """Re-check _failsafe-verify.<domain> TXT when registered in `domains`.
+        Returns None when verified/unmanaged, or an early-exit result dict if verification was lost."""
+        dom_row = db.get_org_domain(org_id, domain)
+        if dom_row is None:
+            return None
+        if dom_row["status"] != "verified":
+            db.finish_watch(domain, now=now, ok=False, error=f"domain is {dom_row['status']}",
+                            next_run_at=now + self.interval, consecutive_failures=0, org_id=org_id)
+            db.update_watch(domain, org_id=org_id, enabled=False)
+            return {"domain": domain, "events": [], "skipped": True, "error": f"domain status is {dom_row['status']}"}
+        if dom_row.get("seeded_demo") or offline_mode():
+            return None
+        recheck_every = verify_recheck_seconds()
+        if dom_row.get("last_checked_at") and recheck_every > 0:
+            try:
+                last_dt = datetime.strptime(dom_row["last_checked_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                if (now - last_dt.timestamp()) < recheck_every:
+                    return None
+            except ValueError:
+                pass
+        v = self.verify_txt_fn(domain, dom_row["verify_token"])
+        if v.get("verified"):
+            db.set_domain_verification(org_id, domain, status="verified")
+            return None
+        if v.get("definitive_missing"):
+            err_msg = v.get("error") or "DNS TXT ownership token no longer present"
+            db.set_domain_verification(org_id, domain, status="verification_lost", error=err_msg)
+            db.finish_watch(domain, now=now, ok=False, error="ownership verification lost",
+                            next_run_at=now + self.interval, consecutive_failures=0, org_id=org_id)
+            db.update_watch(domain, org_id=org_id, enabled=False)
+            ev = _event(
+                domain,
+                "domain_verification_lost",
+                "high",
+                f"DNS TXT ownership record (_failsafe-verify.{domain}) disappeared; watch paused until re-verified",
+                "verified",
+                "verification_lost",
+            )
+            ev["org_id"] = org_id
+            db.save_events([ev], org_id=org_id)
+            db.append_audit_log(
+                org_id,
+                None,
+                "system@monitor",
+                "domain.verification_lost",
+                target_type="domain",
+                target_id=domain,
+                detail={"reason": err_msg},
+            )
+            return {"domain": domain, "events": [ev], "verification_lost": True, "error": err_msg}
+        # Transient DNS failure (e.g. timeout/servfail): do not revoke ownership on temporary blips.
+        return None
+
+    def _finish(self, domain: str, result: dict, now: float, org_id: int = 1) -> None:
         """Record the outcome of one watch run, schedule the next, write SCAN_FAILING / SCAN_RECOVERED."""
-        watch = db.get_watch(domain)
+        watch = db.get_watch(domain, org_id=org_id)
         if not watch:   # removed while it ran
             return
         interval = watch["interval_seconds"] or self.interval
@@ -458,27 +538,34 @@ class Monitor:
                                      f"scan succeeded again after {before} consecutive failures", before, 0))
         for e in events:
             e["scan_id"] = result.get("scan_id")
+            e["org_id"] = org_id
         if events:
-            db.save_events(events)
+            db.save_events(events, org_id=org_id)
             result["events"] = list(result.get("events") or []) + events
         db.finish_watch(domain, now=now, ok=not result.get("error"), error=result.get("error"),
-                        next_run_at=next_run, consecutive_failures=failures)
+                        next_run_at=next_run, consecutive_failures=failures, org_id=org_id)
 
-    async def run_watch(self, domain: str, now: float | None = None, force: bool = False) -> dict:
-        """Claim, scan, record. Returns {"skipped": True} when another run holds the claim (or, unless
-        force=True as for "Run now", when the watch is no longer due)."""
+    async def run_watch(self, domain: str, now: float | None = None, force: bool = False, *, org_id: int = 1) -> dict:
+        """Claim, verify ownership if managed, scan, record. Returns {"skipped": True} when another run holds the claim."""
         loop = asyncio.get_running_loop()
         started = time.time() if now is None else now
-        watch = await loop.run_in_executor(self.pool, db.get_watch, domain)
+        watch = await loop.run_in_executor(self.pool, lambda: db.get_watch(domain, org_id=org_id))
         lookalikes_due = bool(watch and watch["lookalikes_enabled"] and (
             watch["lookalike_last_run_at"] is None or started - watch["lookalike_last_run_at"] >= self.lookalike_every))
         hold = self.scan_timeout + 5 + (self.lookalike_timeout if lookalikes_due else 0)
-        claimed = await loop.run_in_executor(self.pool, db.claim_watch, domain, started, hold, not force)
+        claimed = await loop.run_in_executor(
+            self.pool, lambda: db.claim_watch(domain, started, hold, not force, org_id=org_id)
+        )
         if not claimed:
             return {"domain": domain, "events": [], "skipped": True, "error": None}
+        lost = await loop.run_in_executor(self.pool, self._reverify_domain_sync, org_id, domain, started)
+        if lost is not None:
+            return lost
         try:
             result = await asyncio.wait_for(
-                loop.run_in_executor(self.pool, rescan_domain, domain, self.collect_fn), self.scan_timeout)
+                loop.run_in_executor(self.pool, lambda: rescan_domain(domain, self.collect_fn, org_id=org_id)),
+                self.scan_timeout,
+            )
         except asyncio.TimeoutError:
             log.warning("monitor: %s timed out after %ss", domain, self.scan_timeout)
             result = {"domain": domain, "events": [], "error": "timed out"}
@@ -488,7 +575,7 @@ class Monitor:
         if lookalikes_due:   # still inside the claim; its outcome never fails the watch
             try:
                 la = await asyncio.wait_for(
-                    loop.run_in_executor(self.pool, rescan_lookalikes, domain, self.lookalike_fn),
+                    loop.run_in_executor(self.pool, lambda: rescan_lookalikes(domain, self.lookalike_fn, org_id=org_id)),
                     self.lookalike_timeout)
             except asyncio.TimeoutError:
                 la = {"events": [], "error": f"lookalike scan timed out after {self.lookalike_timeout}s"}
@@ -499,30 +586,32 @@ class Monitor:
             result["lookalike"] = {"scan_id": la.get("lookalike_scan_id"), "error": la.get("error")}
             result["events"] = list(result.get("events") or []) + list(la.get("events") or [])
             try:
-                await loop.run_in_executor(self.pool, lambda: db.update_watch(domain, lookalike_last_run_at=started))
+                await loop.run_in_executor(
+                    self.pool, lambda: db.update_watch(domain, org_id=org_id, lookalike_last_run_at=started)
+                )
             except Exception:
                 log.exception("monitor: could not record the lookalike run of %s", domain)
         done = time.time() if now is None else now
         try:
-            await loop.run_in_executor(self.pool, self._finish, domain, result, done)
+            await loop.run_in_executor(self.pool, self._finish, domain, result, done, org_id)
         except Exception:
             log.exception("monitor: could not record the run of %s", domain)
         return result
 
     async def tick(self, now: float | None = None) -> list[dict]:
-        """Run every enabled watch that is due, oldest first, at most `concurrency` at a time."""
+        """Run every enabled watch that is due across all orgs, oldest first, at most `concurrency` at a time."""
         now = time.time() if now is None else now
-        domains = await asyncio.get_running_loop().run_in_executor(self.pool, db.due_watches, now)
-        if not domains:
+        targets = await asyncio.get_running_loop().run_in_executor(self.pool, db.due_watch_targets, now)
+        if not targets:
             return []
         started = time.monotonic()
         sem = asyncio.Semaphore(self.concurrency)
 
-        async def one(d):
+        async def one(oid: int, d: str):
             async with sem:
-                return await self.run_watch(d, now)
+                return await self.run_watch(d, now, org_id=oid)
 
-        results = await asyncio.gather(*(one(d) for d in domains))
+        results = await asyncio.gather(*(one(oid, d) for oid, d in targets))
         ran = [r for r in results if not r.get("skipped")]
         if ran:
             self.cycles += 1
@@ -571,14 +660,14 @@ class Monitor:
 
 # ---------------------------------------------------------------- posture report
 
-def posture_report(period_seconds: int = 86400) -> dict:
+def posture_report(period_seconds: int = 86400, *, org_id: int = 1, verified_only: bool = False) -> dict:
     """Counts per verdict now, changes in the period, regressions, and who is closest to enforcement."""
     now = datetime.now(timezone.utc)
     since = (now - timedelta(seconds=period_seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    latest = db.portfolio()
-    monitored = set(db.list_monitored())
+    latest = db.portfolio(org_id=org_id, verified_only=verified_only)
+    monitored = set(db.list_monitored(org_id=org_id))
     counts = {v: sum(1 for d in latest if d["verdict"] == v) for v in VERDICTS}
-    events = db.list_events(since=since, limit=1000)
+    events = db.list_events(since=since, limit=1000, org_id=org_id)
     by_sev = {s: sum(1 for e in events if e["severity"] == s) for s in SEVERITY_ORDER}
 
     regressed = {}
@@ -595,9 +684,9 @@ def posture_report(period_seconds: int = 86400) -> dict:
 
     closest = []
     for d in latest:
-        if not d["verdict"] or d["verdict"] == "ENFORCED":
+        if not d["verdict"] or d["verdict"] == "PROTECTED_REJECT":
             continue
-        row = db.latest_scan(d["domain"])
+        row = db.latest_scan(d["domain"], org_id=org_id)
         if not row:
             continue
         verdict = evaluate(row["scan"])

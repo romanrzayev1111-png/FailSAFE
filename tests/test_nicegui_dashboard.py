@@ -20,7 +20,7 @@ def test_sqlite_history_persists_and_isolates_sessions(tmp_path):
     history.initialize()
 
     def save(index):
-        return history.save("browser-a", "scan", f"test-{index}.example", "ENFORCED", {"details": "sınaq"})
+        return history.save("browser-a", "scan", f"test-{index}.example", "PROTECTED_REJECT", {"details": "sınaq"})
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         saved = list(pool.map(save, range(8)))
@@ -41,14 +41,18 @@ def test_app_keeps_existing_endpoints_and_restores_history(tmp_path, monkeypatch
     monkeypatch.setattr(main, "get_mx_addresses", lambda _domain: [])
     monkeypatch.setattr(main, "get_ptr", lambda _ip: None)
     async def exercise():
+        from tests.conftest import authenticate_client, ensure_test_user, verify_test_domains
+        ensure_test_user()
+        verify_test_domains("pnone.test", "northwind.example")
         async with main.app.router.lifespan_context(main.app), AsyncClient(
             transport=ASGITransport(app=main.app), base_url="http://test",
         ) as client:
+            authenticate_client(client)
             dashboard = await client.get("/")
             assert dashboard.status_code == 200
-            assert "DNS Posture" in dashboard.text
-            assert "Load Demo RUA Report" in dashboard.text
-            assert "Download PDF Audit Report" in dashboard.text
+            assert "Spoofable domains" in dashboard.text
+            assert "Posture score over time" in dashboard.text
+            assert "Needs attention" in dashboard.text
             assert "HttpOnly" in dashboard.headers["set-cookie"]
 
             response = await client.post("/api/scan", json={"domain": "pnone.test"})
@@ -66,20 +70,23 @@ def test_app_keeps_existing_endpoints_and_restores_history(tmp_path, monkeypatch
             assert upload.json()["total_volume"] == 800
             invalid = await client.post("/api/rua", files={"file": ("bad.xml", b"<bad>")})
             assert invalid.status_code == 422
-            assert (await client.get("/scan")).status_code == 200
-            assert (await client.get("/?domain=pnone.test")).headers["location"] == "/scan?domain=pnone.test"
-            assert (await client.get("/dashboard")).status_code == 200
+            assert (await client.get("/domains")).status_code == 200
+            assert (await client.get("/scan")).headers["location"] == "/domains"
+            assert (await client.get("/?domain=pnone.test")).headers["location"] == "/domains/pnone.test"
+            assert (await client.get("/scan?domain=pnone.test")).headers["location"] == "/domains/pnone.test"
+            assert (await client.get("/dashboard")).headers["location"] == "/"
             assert (await client.get("/api/dashboard")).json()["domains"][0]["domain"] == "pnone.test"
             assert (await client.get("/senders")).status_code == 200
             assert (await client.get("/report", params={"domain": "pnone.test"})).status_code == 200
 
-            restored = await client.get("/")
-            assert "pnone.test" in restored.text and "northwind.example" in restored.text
-            assert "Days 22+" in restored.text
+            detail = await client.get("/domains/pnone.test")
+            assert detail.status_code == 200
+            assert "pnone.test" in detail.text and "How this verdict was decided" in detail.text
+            assert "Days 22+" in detail.text and "Download PDF" in detail.text
             session = client.cookies[main.SESSION_COOKIE]
             assert [entry["kind"] for entry in history.recent(session)] == ["scan", "rua", "scan"]
             client.cookies.clear()
-            assert "800 messages" not in (await client.get("/")).text
+            assert "800 messages" not in (await client.get("/login")).text
 
     asyncio.run(exercise())
 

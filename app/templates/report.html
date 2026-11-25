@@ -3,49 +3,47 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ product }} report{% if domain %} - {{ domain }}{% endif %}</title>
-  <link rel="stylesheet" href="/static/failsafe.css">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <link rel="icon" href="/static/brand/favicon.ico?v=3" sizes="16x16 32x32 48x48">
+  <title>{{ product }} Report{% if domain %} · {{ domain }}{% endif %}</title>
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
   <style>
     @page { size: A4; margin: 10mm 12mm 11mm; }
-    .rp { max-width: 1180px; }
-    .rp-kicker { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .14em; color: var(--tx-3); }
-    .rp h1 { margin: 2px 0 0; font: 700 30px var(--mono); color: var(--tx); overflow-wrap: anywhere; }
-    .rp-sub { font: 12px var(--mono); color: var(--tx-3); margin-top: 2px; }
-    .rp-sub strong { color: var(--accent); font-weight: 600; }
-    .rp .fs-verdict { margin-top: 14px; }
-    .rp-summary p { margin: 6px 0 0; font: 15px/1.5 var(--sans); color: var(--tx); max-width: 980px; }
-    .rp-note { font: 12px var(--mono); color: var(--tx-3); margin-top: 8px; }
-    .rp-find td { padding: 8px 10px; }
+    .rp-kicker { font: 500 12px var(--sans); color: var(--tx-3); }
+    .rp h1 { margin: 2px 0 0; font: 600 22px var(--sans); color: var(--tx); overflow-wrap: anywhere; }
+    .rp-sub { font: 12px var(--sans); color: var(--tx-3); margin-top: 4px; max-width: 76ch; }
+    .rp-sub strong { color: var(--tx); font-weight: 600; }
+    .rp-summary p { margin: 8px 0 0; font: 13.5px/1.55 var(--sans); color: var(--tx-2); max-width: 76ch; }
+    .rp-note { font: 12px var(--sans); color: var(--tx-3); margin-top: 8px; max-width: 76ch; }
+    .rp-find td { padding: 10px 12px; vertical-align: top; }
     .rp-find .title { font: 600 13.5px var(--sans); color: var(--tx); }
     .rp-find .expl { font: 13px var(--sans); color: var(--tx-2); margin-top: 3px; }
-    .rp-find .fix { font: 13px var(--sans); color: var(--tx); margin-top: 4px; }
-    .rp-find .fix b, .rp-step .lbl { font: 700 11px var(--mono); letter-spacing: .08em; color: var(--tx-3); margin-right: 6px; }
-    .rp-steps { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
-    .rp-step { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-    .rp-step .n { font: 800 26px/1 var(--mono); color: var(--tx-3); }
-    .rp-step .t { display: flex; gap: 12px; align-items: baseline; font: 600 15px var(--sans); color: var(--tx); }
-    .rp-step .t .kind { margin-left: auto; font: 11px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--tx-3); }
-    .rp-step .why { font: 13.5px var(--sans); color: var(--tx-2); margin-top: 2px; }
-    .rp-step .rec { font: 11px var(--mono); color: var(--tx-3); margin-top: 6px; }
+    .rp-find .fix { font: 13px var(--sans); color: var(--tx); margin-top: 6px; }
+    .rp-find .fix b, .rp-step .lbl { font: 600 11px var(--sans); color: var(--tx-2); margin-right: 6px; }
+    .rp-steps { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--line); }
+    .rp-step { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .rp-step .n { font: 600 20px/1.1 var(--sans); color: var(--tx-2); }
+    .rp-step .t { display: flex; gap: 12px; align-items: baseline; font: 600 14.5px var(--sans); color: var(--tx); }
+    .rp-step .t .kind { margin-left: auto; font: 500 11.5px var(--mono); color: var(--tx-3); }
+    .rp-step .why { font: 13px var(--sans); color: var(--tx-2); margin-top: 3px; max-width: 76ch; }
+    .rp-step .rec { font: 11.5px var(--mono); color: var(--tx-3); margin-top: 8px; }
     .rp-step .rec span { color: var(--tx); }
-    .rp-step .fs-rec { margin-top: 3px; }
-    .rp-step .note { font: 13px var(--sans); color: var(--tx-2); margin-top: 6px; }
-    .rp-step .meta { display: flex; flex-wrap: wrap; gap: 4px 24px; font: 12px var(--mono); color: var(--tx-2); margin-top: 6px; }
-    .rp-block { margin-top: 8px; border-left: 4px solid var(--red); padding: 6px 10px; background: var(--bg-1); }
-    .rp-block .k { font: 800 11px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--red); }
-    .rp-block p { font: 13px var(--sans); color: var(--tx); margin: 3px 0 0; }
-    .rp-demo { margin-top: 10px; padding: 8px 12px; border: 1px solid var(--accent); border-left-width: 6px; font: 13px var(--sans); color: var(--tx); }
-    .rp-print { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-left: auto; }
-    .rp-print small { font: 11px var(--sans); color: var(--tx-3); max-width: 420px; text-align: right; }
+    .rp-step .fs-rec { margin-top: 4px; }
+    .rp-step .note { font: 12.5px var(--sans); color: var(--tx-2); margin-top: 6px; max-width: 76ch; }
+    .rp-step .meta { display: flex; flex-wrap: wrap; gap: 4px 20px; font: 12px var(--sans); color: var(--tx-3); margin-top: 8px; }
+    .rp-block { margin-top: 10px; border-left: 3px solid var(--coral); border-radius: 4px; padding: 8px 12px; background: var(--coral-bg); }
+    .rp-block .k { font: 600 12px var(--sans); color: var(--coral-tx); }
+    .rp-block p { font: 12.5px var(--sans); color: var(--tx); margin: 4px 0 0; }
+    .rp-demo { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--divider); border-left: 3px solid var(--sblue); border-radius: 4px; background: var(--panel); font: 13px var(--sans); color: var(--tx-2); }
+    .fs-foot { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--divider); font-size: 12px; color: var(--tx-3); }
 
     @media print {
       html, body, body.fs { background: #fff !important; }
       .fs * { color: #000 !important; background: transparent !important; box-shadow: none !important; text-shadow: none !important; }
-      .fs *, .fs *::before { border-color: #8a8f96 !important; }
+      .fs *, .fs *::before, .fs *::after { border-color: #8a8f96 !important; }
       .no-print { display: none !important; }
-      .fs-shell { padding: 0 !important; max-width: none !important; }
+      .fs-shell { padding: 0 !important; max-width: none !important; gap: 8px !important; }
       body.fs { font-size: 9.5pt; line-height: 1.35; }
-      /* No forced page breaks: sections flow together and only move to a new page when they would split. */
       .keep-together, .avoid-break, tr, pre, li { break-inside: avoid; page-break-inside: avoid; }
       .fs-h, h1, h2, h3 { break-after: avoid; page-break-after: avoid; }
       thead { display: table-header-group; }
@@ -57,7 +55,7 @@
       .fs-verdict .word { font-size: 18pt !important; padding: 2mm 4mm !important; border-right: 2px solid #000; }
       .fs-verdict .body { padding: 2mm 4mm !important; gap: 1mm; }
       .fs-verdict .sum, .rp-summary p { font-size: 9.5pt !important; }
-      .fs-sev { border: 1.5px solid #000 !important; min-width: 0; font-size: 7.5pt !important; padding: 0 3pt !important; }
+      .fs-sev { border: 1px solid #000 !important; font-size: 7.5pt !important; padding: 0 3pt !important; height: auto !important; }
       .mono, pre, pre *, .fs-table, .fs-rec, .rp-sub, .rp-note, .rp-step .meta, .rp-step .rec { font-size: 7.5pt !important; line-height: 1.3 !important; }
       .fs-rec { padding: 1mm 2mm !important; border-left: 1.5px solid #000 !important; }
       .rp-find td { padding: 1.4mm 2mm !important; }
@@ -67,11 +65,10 @@
       .rp-step .n { font-size: 13pt !important; }
       .rp-block { border-left: 3px solid #000 !important; padding: 1mm 2mm !important; }
       .rp-summary p { margin-top: 1.5mm !important; }
-      .fs-readouts { grid-template-columns: repeat(6, 1fr) !important; }
-      .fs-readout { padding: 1mm 2mm !important; border-top-width: 1px !important; }
+      .fs-readouts { grid-template-columns: repeat(6, 1fr) !important; gap: 2mm !important; }
+      .fs-readout { padding: 1mm 2mm !important; border: 1px solid #8a8f96 !important; }
       .fs-readout .v { font-size: 12pt !important; }
       .fs-foot { margin-top: 5mm !important; font-size: 7pt !important; }
-      /* Lookalike section: same content, print-sized so the report stays on 2 pages. */
       .rp-la td, .rp-la td * { font-size: 7pt !important; line-height: 1.25 !important; }
       .rp-la td { padding-top: .8mm !important; padding-bottom: .8mm !important; }
       .rp-la .fs-readouts { margin-top: 1.5mm !important; grid-template-columns: repeat(5, 1fr) !important; }
@@ -83,180 +80,290 @@
   </style>
 </head>
 <body class="fs">
-{% set active = "" %}{% include "_top.html" %}
+{% set active = "reports" %}{% set crumb = "Reports" %}{% set crumb_sub = domain or "" %}{% include "_shell_open.html" %}
 
-<div class="fs-shell rp">
-{% if error %}
-  <div class="fs-error"><b>REPORT COULD NOT BE GENERATED</b> {{ error }}</div>
+<main class="fs-shell tpl-reading has-tables rp">
+{% if empty_reports is defined and empty_reports %}
+  <div class="tpl-reading-grid">
+    <div class="tpl-reading-main">
+      <div class="page-bar">
+        <div class="page-bar-left"><h1 class="page-title">Reports</h1></div>
+      </div>
+      <section class="panel panel-pad">
+        <h2 class="panel-title">No audited domains yet</h2>
+        <p class="body-14 tx-2" style="margin-top:6px">Scan a domain first on Domains to generate an executive assessment and downloadable PDF report.</p>
+      </section>
+    </div>
+    <aside class="tpl-reading-rail no-print">
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Quick actions</h2></div>
+        <div class="rail-actions">
+          <a href="/domains#scan" class="btn primary">Scan a domain</a>
+          <a href="/" class="btn">Back to Overview</a>
+        </div>
+      </section>
+    </aside>
+  </div>
+{% elif error %}
+  <div class="tpl-reading-grid">
+    <div class="tpl-reading-main">
+      <div class="fs-error"><strong>Report could not be generated:</strong> {{ error }}</div>
+    </div>
+    <aside class="tpl-reading-rail no-print">
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Quick actions</h2></div>
+        <div class="rail-actions">
+          <a href="/reports" class="btn primary">Default domain report</a>
+          <a href="/domains" class="btn">Audited domains</a>
+        </div>
+      </section>
+    </aside>
+  </div>
 {% else %}
-  <!-- 1. Cover + executive summary -->
-  <section>
-    <div style="display:flex;gap:24px;align-items:flex-start">
-      <div style="min-width:0">
+  {% set v_tone = 'coral' if verdict.verdict == 'SPOOFABLE' else ('sblue' if verdict.verdict == 'MONITORING' else ('mustard' if verdict.verdict == 'WEAK_ENFORCEMENT' else ('teal' if verdict.verdict == 'PROTECTED_QUARANTINE' else 'sage'))) %}
+  {% set v_lbl = verdict_labels.get(verdict.verdict, verdict.verdict.replace('_', ' ')|capitalize) %}
+  <div class="tpl-reading-grid">
+    <div class="tpl-reading-main">
+      <!-- 1. Cover + executive summary -->
+      <section id="rep-summary">
         <div class="rp-kicker">Email spoofing risk assessment</div>
         <h1>{{ domain }}</h1>
         <div class="rp-sub">Generated {{ generated }} by {{ product }} from {% if offline %}<strong>cached DNS records captured {{ cached_at }} (offline demo mode, not live)</strong>{% else %}live DNS records{% endif %}
           {%- if input and input|lower != domain %} · requested as {{ input }}{% endif %}</div>
-      </div>
-      <div class="rp-print no-print">
-        <button type="button" onclick="window.print()" class="fs-btn primary">Print / Save as PDF</button>
-        <small>In the print dialog, open More settings and untick Headers and footers, or every page prints this page's address.</small>
-      </div>
-    </div>
 
-    <div class="fs-verdict avoid-break st-{{ verdict.verdict }}">
-      <div class="word">{{ verdict.verdict }}</div>
-      <div class="body">
-        <div class="sum">{{ verdict.summary }}</div>
-        {% set counts = {} %}
-        {% for f in verdict.reason_chain %}{% set _ = counts.update({f.severity: counts.get(f.severity, 0) + 1}) %}{% endfor %}
-        <div class="fs-sevline">
-          {% for s in ["critical", "high", "medium", "low", "info"] %}{% if counts.get(s) %}<span class="fs-sev sev-{{ s }}">{{ counts[s] }} {{ s }}</span>{% endif %}{% endfor %}
-        </div>
-      </div>
-    </div>
-
-    {% if mismatch %}
-    <div class="rp-demo avoid-break">
-      <strong>Demonstration data:</strong> the sender inventory in this report comes from uploaded reports for
-      {{ roadmap.inventory_domains|join(", ") }}, not {{ domain }}.
-    </div>
-    {% endif %}
-
-    <div class="fs-h">Summary</div>
-    <div class="rp-summary">
-      {% for p in summary %}<p>{{ p }}</p>{% endfor %}
-    </div>
-    {% for n in roadmap.notes %}<p class="rp-note">Note: {{ n }}</p>{% endfor %}
-  </section>
-
-  <!-- 2. Findings -->
-  <section class="keep-together">
-    <div class="fs-h">Findings <span class="r">{{ verdict.reason_chain|length }}, most severe first</span></div>
-    <table class="fs-table rp-find" style="table-layout:fixed;margin-top:4px">
-      <colgroup><col style="width:12%"><col style="width:36%"><col style="width:52%"></colgroup>
-      <thead><tr><th>Severity</th><th>Finding</th><th>Evidence and fix</th></tr></thead>
-      <tbody>
-      {% for f in verdict.reason_chain %}
-        <tr>
-          <td><span class="fs-sev sev-{{ f.severity }}">{{ f.severity }}</span></td>
-          <td><div class="title">{{ f.title }}</div>{% if f.explanation %}<div class="expl">{{ f.explanation }}</div>{% endif %}</td>
-          <td>
-            <pre class="fs-rec record">{{ f.evidence|wbr }}</pre>
-            <div class="fix"><b>FIX</b>{{ f.fix }}</div>
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </section>
-
-  <!-- 3. Roadmap -->
-  <section>
-    <div class="fs-h">Remediation roadmap <span class="r">{{ roadmap.steps|length }} step{{ '' if roadmap.steps|length == 1 else 's' }}, {{ roadmap.timeline.label }}</span></div>
-    {% if not roadmap.steps %}
-      <p class="prose">No changes required. {{ domain }} already rejects forged mail; review aggregate reports monthly.</p>
-    {% endif %}
-    <ol class="rp-steps">
-    {% for s in roadmap.steps %}
-      <li class="rp-step avoid-break">
-        <div class="n">{{ s.number }}</div>
-        <div style="min-width:0">
-          <div class="t">{{ s.title }}<span class="kind">{{ s.kind }}</span></div>
-          <div class="why">{{ s.why }}</div>
-          {% for r in s.records %}
-            <div class="rec">Publish {{ r.type }} record at <span>{{ r.name }}</span></div>
-            <pre class="fs-rec record">{{ r.value|wbr }}</pre>
-          {% endfor %}
-          {% if s.note %}<div class="note">{{ s.note }}</div>{% endif %}
-          <div class="meta"><span><span class="lbl">EFFORT</span>{{ s.effort }}</span><span><span class="lbl">WAIT BEFORE NEXT STEP</span>{{ s.wait.label }}</span></div>
-          {% if s.blockers %}
-          <div class="rp-block">
-            <div class="k">Blockers ({{ s.blockers|length }})</div>
-            {% if s.blockers[0].kind == "sender" %}
-            <table class="fs-table" style="margin-top:4px">
-              <thead><tr><th>Bucket</th><th>IP</th><th>Provider · reverse DNS</th><th class="r">Messages</th><th>Action</th></tr></thead>
-              <tbody>
-              {% for b in s.blockers %}
-                <tr><td><span class="fs-tag b-{{ b.bucket }}">{{ b.bucket }}</span></td><td>{{ b.source_ip or "unknown" }}</td>
-                  <td class="t2">{% if b.provider %}<span class="t1">{{ b.provider }}</span> · {% endif %}{{ b.rdns or "no PTR" }}</td><td class="r">{{ "{:,}".format(b.volume) }}</td>
-                  <td class="prose">{{ b.action }}</td></tr>
-              {% endfor %}
-              </tbody>
-            </table>
-            {% else %}
-              {% for b in s.blockers %}<p>{{ b.text }}</p>{% endfor %}
-            {% endif %}
+        <div class="fs-verdict avoid-break st-{{ verdict.verdict }}" style="margin-top:14px">
+          <div class="word">{{ v_lbl }}</div>
+          <div class="body">
+            <div class="sum">{{ verdict.summary }}</div>
+            {% set counts = {} %}
+            {% for f in verdict.reason_chain %}{% set _ = counts.update({f.severity: counts.get(f.severity, 0) + 1}) %}{% endfor %}
+            <div class="fs-sevline">
+              {% for s in ["critical", "high", "medium", "low", "info"] %}{% if counts.get(s) %}<span class="fs-sev sev-{{ s }}">{{ counts[s] }} {{ s|capitalize }}</span>{% endif %}{% endfor %}
+            </div>
           </div>
-          {% endif %}
         </div>
-      </li>
-    {% endfor %}
-    </ol>
-  </section>
 
-  {% if inventory %}
-  <!-- 4. Sender inventory -->
-  <section class="keep-together">
-    <div class="fs-h">Sender inventory <span class="r">{{ inventory.policy_domains|join(", ") }} · reports from {{ inventory.reporting_orgs|join(", ") }} · {{ inventory.date_range.begin }} to {{ inventory.date_range.end }}</span></div>
-    <div class="fs-readouts avoid-break" style="margin-top:8px">
-      <div class="fs-readout"><div class="k">Messages</div><div class="v">{{ "{:,}".format(inventory.total_volume) }}</div></div>
-      <div class="fs-readout"><div class="k">DMARC pass</div><div class="v">{{ ("%.1f%%"|format(inventory.pass_rate * 100)) if inventory.pass_rate is not none else "n/a" }}</div></div>
-      {% for b in ["AUTHORIZED", "FORWARDER", "UNAUTHORIZED", "UNKNOWN"] %}
-        <div class="fs-readout b-{{ b }}"><div class="k">{{ b }}</div><div class="v">{{ "{:,}".format(inventory.buckets[b].volume) }}</div>
-          <div class="s">{{ inventory.buckets[b].senders }} sender{{ '' if inventory.buckets[b].senders == 1 else 's' }}</div></div>
-      {% endfor %}
+        {% if mismatch %}
+        <div class="rp-demo avoid-break">
+          <strong>Demonstration data:</strong> the sender inventory in this report comes from uploaded reports for
+          {{ roadmap.inventory_domains|join(", ") }}, not {{ domain }}.
+        </div>
+        {% endif %}
+
+        <div class="fs-h">Summary</div>
+        <div class="rp-summary">
+          {% for p in summary %}<p>{{ p }}</p>{% endfor %}
+        </div>
+        {% for n in roadmap.notes %}<p class="rp-note">Note: {{ n }}</p>{% endfor %}
+      </section>
+
+      <!-- 2. Findings -->
+      <section id="rep-findings" class="keep-together">
+        <div class="fs-h">Findings <span class="r">{{ verdict.reason_chain|length }}, most severe first</span></div>
+        <div class="fs-scroll" style="margin-top:8px">
+          <table class="fs-table rp-find" style="table-layout:fixed">
+            <colgroup><col style="width:14%"><col style="width:35%"><col style="width:51%"></colgroup>
+            <thead><tr><th>Severity</th><th>Finding</th><th>Evidence and fix</th></tr></thead>
+            <tbody>
+            {% for f in verdict.reason_chain %}
+              <tr>
+                <td><span class="fs-sev sev-{{ f.severity }}">{{ f.severity|capitalize }}</span></td>
+                <td><div class="title">{{ f.title }}</div>{% if f.explanation %}<div class="expl">{{ f.explanation }}</div>{% endif %}</td>
+                <td>
+                  <pre class="fs-rec record">{{ f.evidence|wbr }}</pre>
+                  <div class="fix"><b>FIX</b>{{ f.fix }}</div>
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3. Roadmap -->
+      <section id="rep-roadmap">
+        <div class="fs-h">Remediation roadmap <span class="r">{{ roadmap.steps|length }} step{{ '' if roadmap.steps|length == 1 else 's' }}, {{ roadmap.timeline.label }}</span></div>
+        {% if not roadmap.steps %}
+          <p class="prose">No changes required. {{ domain }} already rejects forged mail; review aggregate reports monthly.</p>
+        {% endif %}
+        <ol class="rp-steps">
+        {% for s in roadmap.steps %}
+          <li class="rp-step avoid-break">
+            <div class="n">{{ s.number }}</div>
+            <div style="min-width:0">
+              <div class="t">{{ s.title }}<span class="kind">{{ s.kind }}</span></div>
+              <div class="why">{{ s.why }}</div>
+              {% for r in s.records %}
+                <div class="rec">Publish {{ r.type }} record at <span>{{ r.name }}</span></div>
+                <pre class="fs-rec record">{{ r.value|wbr }}</pre>
+              {% endfor %}
+              {% if s.note %}<div class="note">{{ s.note }}</div>{% endif %}
+              <div class="meta"><span><span class="lbl">EFFORT</span>{{ s.effort }}</span><span><span class="lbl">WAIT BEFORE NEXT STEP</span>{{ s.wait.label }}</span></div>
+              {% if s.blockers %}
+              <div class="rp-block">
+                <div class="k">Blockers ({{ s.blockers|length }})</div>
+                {% if s.blockers[0].kind == "sender" %}
+                <div class="fs-scroll" style="margin-top:6px">
+                  <table class="fs-table">
+                    <thead><tr><th>Bucket</th><th>IP</th><th>Provider · reverse DNS</th><th class="r">Messages</th><th>Action</th></tr></thead>
+                    <tbody>
+                    {% for b in s.blockers %}
+                      <tr><td><span class="fs-tag b-{{ b.bucket }}">{{ b.bucket|capitalize }}</span></td><td>{{ b.source_ip or "unknown" }}</td>
+                        <td class="t2">{% if b.provider %}<span class="t1">{{ b.provider }}</span> · {% endif %}{{ b.rdns or "no PTR" }}</td><td class="r">{{ "{:,}".format(b.volume) }}</td>
+                        <td class="prose">{{ b.action }}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+                {% else %}
+                  {% for b in s.blockers %}<p>{{ b.text }}</p>{% endfor %}
+                {% endif %}
+              </div>
+              {% endif %}
+            </div>
+          </li>
+        {% endfor %}
+        </ol>
+      </section>
+
+      {% if inventory %}
+      <!-- 4. Sender inventory -->
+      <section id="rep-senders" class="keep-together">
+        <div class="fs-h">Sender inventory <span class="r">{{ inventory.policy_domains|join(", ") }} · reports from {{ inventory.reporting_orgs|join(", ") }} · {{ inventory.date_range.begin }} to {{ inventory.date_range.end }}</span></div>
+        <div class="fs-readouts avoid-break" style="margin-top:10px">
+          <div class="fs-readout"><div class="k">Messages</div><div class="v">{{ "{:,}".format(inventory.total_volume) }}</div></div>
+          <div class="fs-readout"><div class="k">DMARC pass</div><div class="v">{{ ("%.1f%%"|format((inventory.pass_volume / inventory.total_volume) * 100)) if inventory.total_volume else "n/a" }}</div></div>
+          {% for b in ["AUTHORIZED", "FORWARDER", "UNAUTHORIZED", "UNKNOWN"] %}
+            <div class="fs-readout b-{{ b }}"><div class="k">{{ b|capitalize }}</div><div class="v">{{ "{:,}".format(inventory.buckets[b].volume) }}</div>
+              <div class="s">{{ inventory.buckets[b].senders }} sender{{ '' if inventory.buckets[b].senders == 1 else 's' }}</div></div>
+          {% endfor %}
+        </div>
+        <div class="fs-h">Top senders by volume</div>
+        <div class="fs-scroll" style="margin-top:8px">
+          <table class="fs-table">
+            <thead><tr><th>Source IP</th><th>Reverse DNS</th><th>Bucket</th><th class="r">Messages</th><th>SPF</th><th>DKIM</th></tr></thead>
+            <tbody>
+            {% for s in inventory.top_senders %}
+              <tr><td>{{ s.source_ip or "unknown" }}</td><td class="t2">{{ s.rdns or "no PTR" }}</td>
+                <td><span class="fs-tag b-{{ s.bucket }}">{{ s.bucket|capitalize }}</span></td><td class="r">{{ "{:,}".format(s.volume) }}</td>
+                <td>{{ (s.spf_result or "none")|capitalize }}{% if s.spf_domain %} <span class="t3">{{ s.spf_domain }}</span>{% endif %}</td>
+                <td>{{ (s.dkim_result or "none")|capitalize }}{% if s.dkim_domain %} <span class="t3">{{ s.dkim_domain }}</span>{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if lookalike %}
+      <!-- 5. Lookalike exposure (only with a stored lookalike check at most 7 days old) -->
+      <section id="rep-lookalikes" class="keep-together rp-la">
+        <div class="fs-h">Lookalike exposure <span class="r">{{ lookalike.checked }} names checked {{ lookalike.stored_at|replace("T", " ")|replace("Z", " UTC") }}{% if lookalike.offline %} · cached data captured {{ lookalike.cached_at }}{% endif %}</span></div>
+        <div class="rp-summary"><p>DMARC protects only {{ lookalike.domain }}. These counts are names that resemble it and exist in DNS.</p></div>
+        <div class="fs-readouts avoid-break" style="margin-top:10px">
+          <div class="fs-readout st-PARTIALLY_PROTECTED"><div class="k">Mail-ready</div><div class="v">{{ lookalike.panel.mail }}</div></div>
+          <div class="fs-readout st-MONITORED_ONLY"><div class="k">Website only</div><div class="v">{{ lookalike.panel.web }}</div></div>
+          <div class="fs-readout"><div class="k">Defensive or yours</div><div class="v">{{ lookalike.panel.yours }}</div>
+            <div class="s">{{ lookalike.counts.defensive or 0 }} defensive · {{ lookalike.counts.marked or 0 }} marked</div></div>
+          <div class="fs-readout st-ENFORCED"><div class="k">Locked down</div><div class="v">{{ lookalike.panel.locked }}</div></div>
+          <div class="fs-readout"><div class="k">Do not resolve</div><div class="v">{{ lookalike.counts.unresolved or 0 }}</div></div>
+        </div>
+        {% if lookalike.high %}
+        <div class="fs-scroll" style="margin-top:8px">
+          <table class="fs-table" style="table-layout:fixed">
+            <colgroup><col style="width:26%"><col style="width:74%"></colgroup>
+            <thead><tr><th>Mail-ready name{% if lookalike.high_total > lookalike.high|length %} (top {{ lookalike.high|length }} of {{ lookalike.high_total }}){% endif %}</th><th>Why</th></tr></thead>
+            <tbody>
+            {% for h in lookalike.high %}
+              <tr class="avoid-break"><td>{{ h.domain }}{% if h.ascii != h.domain %}<div class="t3" style="font-size:11px">{{ h.ascii }}</div>{% endif %}</td>
+                <td style="font:13px/1.45 var(--sans)">{{ h.why }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="prose">No mail-ready lookalikes: none of the names that resolve is set up for email, apart from defensive or marked ones.</p>
+        {% endif %}
+      </section>
+      {% endif %}
+
+      <div class="fs-foot">
+        {{ product }} · Email spoofing risk assessment · Passive DNS and local RUA analysis only; no mail is sent.
+      </div>
     </div>
-    <div class="fs-h">Top senders by volume</div>
-    <table class="fs-table" style="margin-top:4px">
-      <thead><tr><th>Source IP</th><th>Reverse DNS</th><th>Bucket</th><th class="r">Messages</th><th>SPF</th><th>DKIM</th></tr></thead>
-      <tbody>
-      {% for s in inventory.top_senders %}
-        <tr><td>{{ s.source_ip or "unknown" }}</td><td class="t2">{{ s.rdns or "no PTR" }}</td>
-          <td><span class="fs-tag b-{{ s.bucket }}">{{ s.bucket }}</span></td><td class="r">{{ "{:,}".format(s.volume) }}</td>
-          <td>{{ s.spf_result or "none" }}{% if s.spf_domain %} <span class="t3">{{ s.spf_domain }}</span>{% endif %}</td>
-          <td>{{ s.dkim_result or "none" }}{% if s.dkim_domain %} <span class="t3">{{ s.dkim_domain }}</span>{% endif %}</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </section>
-  {% endif %}
 
-  {% if lookalike %}
-  <!-- 5. Lookalike exposure (only with a stored lookalike check at most 7 days old) -->
-  <section class="keep-together rp-la">
-    <div class="fs-h">Lookalike exposure <span class="r">{{ lookalike.checked }} names checked {{ lookalike.stored_at|replace("T", " ")|replace("Z", " UTC") }}{% if lookalike.offline %} · cached data captured {{ lookalike.cached_at }}{% endif %}</span></div>
-    <div class="rp-summary"><p>DMARC protects only {{ lookalike.domain }}. These counts are names that resemble it and exist in DNS.</p></div>
-    <div class="fs-readouts avoid-break" style="margin-top:8px">
-      <div class="fs-readout st-SPOOFABLE"><div class="k">Mail-ready</div><div class="v">{{ lookalike.panel.mail }}</div></div>
-      <div class="fs-readout"><div class="k">Website only</div><div class="v">{{ lookalike.panel.web }}</div></div>
-      <div class="fs-readout"><div class="k">Defensive or yours</div><div class="v">{{ lookalike.panel.yours }}</div>
-        <div class="s">{{ lookalike.counts.defensive or 0 }} defensive · {{ lookalike.counts.marked or 0 }} marked</div></div>
-      <div class="fs-readout"><div class="k">Locked down</div><div class="v">{{ lookalike.panel.locked }}</div></div>
-      <div class="fs-readout"><div class="k">Do not resolve</div><div class="v">{{ lookalike.counts.unresolved or 0 }}</div></div>
-    </div>
-    {% if lookalike.high %}
-    <table class="fs-table" style="margin-top:6px;table-layout:fixed">
-      <colgroup><col style="width:26%"><col style="width:74%"></colgroup>
-      <thead><tr><th>Mail-ready name{% if lookalike.high_total > lookalike.high|length %} (top {{ lookalike.high|length }} of {{ lookalike.high_total }}){% endif %}</th><th>Why</th></tr></thead>
-      <tbody>
-      {% for h in lookalike.high %}
-        <tr class="avoid-break"><td>{{ h.domain }}{% if h.ascii != h.domain %}<div class="t3" style="font-size:11px">{{ h.ascii }}</div>{% endif %}</td>
-          <td style="font:13px/1.45 var(--sans)">{{ h.why }}</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
-    <p class="prose">No mail-ready lookalikes: none of the names that resolve is set up for email, apart from defensive or marked ones.</p>
-    {% endif %}
-  </section>
-  {% endif %}
+    <aside class="tpl-reading-rail no-print" aria-label="Report summary and actions">
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px">
+          <h2 class="panel-title">Key facts</h2>
+        </div>
+        <div class="kf-list">
+          <div class="kf-row"><span class="kf-k">Domain</span><span class="kf-v mono">{{ domain }}</span></div>
+          {% if domain_meta is defined and domain_meta and domain_meta.seeded_demo %}
+          <div class="kf-row"><span class="kf-k">Ownership</span><span class="kf-v">Demo-verified (seeded)</span></div>
+          {% endif %}
+          <div class="kf-row"><span class="kf-k">Verdict</span><span class="kf-v" style="color:var(--{{ v_tone }}-tx)">{{ v_lbl }}</span></div>
+          {% if reject_readiness is defined and reject_readiness %}
+          <div class="kf-row"><span class="kf-k">Ready for p=reject?</span><span class="kf-v" style="color:var(--{{ 'sage' if reject_readiness.status in ('already_reject', 'ready') else 'mustard' }}-tx)">{{ reject_readiness.label }}</span></div>
+          {% endif %}
+          {% if score is defined and score is not none %}
+          <div class="kf-row"><span class="kf-k">Posture score</span><span class="kf-v mono" style="color:var(--{{ v_tone }}-tx)">{{ score }} / 100</span></div>
+          {% endif %}
+          <div class="kf-row"><span class="kf-k">Findings</span><span class="kf-v mono">{{ verdict.reason_chain|length }}</span></div>
+          <div class="kf-row"><span class="kf-k">Roadmap steps</span><span class="kf-v mono">{{ roadmap.steps|length }}</span></div>
+          {% if inventory %}
+          <div class="kf-row"><span class="kf-k">RUA volume</span><span class="kf-v mono">{{ "{:,}".format(inventory.total_volume) }} msgs</span></div>
+          {% endif %}
+          {% if lookalike %}
+          <div class="kf-row"><span class="kf-k">Mail-ready names</span><span class="kf-v mono">{{ lookalike.panel.mail }}</span></div>
+          {% endif %}
+          <div class="kf-row"><span class="kf-k">DNS source</span><span class="kf-v">{{ ('Snapshot ' ~ cached_at[:10]) if offline and cached_at else ('Snapshot' if offline else 'Live DNS') }}</span></div>
+          <div class="kf-row"><span class="kf-k">Generated</span><span class="kf-v mono">{{ generated }}</span></div>
+        </div>
+      </section>
 
-  <div class="fs-foot">
-    {{ product }} · {{ domain }} · {{ generated }} ·
-    {% if offline %}Findings reflect cached DNS records captured {{ cached_at }} (offline demo mode), not a live scan.{% else %}Findings reflect DNS records published at the time of the scan.{% endif %}
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px">
+          <h2 class="panel-title">Quick actions</h2>
+        </div>
+        <div class="rail-actions">
+          {% if portfolio_domains %}
+          <select id="rp-domain-sel" class="ctrl" aria-label="Select report domain" onchange="if(this.value) window.location.href='/reports?domain='+encodeURIComponent(this.value)">
+            {% for pd in portfolio_domains %}
+            <option value="{{ pd }}"{{ ' selected' if pd == domain }}>Domain: {{ pd }}</option>
+            {% endfor %}
+          </select>
+          {% endif %}
+          {% if 'report.export' in (user_permissions or []) %}
+          <a href="/api/report/pdf?domain={{ domain|urlencode }}{% if mismatch %}&amp;inventory=any{% endif %}" class="btn primary">Download PDF</a>
+          {% endif %}
+          <button type="button" onclick="window.print()" class="btn{{ ' primary' if 'report.export' not in (user_permissions or []) }}">Print report</button>
+          <a href="/domains/{{ domain|urlencode }}" class="btn">Open domain detail</a>
+        </div>
+        <p class="cap-12" style="margin:8px 0 0">Download PDF builds a standalone A4 document; Print uses browser page setup.</p>
+      </section>
+
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px">
+          <h2 class="panel-title">On this page</h2>
+        </div>
+        <ul class="toc-list">
+          <li><a href="#rep-summary">Verdict &amp; summary</a></li>
+          <li><a href="#rep-findings">Findings ({{ verdict.reason_chain|length }})</a></li>
+          <li><a href="#rep-roadmap">Remediation roadmap</a></li>
+          {% if inventory %}
+          <li><a href="#rep-senders">Sender inventory</a></li>
+          {% endif %}
+          {% if lookalike %}
+          <li><a href="#rep-lookalikes">Lookalike DNS check</a></li>
+          {% endif %}
+        </ul>
+      </section>
+    </aside>
   </div>
 {% endif %}
-</div>
+</main>
+
+{% include "_shell_close.html" %}
 </body>
 </html>

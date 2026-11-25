@@ -105,6 +105,8 @@ def test_failed_lookalike_scan_does_not_fail_the_watch():
 
 
 def test_api_add_and_toggle_lookalikes():
+    from tests.conftest import verify_test_domains
+    verify_test_domains("a.test", "b.test", "c.test")
     res = api([
         ("POST", "/api/watches", {"domain": "a.test", "interval_seconds": 3600, "lookalikes_enabled": True}),
         ("POST", "/api/watches", {"domain": "b.test", "interval_seconds": 3600}),
@@ -125,15 +127,17 @@ def page(path):
     from httpx import ASGITransport, AsyncClient
 
     from app import main
+    from tests.conftest import authenticate_client
 
     async def go():
         async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            authenticate_client(client)
             return (await client.get(path)).text
     return asyncio.run(go())
 
 
 def test_dashboard_has_the_lookalike_option_in_the_form_and_rows():
-    html = page("/dashboard")
+    html = page("/monitoring")
     assert 'id="watch-lookalikes"' in html and "Also watch lookalikes" in html
     assert "lookalikes_enabled: box.checked" in html
 
@@ -256,6 +260,8 @@ def test_first_scheduled_scan_creates_no_events_then_changes_are_stored():
 
 def test_manual_lookalike_scans_create_no_events_but_serve_as_the_baseline(monkeypatch):
     from app import main
+    from tests.conftest import verify_test_domains
+    verify_test_domains(ORG)
     scans = iter([result(cand("brnd.test")), result(cand("brnd.test"), cand("bran.test", **MAIL))])
     monkeypatch.setattr(main, "lookalike_scan", lambda d: next(scans))
     res = api([("POST", "/api/lookalike", {"domain": ORG}), ("POST", "/api/lookalike", {"domain": ORG})])
@@ -291,7 +297,9 @@ def test_mail_ready_count_excludes_marked_defensive_and_likely_yours():
 
 def test_dashboard_apis_carry_the_lookalike_count():
     from app.verdict import evaluate
+    from tests.conftest import verify_test_domains
     from tests.test_monitor import make_scan
+    verify_test_domains(ORG, "other.test")
     for d in (ORG, "other.test"):
         s = make_scan(domain=d)
         db.save_scan(d, s, evaluate(s))
@@ -306,9 +314,11 @@ def test_dashboard_apis_carry_the_lookalike_count():
 
 
 def test_dashboard_tables_have_the_lookalikes_column():
-    html = page("/dashboard")
-    assert html.count(">Lookalikes</th>") == 2
-    assert '"/lookalike?domain=" + encodeURIComponent(d.domain)' in html and '"—"' in html
+    dom_html = page("/domains")
+    mon_html = page("/monitoring")
+    assert ">Lookalikes</th>" in dom_html and ">Lookalikes</th>" in mon_html
+    assert "?tab=lookalikes" in dom_html and '"—"' in dom_html
+    assert "?tab=lookalikes" in mon_html and '"—"' in mon_html
 
 
 # ---------------------------------------------------------------- step 4: scripts/seed_lookalike.py

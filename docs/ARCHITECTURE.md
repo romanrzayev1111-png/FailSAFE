@@ -39,7 +39,7 @@ flowchart LR
 
 1. **Audit.** `collector.collect(domain)` gathers SPF (with recursion), DKIM (selector probe),
    DMARC (with organizational-domain fallback), MX and the `_mta-sts` TXT record. `verdict.evaluate()`
-   walks a fixed decision tree and returns one of four verdicts, a 0–100 posture score and a reason
+   walks a fixed decision tree and returns one of five verdicts, a 0–100 posture score and a reason
    chain in which every finding quotes its DNS evidence and a one-line fix. `simulator.simulate()`
    evaluates a forged message against the domain's own records today, at `p=quarantine` and at
    `p=reject`. `roadmap.build_roadmap()` orders the remaining steps: SPF faults → DKIM → `rua` →

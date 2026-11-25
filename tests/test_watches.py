@@ -33,9 +33,15 @@ def test_score_starts_at_band_top_and_clamps_to_band(verdict):
 
 
 def test_score_bands_follow_the_verdict_order():
-    assert SCORE_BANDS == {"SPOOFABLE": (0, 24), "MONITORED_ONLY": (25, 49),
-                           "PARTIALLY_PROTECTED": (50, 74), "ENFORCED": (75, 100)}
-    assert posture_score(_result("ENFORCED", "low")) == 99
+    assert SCORE_BANDS == {
+        "SPOOFABLE": (0, 24),
+        "MONITORING": (25, 49),
+        "WEAK_ENFORCEMENT": (50, 69),
+        "PROTECTED_QUARANTINE": (70, 89),
+        "PROTECTED_REJECT": (90, 100),
+    }
+    assert posture_score(_result("PROTECTED_REJECT", "low")) == 99
+    assert posture_score(_result("PROTECTED_QUARANTINE", "info")) == 89
     assert posture_score(_result("SPOOFABLE", "critical")) == 16
     assert posture_score({"verdict": None, "error": "scan failed"}) is None
 
@@ -46,7 +52,7 @@ def test_score_is_stored_with_each_scan():
     verdict = evaluate(scan)
     sid = db.save_scan("x.test", scan, verdict)
     row = db.scan_by_id(sid)
-    assert row["score"] == posture_score(verdict) and 75 <= row["score"] <= 100
+    assert row["score"] == posture_score(verdict) and 90 <= row["score"] <= 100
     failed = db.save_scan("x.test", {"domain": "x.test", "error": "boom"}, None)
     assert db.scan_by_id(failed)["score"] is None
 
@@ -240,12 +246,14 @@ from httpx import ASGITransport, AsyncClient  # noqa: E402
 def api(calls, monitor_obj=None):
     """Run (method, path, json) calls against the app without the lifespan (no background task)."""
     from app import main
+    from tests.conftest import authenticate_client
 
     async def go():
         prev = main.monitor
         main.monitor = monitor_obj
         try:
             async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+                authenticate_client(client)
                 out = []
                 for method, path, body in calls:
                     r = await client.request(method, path, json=body)
@@ -257,6 +265,8 @@ def api(calls, monitor_obj=None):
 
 
 def test_watch_validation_bad_domain_unknown_interval_duplicate():
+    from tests.conftest import verify_test_domains
+    verify_test_domains("a.test")
     res = api([
         ("POST", "/api/watches", {"domain": "not a domain!", "interval_seconds": 3600}),
         ("POST", "/api/watches", {"domain": "a.test", "interval_seconds": 1234}),
@@ -276,6 +286,8 @@ def test_watch_validation_bad_domain_unknown_interval_duplicate():
 
 
 def test_env_default_interval_is_offered_and_accepted(monkeypatch):
+    from tests.conftest import verify_test_domains
+    verify_test_domains("a.test")
     monkeypatch.setenv("FAILSAFE_MONITOR_INTERVAL", "10")
     (c1, listing), (c2, made) = api([("GET", "/api/watches", None),
                                      ("POST", "/api/watches", {"domain": "a.test", "interval_seconds": 10})])
@@ -285,6 +297,8 @@ def test_env_default_interval_is_offered_and_accepted(monkeypatch):
 
 def test_watch_crud_pause_resume_remove_keeps_history():
     from app.verdict import evaluate
+    from tests.conftest import verify_test_domains
+    verify_test_domains("a.test")
     db.save_scan("a.test", make_scan(domain="a.test"), evaluate(make_scan(domain="a.test")))
     res = api([
         ("POST", "/api/watches", {"domain": "a.test", "label": "Client A", "interval_seconds": 900}),
@@ -297,7 +311,7 @@ def test_watch_crud_pause_resume_remove_keeps_history():
     paused = res[1][1]
     assert paused["status"] == "paused" and paused["label"] == "Client B" and paused["next_in_seconds"] is None
     row = res[2][1]["watches"][0]
-    assert row["verdict"] == "ENFORCED" and 75 <= row["score"] <= 100
+    assert row["verdict"] == "PROTECTED_REJECT" and 90 <= row["score"] <= 100
     assert res[3][1]["enabled"] is True and res[3][1]["next_in_seconds"] == 0
     assert res[4][1]["removed"] and db.get_watch("a.test") is None
     hist = res[5][1]
@@ -305,6 +319,8 @@ def test_watch_crud_pause_resume_remove_keeps_history():
 
 
 def test_run_now_goes_through_the_claim():
+    from tests.conftest import verify_test_domains
+    verify_test_domains("a.test")
     c = Collect()
     db.add_watch("a.test", None, 900)
     m = mon(c)

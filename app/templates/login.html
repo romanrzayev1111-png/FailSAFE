@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+</head>
+<body class="fs-auth-body">
+  <div class="fs-auth-hero">
+    <div class="fs-auth-logo-halo">
+      <img class="fs-auth-logo" src="/static/brand/FAILSAFE_logo.png" alt="FailSafe">
+    </div>
+    <img class="fs-auth-word" src="/static/brand/FAILSAFE_wordmark.png" alt="FailSafe">
+    <span class="fs-auth-sub">Email authentication and spoofing audit</span>
+  </div>
+
+  <main class="fs-auth-wrap">
+    <section class="fs-login-card" aria-label="Sign in">
+      <div>
+        <h1 class="fs-login-title">Sign in</h1>
+        <p class="fs-login-sub">Enter your local operator credentials.</p>
+      </div>
+
+      {% if error %}
+      <div class="fs-error" role="alert">{{ error }}</div>
+      {% endif %}
+
+      <form method="post" action="/login" class="fs-auth-form" autocomplete="on">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ next }}">
+
+        <div class="fs-field">
+          <label for="username">Email or username</label>
+          <input id="username" name="username" type="text" class="fs-in" value="{{ username or '' }}" placeholder="owner@demo.failsafe.example" required maxlength="160" autocomplete="username" autofocus>
+        </div>
+
+        <div class="fs-field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" class="fs-in" required maxlength="256" autocomplete="current-password">
+        </div>
+
+        <button type="submit" class="btn primary" style="width:100%;height:36px;margin-top:2px">Sign in</button>
+      </form>
+
+      <div class="fs-auth-foot">
+        <span>127.0.0.1 loopback</span>
+        <span>Local operator console</span>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

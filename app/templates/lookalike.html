@@ -3,22 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="/static/brand/favicon.ico?v=2" sizes="16x16 32x32 48x48">
-  <title>{{ product }} · lookalikes{% if la_domain %} · {{ la_domain }}{% endif %}</title>
-  <link rel="stylesheet" href="/static/failsafe.css?v=2">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <link rel="icon" href="/static/brand/favicon.ico?v=3" sizes="16x16 32x32 48x48">
+  <title>{{ product }} · Lookalikes{% if la_domain %} · {{ la_domain }}{% endif %}</title>
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
 </head>
 <body class="fs{% if embed %} la-embed{% endif %}">
-{% if not embed %}{% set active = "lookalike" %}{% include "_top.html" %}{% endif %}
+{% if not embed %}{% set active = "domains" %}{% set crumb = "Domains" %}{% set crumb_href = "/domains" %}{% set crumb_sub = la_domain or "Lookalikes" %}{% include "_shell_open.html" %}{% endif %}
 
-<div class="fs-shell">
+<main class="fs-shell tpl-table">
   {% if not embed %}
-  <form id="la-form" class="la-form" autocomplete="off">
-    <label for="la-domain" class="hidden">Domain</label>
-    <input id="la-domain" class="fs-in" placeholder="domain, e.g. innoway.az" spellcheck="false" maxlength="300"
-           value="{{ la_domain or input or '' }}">
-    <button type="submit" class="fs-btn primary">Open</button>
-    <span class="prose">Names that resemble a domain, which of them exist in DNS, and which can send or receive email.</span>
-  </form>
+  <div class="fs-page-head">
+    <div>
+      <h1 class="fs-page-title">Lookalike Domain Exposure</h1>
+      <p class="fs-page-sub">Names that resemble a domain, which of them resolve in DNS, and which can send or receive email</p>
+    </div>
+  </div>
+
+  <section class="fs-panel">
+    <div class="fs-panel-body" style="padding:14px 18px">
+      <form id="la-form" class="la-form" autocomplete="off">
+        <label for="la-domain" class="hidden">Domain</label>
+        <input id="la-domain" class="fs-in" placeholder="Domain, e.g. innoway.az" spellcheck="false" maxlength="300"
+               value="{{ la_domain or input or '' }}">
+        <button type="submit" class="fs-btn primary">Open</button>
+        {% set nc = nav_counts or {} %}
+        {% if nc.get('primary_lookalike_domain') and not la_domain %}
+        <a href="/lookalike?domain={{ nc.get('primary_lookalike_domain') }}" class="fs-btn sm">Open stored: {{ nc.get('primary_lookalike_domain') }}</a>
+        {% endif %}
+        <span class="prose">Stored checks open immediately; new DNS lookups run only on demand.</span>
+      </form>
+    </div>
+  </section>
   {% endif %}
 
   <div id="la-loading" class="hidden">
@@ -32,13 +48,15 @@
     {% elif not embed %}<p class="prose">Enter a domain above. A stored check opens straight away; a new one runs only when you ask.</p>
     {% endif %}
   </div>
-</div>
+</main>
+
+{% if not embed %}{% include "_shell_close.html" %}{% endif %}
 
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
   const slot = $("la-slot");
-  let domain = {{ (la_domain or "")|tojson }}, filter = "resolving", timer = null;
+  let domain = {{ (la_domain or "")|tojson }}, filter = "resolving", query = "", timer = null;
 
   function applyFilter() {
     const res = $("la-results");
@@ -46,16 +64,30 @@
     res.classList.toggle("la-all", filter === "all");
     const sel = res.querySelector("[data-la-filter]");
     if (sel) sel.value = filter;
+    const qIn = res.querySelector("[data-la-search]");
+    if (qIn && qIn.value !== query) qIn.value = query;
+    const q = query.trim().toLowerCase();
+    res.querySelectorAll("tbody tr.la-row").forEach((tr) => {
+      if (!q) { tr.style.display = ""; return; }
+      const hay = (tr.textContent || "").toLowerCase();
+      tr.style.display = hay.includes(q) ? "" : "none";
+    });
   }
 
   function swap(html) {
-    slot.innerHTML = html;          // server-rendered fragment; every value in it was escaped by Jinja
+    slot.innerHTML = html;          // server-rendered fragment; every value escaped by Jinja
     applyFilter();
     postHeight();
+    fetch("/api/overview?range=24h").then((r) => r.json()).then((ov) => {
+      if (ov && ov.counts_nav && window.fsUpdateNavCounts) window.fsUpdateNavCounts(ov.counts_nav);
+    }).catch(() => {});
   }
 
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+
   async function fragment(method) {
-    const r = await fetch("/lookalike/results?domain=" + encodeURIComponent(domain), { method });
+    const hdrs = method === "POST" ? { "X-CSRF-Token": csrf() } : {};
+    const r = await fetch("/lookalike/results?domain=" + encodeURIComponent(domain), { method, headers: hdrs });
     return r.text();
   }
 
@@ -88,12 +120,12 @@
     netError("");
     try {
       const r = await fetch("/api/lookalike/mark", {
-        method: value ? "POST" : "DELETE", headers: { "Content-Type": "application/json" },
+        method: value ? "POST" : "DELETE", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
         body: JSON.stringify(value ? { domain, candidate: ascii, mark: value } : { domain, candidate: ascii }),
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) netError(data.error || ("server returned HTTP " + r.status));
-      swap(await fragment("GET"));          // counters and rows update without a page reload
+      swap(await fragment("GET"));
     } catch (_) { netError("could not reach the FailSafe server"); }
   }
 
@@ -112,7 +144,7 @@
       "", "", "", "", r.error || ""]));
     const text = [head, ...rows].map((row) => row.map(q).join(",")).join("\r\n");
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" }));
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" }));
     a.download = "failsafe-lookalikes-" + data.domain + ".csv";
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -127,6 +159,9 @@
   });
   slot.addEventListener("change", (ev) => {
     if (ev.target.matches("[data-la-filter]")) { filter = ev.target.value; applyFilter(); postHeight(); }
+  });
+  slot.addEventListener("input", (ev) => {
+    if (ev.target.matches("[data-la-search]")) { query = ev.target.value; applyFilter(); postHeight(); }
   });
 
   const form = $("la-form");
@@ -144,8 +179,6 @@
     } catch (_) { netError("could not reach the FailSafe server"); }
   });
 
-  // Embedded in the NiceGUI tab: tell the parent page how tall the content is. Measured from the body, not
-  // documentElement.scrollHeight, which never drops below the current frame height (the frame could only grow).
   function postHeight() {
     if (window.parent !== window) {
       window.parent.postMessage({ fsLookalikeHeight: Math.ceil(document.body.getBoundingClientRect().height) }, location.origin);

@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Monitoring — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+  <script src="/static/vendor/chart.umd.min.js" defer></script>
+</head>
+<body>
+{% set active = 'monitoring' %}
+{% set crumb = 'Monitoring' %}
+{% include "_shell_open.html" %}
+
+{% set uperms = user_permissions or [] %}
+<main class="fs-page tpl-table"
+  data-can-manage="{{ '1' if 'monitor.manage' in uperms else '0' }}"
+  data-can-ack="{{ '1' if 'event.ack' in uperms else '0' }}">
+  <div class="page-bar">
+    <div class="page-bar-left">
+      <h1 class="page-title">Monitoring</h1>
+      <span class="cap-12" id="mon-scheduler-status">Scheduled watches and posture drift alerts</span>
+    </div>
+    <div class="page-bar-right">
+      <span id="mon-refresh-lbl" class="cap-12">Loading…</span>
+      <button type="button" id="mon-refresh-btn" class="btn icon-only" title="Refresh" aria-label="Refresh">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="watch-error" class="fs-error hidden" role="alert"></div>
+
+  <!-- Add Watch Panel -->
+  {% if 'monitor.manage' in uperms %}
+  <section class="panel panel-pad">
+    <form id="watch-form" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" autocomplete="off">
+      <label for="watch-domain" class="panel-title" style="margin-right:4px">Add watch</label>
+      <input id="watch-domain" class="fs-in mono" style="width:210px" placeholder="domain, e.g. innoway.az" spellcheck="false" maxlength="300" required>
+      <input id="watch-label" class="fs-in" style="width:170px" placeholder="label (optional)" maxlength="60">
+      <select id="watch-interval" class="ctrl" aria-label="Check interval">
+        {% for opt in intervals %}
+        <option value="{{ opt.seconds }}"{{ ' selected' if opt.env_default or opt.seconds == default_interval }}>
+          {%- if opt.env_default %}Default ({{ opt.seconds }} s){% else %}Every {{ opt.label }}{% endif -%}
+        </option>
+        {% endfor %}
+      </select>
+      <label class="fs-check" for="watch-lookalikes">
+        <input id="watch-lookalikes" type="checkbox">
+        Also watch lookalikes
+      </label>
+      <button type="submit" class="btn primary">Add watch</button>
+    </form>
+  </section>
+  {% endif %}
+
+  <div class="tpl-table-body">
+    <div class="tpl-table-main">
+      <!-- Section 1: Monitored Domains Queue -->
+      <section style="display:flex;flex-direction:column;gap:8px">
+        <div class="queue-bar">
+          <div class="queue-bar-left">
+            <h2 class="panel-title">Scheduled watches</h2>
+            <span class="count-pill" id="watches-count">0</span>
+          </div>
+          <span class="cap-12">Select a watch row to inspect score history</span>
+        </div>
+
+        <div id="watches-empty" class="panel panel-pad hidden">
+          <p class="cap-12" style="margin:0">No domains are currently watched. Add a domain above to monitor DMARC, SPF, and lookalike changes automatically.</p>
+        </div>
+
+        <div id="watches-wrap" class="table-wrap">
+          <table class="qtbl">
+            <colgroup>
+              <col style="width:28px">
+              <col style="width:15%">
+              <col style="width:10%">
+              <col style="width:14%">
+              <col style="width:52px">
+              <col style="width:11%">
+              <col style="width:9%">
+              <col style="width:13%">
+              <col style="width:21%">
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="c"></th>
+                <th>Domain</th>
+                <th>Watch</th>
+                <th>Verdict</th>
+                <th>Score</th>
+                <th>Lookalikes</th>
+                <th>Interval</th>
+                <th>Next check</th>
+                <th class="r">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="watch-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Section 2: Global Drift Events Queue -->
+      <section style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
+        <div class="queue-bar" id="fsm-alerts" aria-live="polite">
+          <div class="queue-bar-left">
+            <h2 class="panel-title">Drift events</h2>
+            <span class="count-pill" id="drift-count">0</span>
+            <select id="sev-filter" class="ctrl" style="height:26px;font-size:12px" aria-label="Filter by severity">
+              <option value="">All severities</option>
+              <option value="critical">Critical</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+            <div class="seg" id="ev-range-seg" role="group" aria-label="Events window">
+              <button type="button" data-sec="86400" class="on">24h</button>
+              <button type="button" data-sec="604800">7d</button>
+              <button type="button" data-sec="2592000">30d</button>
+            </div>
+          </div>
+          <div class="queue-bar-right">
+            <span id="unack-lbl" class="cap-12">0 unacknowledged</span>
+          </div>
+        </div>
+
+        <div id="events-empty" class="panel panel-pad hidden">
+          <p class="cap-12" style="margin:0">No posture or lookalike drift events in the selected window.</p>
+        </div>
+
+        <div id="events-wrap" class="table-wrap">
+          <table class="qtbl">
+            <colgroup>
+              <col style="width:11%">
+              <col style="width:15%">
+              <col style="width:16%">
+              <col style="width:37%">
+              <col style="width:13%">
+              <col style="width:8%">
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Urgency <span class="sort">▾</span></th>
+                <th>Domain</th>
+                <th>Change type</th>
+                <th>Description</th>
+                <th>Detected</th>
+                <th class="r">Action</th>
+              </tr>
+            </thead>
+            <tbody id="event-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Sticky Right Detail Panel on >=1920px -->
+    <aside id="mon-inspector" class="panel panel-pad tpl-inspector" aria-label="Watch score history and details">
+      <div class="panel-head" style="margin-bottom:4px">
+        <h2 class="panel-title" id="mon-insp-title">Watch history</h2>
+        <span class="cap-12" id="mon-insp-badge"></span>
+      </div>
+      <div id="mon-insp-empty" class="cap-12">Add or select a watched domain to view its posture score history and schedule details.</div>
+      <div id="mon-insp-content" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+        <div style="height:175px;position:relative;width:100%">
+          <canvas id="mon-side-canvas" aria-label="Selected watch score history"></canvas>
+        </div>
+        <div class="kf-list" id="mon-insp-facts"></div>
+        <div class="rail-actions">
+          <a id="mon-insp-open" href="/domains" class="btn primary">Open domain detail</a>
+          <a id="mon-insp-report" href="/reports" class="btn">Executive report</a>
+        </div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+{% include "_shell_close.html" %}
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  };
+
+  const VMAP = {
+    SPOOFABLE: ["Spoofable", "coral"],
+    MONITORING: ["Monitoring", "sblue"],
+    WEAK_ENFORCEMENT: ["Weak enforcement", "mustard"],
+    PROTECTED_QUARANTINE: ["Protected · quarantine", "teal"],
+    PROTECTED_REJECT: ["Protected · reject", "sage"],
+  };
+  let watches = [];
+  let expandedDom = null;
+  let focusedDom = null;
+  let evSeconds = 86400;
+  let rowChart = null;
+  let sideChart = null;
+
+  function showErr(msg) {
+    $("watch-error").textContent = msg || "";
+    $("watch-error").classList.toggle("hidden", !msg);
+  }
+
+  async function apiCall(method, url, body) {
+    const hdrs = body ? { "Content-Type": "application/json" } : {};
+    if (method !== "GET") hdrs["X-CSRF-Token"] = csrf();
+    const r = await fetch(url, { method, headers: hdrs, body: body ? JSON.stringify(body) : undefined });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d || d.error) throw new Error((d && d.error) || ("HTTP " + r.status));
+    return d;
+  }
+
+  function fmtInterval(sec) {
+    const s = Number(sec);
+    if (!s || s <= 0) return "—";
+    if (s < 60) return `${s} s`;
+    if (s < 3600 && s % 60 === 0) return `${s / 60} min`;
+    if (s < 86400 && s % 3600 === 0) return `${s / 3600} h`;
+    if (s === 86400) return "24 h";
+    if (s > 86400 && s % 86400 === 0) return `${s / 86400} d`;
+    if (s < 3600) return `${Math.round(s / 60)} min`;
+    return `${Math.round(s / 3600)} h`;
+  }
+
+  function watchStateBadge(w) {
+    if (!w.enabled) return ["Paused", "neutral", "Schedule paused"];
+    if (w.status === "failing" || w.consecutive_failures > 0) {
+      return ["Error", "coral", w.last_error || `Failed ${w.consecutive_failures}×`];
+    }
+    return ["Running", "sage", "Active schedule"];
+  }
+
+  function renderWatches() {
+    $("watches-count").textContent = String(watches.length);
+    $("watches-empty").classList.toggle("hidden", watches.length > 0);
+    $("watches-wrap").classList.toggle("hidden", watches.length === 0);
+
+    if (!focusedDom || !watches.some((x) => x.domain === focusedDom)) {
+      focusedDom = watches.length ? watches[0].domain : null;
+    }
+
+    const nodes = [];
+    watches.forEach((w) => {
+      const isExp = expandedDom === w.domain;
+      const tr = el("tr", isExp ? "expanded" : "");
+      tr.addEventListener("click", (ev) => {
+        if (ev.target.closest("button, a")) return;
+        focusedDom = w.domain;
+        renderInspector();
+      });
+
+      const tdChev = el("td", "c");
+      const cBtn = el("button", "chev-btn", isExp ? "∨" : "›");
+      cBtn.type = "button";
+      cBtn.addEventListener("click", () => {
+        expandedDom = isExp ? null : w.domain;
+        focusedDom = w.domain;
+        renderWatches();
+        if (expandedDom) loadWatchHistory(w.domain);
+        renderInspector();
+      });
+      tdChev.append(cBtn);
+
+      const tdDom = el("td");
+      const a = el("a", "link trunc", w.domain);
+      a.href = "/domains/" + encodeURIComponent(w.domain);
+      a.style.fontWeight = "600";
+      tdDom.append(a);
+
+      const tdSt = el("td");
+      const [stLbl, stTone, stTitle] = watchStateBadge(w);
+      const stB = el("span", "badge " + stTone, stLbl);
+      stB.title = stTitle;
+      tdSt.append(stB);
+
+      const tdVerd = el("td");
+      if (w.verdict && VMAP[w.verdict]) {
+        const [vLbl, vTone] = VMAP[w.verdict];
+        const b = el("span", "badge " + vTone);
+        b.append(el("span", "dot"), document.createTextNode(vLbl));
+        tdVerd.append(b);
+      } else {
+        tdVerd.append(el("span", "tx-3", "Pending"));
+      }
+
+      const tdScore = el("td");
+      if (w.score != null && VMAP[w.verdict]) {
+        tdScore.append(el("span", "score-sq " + VMAP[w.verdict][1], String(w.score)));
+      } else {
+        tdScore.append(el("span", "tx-3", "—"));
+      }
+
+      const tdLa = el("td");
+      if (w.lookalikes_mail_ready > 0) {
+        const laA = el("a", "urg med");
+        laA.href = `/domains/${encodeURIComponent(w.domain)}?tab=lookalikes`;
+        laA.append(el("i"), document.createTextNode(String(w.lookalikes_mail_ready)));
+        tdLa.append(laA);
+      } else {
+        tdLa.append(el("span", "tx-3", w.lookalikes_mail_ready === 0 ? "0" : "—"));
+      }
+
+      const tdInt = el("td", "mono tx-2", fmtInterval(w.interval_seconds));
+      const tdNext = el("td", "tx-2 num", !w.enabled ? "paused" : (w.next_run_at ? w.next_run_at.slice(11, 19) + " UTC" : "due"));
+
+      const tdAct = el("td", "r");
+      if (document.querySelector("main.fs-page")?.dataset.canManage === "1") {
+        const actWrap = el("div");
+        actWrap.style.cssText = "display:inline-flex;gap:4px";
+
+        const runB = el("button", "btn sm", "Run");
+        runB.type = "button";
+        runB.style.padding = "0 7px";
+        runB.addEventListener("click", async () => {
+          runB.disabled = true;
+          try { await apiCall("POST", `/api/watches/${encodeURIComponent(w.domain)}/run`); await loadAll(); }
+          catch (e) { showErr(e.message); }
+          finally { runB.disabled = false; }
+        });
+
+        const togB = el("button", "btn sm", w.enabled ? "Pause" : "Resume");
+        togB.type = "button";
+        togB.style.padding = "0 7px";
+        togB.addEventListener("click", async () => {
+          try { await apiCall("PATCH", `/api/watches/${encodeURIComponent(w.domain)}`, { enabled: !w.enabled }); await loadAll(); }
+          catch (e) { showErr(e.message); }
+        });
+
+        const delB = el("button", "btn sm", "Remove");
+        delB.type = "button";
+        delB.style.padding = "0 7px";
+        delB.addEventListener("click", async () => {
+          try { await apiCall("DELETE", `/api/watches/${encodeURIComponent(w.domain)}`); if (expandedDom === w.domain) expandedDom = null; await loadAll(); }
+          catch (e) { showErr(e.message); }
+        });
+
+        actWrap.append(runB, togB, delB);
+        tdAct.append(actWrap);
+      } else {
+        tdAct.append(el("span", "cap-12", "View only"));
+      }
+
+      tr.append(tdChev, tdDom, tdSt, tdVerd, tdScore, tdLa, tdInt, tdNext, tdAct);
+      nodes.push(tr);
+
+      if (isExp) {
+        const expTr = el("tr", "expand-detail");
+        const expTd = el("td");
+        expTd.colSpan = 9;
+        const wrap = el("div");
+        wrap.style.cssText = "padding-top:10px;border-top:1px solid var(--divider);height:165px;position:relative";
+        const canvas = el("canvas");
+        canvas.id = "watch-hist-canvas";
+        wrap.append(canvas);
+        expTd.append(wrap);
+        expTr.append(expTd);
+        nodes.push(expTr);
+      }
+    });
+    $("watch-rows").replaceChildren(...nodes);
+    renderInspector();
+  }
+
+  function drawScoreCanvas(canvas, scans, prevInstance) {
+    if (prevInstance) prevInstance.destroy();
+    if (!canvas || !scans.length || typeof Chart === "undefined") return null;
+    return new Chart(canvas.getContext("2d"), {
+      type: "line",
+      data: {
+        labels: scans.map((s) => s.scanned_at.slice(5, 16).replace("T", " ")),
+        datasets: [{
+          data: scans.map((s) => s.score),
+          stepped: true,
+          borderColor: "#D8DCE3",
+          borderWidth: 2,
+          pointRadius: 3,
+          pointBackgroundColor: scans.map((s) => s.score < 25 ? "#E07570" : "#D8DCE3"),
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: "#8A8F99", maxTicksLimit: 5 }, grid: { color: "rgba(42,45,52,0.35)" } },
+          y: { min: 0, max: 100, ticks: { stepSize: 25, color: "#8A8F99" }, grid: { color: "#2A2D34" } },
+        },
+      },
+    });
+  }
+
+  async function loadWatchHistory(dom) {
+    try {
+      const d = await apiCall("GET", `/api/watches/${encodeURIComponent(dom)}/history`);
+      const scans = (d.scans || []).filter((s) => s.score != null);
+      rowChart = drawScoreCanvas($("watch-hist-canvas"), scans, rowChart);
+    } catch (_) {}
+  }
+
+  async function renderInspector() {
+    const w = watches.find((x) => x.domain === focusedDom);
+    if (!w) {
+      $("mon-insp-title").textContent = "Watch history";
+      $("mon-insp-badge").replaceChildren();
+      $("mon-insp-empty").classList.remove("hidden");
+      $("mon-insp-content").classList.add("hidden");
+      return;
+    }
+    $("mon-insp-empty").classList.add("hidden");
+    $("mon-insp-content").classList.remove("hidden");
+    $("mon-insp-title").textContent = w.domain;
+    const [stLbl, stTone] = watchStateBadge(w);
+    $("mon-insp-badge").replaceChildren(el("span", "badge " + stTone, stLbl));
+
+    const facts = $("mon-insp-facts");
+    const [vLbl, vTone] = VMAP[w.verdict] || ["Pending", "neutral"];
+    const rows = [
+      ["Watch state", stLbl, ""],
+      ["Verdict", vLbl, vTone ? `var(--${vTone}-tx)` : ""],
+      ["Posture score", w.score != null ? `${w.score} / 100` : "—", "mono"],
+      ["Interval", fmtInterval(w.interval_seconds), "mono"],
+      ["Lookalike check", w.lookalikes_enabled ? "Enabled" : "Off", ""],
+      ["Last check", w.last_run_at ? w.last_run_at.slice(11, 19) + " UTC" : "—", "mono"],
+      ["Next check", !w.enabled ? "Paused" : (w.next_run_at ? w.next_run_at.slice(11, 19) + " UTC" : "Due"), "mono"],
+    ];
+    facts.replaceChildren(...rows.map(([k, v, clsOrCol]) => {
+      const r = el("div", "kf-row");
+      const val = el("span", "kf-v" + (clsOrCol === "mono" ? " mono" : ""), v);
+      if (clsOrCol && clsOrCol.startsWith("var(")) val.style.color = clsOrCol;
+      r.append(el("span", "kf-k", k), val);
+      return r;
+    }));
+    $("mon-insp-open").href = "/domains/" + encodeURIComponent(w.domain);
+    $("mon-insp-report").href = "/reports?domain=" + encodeURIComponent(w.domain);
+
+    try {
+      const d = await apiCall("GET", `/api/watches/${encodeURIComponent(w.domain)}/history`);
+      const scans = (d.scans || []).filter((s) => s.score != null);
+      sideChart = drawScoreCanvas($("mon-side-canvas"), scans, sideChart);
+    } catch (_) {}
+  }
+
+  function renderEvents(events) {
+    $("drift-count").textContent = String(events.length);
+    const unack = events.filter((e) => !e.acknowledged_at).length;
+    $("unack-lbl").textContent = `${unack} unacknowledged`;
+    $("events-empty").classList.toggle("hidden", events.length > 0);
+    $("events-wrap").classList.toggle("hidden", events.length === 0);
+
+    const sevMap = { critical: "crit", high: "high", medium: "med", low: "low", info: "info" };
+    $("event-rows").replaceChildren(...events.map((ev) => {
+      const tr = el("tr");
+      const tdUrg = el("td");
+      const spU = el("span", "urg " + (sevMap[ev.severity] || "info"));
+      spU.append(el("i"), document.createTextNode(ev.severity.charAt(0).toUpperCase() + ev.severity.slice(1)));
+      tdUrg.append(spU);
+
+      const tdDom = el("td");
+      const a = el("a", "link trunc", ev.domain);
+      a.href = `/domains/${encodeURIComponent(ev.domain)}?tab=history`;
+      a.style.fontWeight = "600";
+      tdDom.append(a);
+
+      const tdType = el("td");
+      const spType = el("span", "mono tx-2 trunc", ev.type);
+      spType.title = ev.type || "";
+      tdType.append(spType);
+      const tdDesc = el("td");
+      const spD = el("span", "trunc", ev.description);
+      spD.title = ev.description;
+      tdDesc.append(spD);
+
+      const tdTime = el("td", "tx-2 num", ev.detected_at ? ev.detected_at.slice(5, 16).replace("T", " ") : "—");
+
+      const tdAct = el("td", "r");
+      if (ev.acknowledged_at) {
+        tdAct.append(el("span", "badge neutral", "Acked"));
+      } else if (document.querySelector("main.fs-page")?.dataset.canAck === "1") {
+        const b = el("button", "btn sm", "Ack");
+        b.type = "button";
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          try { await apiCall("POST", `/api/events/${ev.id}/ack`); await loadAll(); }
+          catch (e) { showErr(e.message); b.disabled = false; }
+        });
+        tdAct.append(b);
+      } else {
+        tdAct.append(el("span", "cap-12", "Unacked"));
+      }
+
+      tr.append(tdUrg, tdDom, tdType, tdDesc, tdTime, tdAct);
+      return tr;
+    }));
+  }
+
+  async function loadAll() {
+    try {
+      const sev = $("sev-filter").value;
+      const evUrl = `/api/changes?changed_within=${evSeconds}&limit=100` + (sev ? `&severity=${encodeURIComponent(sev)}` : "");
+      const [monStatus, wData, evData, ovData] = await Promise.all([
+        fetch("/api/monitor").then((r) => r.json()).catch(() => null),
+        fetch("/api/watches").then((r) => r.json()).catch(() => null),
+        fetch(evUrl).then((r) => r.json()).catch(() => null),
+        fetch("/api/overview?range=24h").then((r) => r.json()).catch(() => null),
+      ]);
+      if (monStatus && monStatus.monitor) {
+        const m = monStatus.monitor;
+        $("mon-scheduler-status").textContent = m.enabled
+          ? `Scheduler active (default interval ${fmtInterval(wData ? wData.default_interval_seconds : 3600)})`
+          : `Scheduler off (${m.reason || "disabled"})`;
+      }
+      if (wData && wData.watches) {
+        watches = wData.watches;
+        renderWatches();
+        if (expandedDom) loadWatchHistory(expandedDom);
+      }
+      if (evData && evData.events) renderEvents(evData.events);
+      if (ovData && ovData.counts_nav && window.fsUpdateNavCounts) window.fsUpdateNavCounts(ovData.counts_nav);
+      $("mon-refresh-lbl").textContent = "Last refresh " + new Date().toISOString().slice(11, 19) + " UTC";
+    } catch (_) {}
+  }
+
+  $("watch-form")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    showErr("");
+    const dom = $("watch-domain").value.trim();
+    if (!dom) return;
+    const box = $("watch-lookalikes");
+    try {
+      await apiCall("POST", "/api/watches", {
+        domain: dom,
+        label: $("watch-label").value.trim() || null,
+        interval_seconds: Number($("watch-interval").value) || null,
+        lookalikes_enabled: box.checked,
+      });
+      $("watch-domain").value = "";
+      $("watch-label").value = "";
+      box.checked = false;
+      focusedDom = dom.toLowerCase();
+      await loadAll();
+    } catch (e) {
+      showErr(e.message);
+    }
+  });
+
+  $("sev-filter").addEventListener("change", () => loadAll());
+  document.querySelectorAll("#ev-range-seg button[data-sec]").forEach((b) => {
+    b.addEventListener("click", () => {
+      evSeconds = Number(b.dataset.sec) || 86400;
+      document.querySelectorAll("#ev-range-seg button").forEach((x) => x.classList.toggle("on", x === b));
+      loadAll();
+    });
+  });
+  $("mon-refresh-btn").addEventListener("click", () => loadAll());
+
+  loadAll();
+  setInterval(() => { if (!document.hidden) loadAll(); }, 10000);
+})();
+</script>
+</body>
+</html>

@@ -6,6 +6,7 @@ from fpdf import FPDF
 from app import db
 from app.roadmap import dated_roadmap, executive_summary
 from app.rua import BUCKETS
+from app.verdict import VERDICT_LABELS, reject_readiness
 
 
 def _portable(text) -> str:
@@ -48,7 +49,9 @@ def build_pdf(verdict: dict, roadmap: dict, start: date, inventory: dict | None 
     pdf.set_auto_page_break(auto=True, margin=18)
     pdf.add_page()
     pdf.heading(verdict["domain"], 22)
-    pdf.paragraph(f"{verdict['verdict']}  |  Scan date {start.isoformat()}")
+    v_label = VERDICT_LABELS.get(verdict["verdict"], verdict["verdict"])
+    ready = verdict.get("reject_readiness") or reject_readiness(verdict, scan=verdict.get("records"), inventory=inventory)
+    pdf.paragraph(f"{v_label} ({verdict['verdict']})  |  Ready for p=reject: {ready['label']}  |  Scan date {start.isoformat()}")
     if verdict.get("offline"):
         # Same rule as every HTML page: cached results are never presented as a live scan.
         pdf.paragraph(f"Cached DNS data captured {verdict.get('cached_at') or 'earlier'} "

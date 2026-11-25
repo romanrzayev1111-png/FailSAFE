@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Domains — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+</head>
+<body>
+{% set active = 'domains' %}
+{% set crumb = 'Domains' %}
+{% include "_shell_open.html" %}
+
+{% set uperms = user_permissions or [] %}
+<main class="fs-page tpl-table"
+  data-can-manage="{{ '1' if 'domain.manage' in uperms else '0' }}"
+  data-can-verify="{{ '1' if 'domain.verify' in uperms else '0' }}"
+  data-can-scan="{{ '1' if 'scan.run' in uperms else '0' }}"
+  data-can-watch="{{ '1' if 'monitor.manage' in uperms else '0' }}"
+  data-can-export="{{ '1' if 'report.export' in uperms else '0' }}">
+  <div class="page-bar">
+    <div class="page-bar-left">
+      <h1 class="page-title">Domains</h1>
+      <div class="ctrl" style="width:225px">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="q-filter" type="text" placeholder="Filter domains or policies..." spellcheck="false" aria-label="Filter domains">
+      </div>
+      <select id="v-filter" class="ctrl" aria-label="Filter by verdict">
+        <option value="">Verdict: All</option>
+        <option value="SPOOFABLE">Verdict: Spoofable</option>
+        <option value="MONITORING">Verdict: Monitoring</option>
+        <option value="WEAK_ENFORCEMENT">Verdict: Weak enforcement</option>
+        <option value="PROTECTED_QUARANTINE">Verdict: Protected · quarantine</option>
+        <option value="PROTECTED_REJECT">Verdict: Protected · reject</option>
+        <option value="ERROR">Scan errors</option>
+      </select>
+    </div>
+    <div class="page-bar-right">
+      {% if 'quickcheck.run' in uperms %}
+      <a href="/quick-check" class="btn">Quick check</a>
+      {% endif %}
+      {% if 'scan.run' in uperms %}
+      <button type="button" id="toggle-batch-btn" class="btn">Batch scan</button>
+      {% endif %}
+      <button type="button" id="export-csv-btn" class="btn">Export CSV</button>
+      {% if 'scan.run' in uperms %}
+      <button type="button" id="toggle-scan-btn" class="btn">Rescan domain</button>
+      {% endif %}
+      {% if 'domain.manage' in uperms %}
+      <button type="button" id="toggle-add-dom-btn" class="btn primary">Add domain</button>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Add & verify organisation domain drawer -->
+  <section id="add-dom-drawer" class="panel panel-pad hidden">
+    <div class="panel-head" style="margin-bottom:6px">
+      <h2 class="panel-title">Add organisation domain</h2>
+      <span class="cap-12">Requires DNS TXT ownership verification before scanning or monitoring</span>
+    </div>
+    <form id="add-dom-form" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" autocomplete="off">
+      <input id="add-dom-input" type="text" class="fs-in mono" style="flex:1;min-width:220px;max-width:420px;height:32px" placeholder="acme.example" spellcheck="false" maxlength="300" required>
+      <button type="submit" id="add-dom-submit" class="btn primary">Generate TXT token</button>
+      <button type="button" id="close-add-dom-btn" class="btn">Cancel</button>
+    </form>
+  </section>
+
+  <!-- Pending / Failed / Verification-lost domains -->
+  <section id="pending-doms-panel" class="panel panel-pad hidden" style="border-left:3px solid var(--mustard);display:flex;flex-direction:column;gap:10px">
+    <div class="panel-head" style="margin-bottom:0">
+      <h2 class="panel-title">Domains awaiting DNS ownership verification</h2>
+      <span class="cap-12">Publish the TXT record below, then click Verify DNS</span>
+    </div>
+    <div id="pending-doms-list" style="display:flex;flex-direction:column;gap:8px"></div>
+  </section>
+
+  <!-- Collapsible single-domain scan bar -->
+  <section id="scan-drawer" class="panel panel-pad hidden">
+    <form id="single-scan-form" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" autocomplete="off">
+      <label for="single-domain" class="panel-title" style="margin-right:4px">Scan domain</label>
+      <input id="single-domain" type="text" class="fs-in mono" style="flex:1;min-width:220px;max-width:420px;height:32px" placeholder="example.com" spellcheck="false" maxlength="300" required>
+      <button type="submit" id="single-scan-submit" class="btn primary">Run scan &amp; open detail</button>
+      <button type="button" id="close-scan-btn" class="btn">Cancel</button>
+      <span class="cap-12">Passive public DNS lookup only</span>
+    </form>
+  </section>
+
+  <!-- Collapsible batch scan drawer -->
+  <section id="batch-drawer" class="panel panel-pad hidden">
+    <div class="panel-head">
+      <h2 class="panel-title">Batch domain scan</h2>
+      <span class="cap-12">One domain per line or comma-separated (up to 50)</span>
+    </div>
+    <form id="batch-form" style="display:flex;flex-direction:column;gap:10px">
+      <textarea id="batch-text" class="fs-in" rows="4" placeholder="innoway.az&#10;github.com&#10;bbc.co.uk" spellcheck="false"></textarea>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button type="submit" id="batch-submit" class="btn primary">Run batch scan</button>
+        <button type="button" id="close-batch-btn" class="btn">Close</button>
+        <span id="batch-status" class="cap-12"></span>
+      </div>
+    </form>
+  </section>
+
+  <div id="dom-msg" class="fs-ok hidden" role="status"></div>
+  <div id="dom-err" class="fs-error hidden" role="alert"></div>
+
+  <div class="tpl-table-body">
+    <div class="tpl-table-main">
+      <!-- Top Splunk ES queue control bar -->
+      <div class="queue-bar">
+        <div class="queue-bar-left">
+          <span class="panel-title">Audited domains</span>
+          <span class="count-pill" id="total-pill">0</span>
+          <span id="bulk-bar" class="hidden" style="display:inline-flex;align-items:center;gap:6px;margin-left:4px">
+            <span id="sel-count" class="cap-12">0 selected ·</span>
+            {% if 'scan.run' in uperms %}
+            <button type="button" id="bulk-rescan-btn" class="btn sm">Rescan selected</button>
+            {% endif %}
+            {% if 'monitor.manage' in uperms %}
+            <button type="button" id="bulk-watch-btn" class="btn sm">Watch selected</button>
+            {% endif %}
+          </span>
+        </div>
+        <div class="queue-bar-right">
+          <span id="top-refresh-lbl">Last refresh —</span>
+          <button type="button" id="top-refresh-btn" class="btn icon-only sm" title="Refresh" aria-label="Refresh">
+            <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          </button>
+          <select id="auto-refresh-sel" class="ctrl" style="height:25px;font-size:12px;padding:0 6px" aria-label="Auto-refresh">
+            <option value="1">Auto-refresh on</option>
+            <option value="0">Auto-refresh off</option>
+          </select>
+          <div class="pager" id="top-pager"></div>
+          <select id="page-size-sel" class="ctrl" style="height:25px;font-size:12px;padding:0 6px" aria-label="Rows per page">
+            <option value="10">Show 10</option>
+            <option value="20" selected>Show 20</option>
+            <option value="50">Show 50</option>
+          </select>
+          <span id="top-range-lbl" class="cap-12">0 – 0 of 0</span>
+        </div>
+      </div>
+
+      <div id="dom-empty" class="panel panel-pad hidden">
+        <p class="body-14 tx-2">No domains match the current filter. Clear filters or click <strong>Scan domain</strong> above to audit a domain.</p>
+      </div>
+
+      <!-- Full-width Splunk queue table -->
+      <div id="dom-table-wrap" class="table-wrap">
+        <table class="qtbl">
+          <colgroup>
+            <col style="width:28px">
+            <col style="width:30px">
+            <col style="width:16%">
+            <col style="width:16%">
+            <col style="width:46px">
+            <col style="width:15%">
+            <col style="width:11%">
+            <col style="width:10%">
+            <col style="width:10%">
+            <col style="width:10%">
+            <col style="width:28px">
+          </colgroup>
+          <thead>
+            <tr>
+              <th class="c" aria-label="Expand"></th>
+              <th class="c"><input type="checkbox" id="chk-all" class="chk" aria-label="Select all visible domains"></th>
+              <th data-sort="domain">Domain <span class="sort">↕</span></th>
+              <th data-sort="verdict" class="sorted">Verdict <span class="sort">▴</span></th>
+              <th data-sort="score">Score <span class="sort">↕</span></th>
+              <th data-sort="reputation">Reputation <span class="sort">↕</span></th>
+              <th data-sort="policy">DMARC policy <span class="sort">↕</span></th>
+              <th>SPF</th>
+              <th data-sort="lookalikes_mail_ready">Lookalikes</th>
+              <th data-sort="scanned_at">Last scan <span class="sort">↕</span></th>
+              <th class="c" aria-label="Row actions"></th>
+            </tr>
+          </thead>
+          <tbody id="dom-rows"></tbody>
+        </table>
+      </div>
+
+      <!-- Bottom Splunk ES queue control bar -->
+      <div class="queue-bar">
+        <div class="queue-bar-left">
+          <span class="cap-12">Passive public DNS only · click › to preview fix or domain name for full detail</span>
+        </div>
+        <div class="queue-bar-right">
+          <span id="bot-refresh-lbl">Last refresh —</span>
+          <div class="pager" id="bot-pager"></div>
+          <span id="bot-range-lbl" class="cap-12">0 – 0 of 0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sticky Right Detail Panel on >=1920px -->
+    <aside id="dom-inspector" class="panel panel-pad tpl-inspector" aria-label="Selected domain summary">
+      <div class="panel-head" style="margin-bottom:4px">
+        <h2 class="panel-title" id="dom-insp-title">Domain summary</h2>
+        <span id="dom-insp-badges" style="display:inline-flex;gap:6px;align-items:center"></span>
+      </div>
+      <p class="body-14 tx-2" id="dom-insp-head">Select a domain row to inspect its posture and recommended DNS record.</p>
+      <div id="dom-insp-body" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+        <div class="kf-list" id="dom-insp-facts"></div>
+        <div id="dom-insp-fix-wrap" style="display:flex;flex-direction:column;gap:6px">
+          <span class="cap-12">Recommended DNS record</span>
+          <div class="rec-box">
+            <code id="dom-insp-code"></code>
+            <button type="button" id="dom-insp-copy" class="btn sm">Copy</button>
+          </div>
+        </div>
+        <div class="rail-actions">
+          <a id="dom-insp-open" href="/domains" class="btn primary">Open domain detail</a>
+          <a id="dom-insp-spoof" href="/domains" class="btn">Spoof proof</a>
+          {% if 'report.export' in uperms %}
+          <a id="dom-insp-pdf" href="/reports" class="btn">Export PDF</a>
+          {% endif %}
+        </div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+{% include "_shell_close.html" %}
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  };
+
+  const RISK = { SPOOFABLE: 0, MONITORING: 1, WEAK_ENFORCEMENT: 2, PROTECTED_QUARANTINE: 3, PROTECTED_REJECT: 4 };
+  const VMETA = {
+    SPOOFABLE: ["Spoofable", "coral"],
+    MONITORING: ["Monitoring", "sblue"],
+    WEAK_ENFORCEMENT: ["Weak enforcement", "mustard"],
+    PROTECTED_QUARANTINE: ["Protected · quarantine", "teal"],
+    PROTECTED_REJECT: ["Protected · reject", "sage"],
+  };
+
+  const mainEl = document.querySelector("main.fs-page");
+  const CAN_MANAGE = mainEl?.dataset.canManage === "1";
+  const CAN_VERIFY = mainEl?.dataset.canVerify === "1";
+  const CAN_SCAN = mainEl?.dataset.canScan === "1";
+  const CAN_WATCH = mainEl?.dataset.canWatch === "1";
+  const CAN_EXPORT = mainEl?.dataset.canExport === "1";
+
+  let allDomains = [];
+  let orgDomains = [];
+  let selected = new Set();
+  let expanded = new Set();
+  let focusedDom = null;
+  let openMenuDom = null;
+  let sortKey = "verdict";
+  let sortDir = 1;
+  let page = 1;
+  let pageSize = 20;
+  let autoRefresh = true;
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("verdict")) $("v-filter").value = params.get("verdict");
+  if (window.location.hash === "#scan" && $("scan-drawer")) {
+    $("scan-drawer").classList.remove("hidden");
+    setTimeout(() => $("single-domain")?.focus(), 40);
+  }
+  if (window.location.hash === "#add" && $("add-dom-drawer")) {
+    $("add-dom-drawer").classList.remove("hidden");
+    setTimeout(() => $("add-dom-input")?.focus(), 40);
+  }
+
+  function flash(msg, isErr = false) {
+    const okEl = $("dom-msg"), errEl = $("dom-err");
+    okEl.classList.toggle("hidden", isErr || !msg);
+    errEl.classList.toggle("hidden", !isErr || !msg);
+    if (msg) (isErr ? errEl : okEl).textContent = msg;
+  }
+
+  function filteredRows() {
+    const q = $("q-filter").value.trim().toLowerCase();
+    const vf = $("v-filter").value;
+    return allDomains.filter((d) => {
+      if (vf === "ERROR" && !d.error) return false;
+      if (vf && vf !== "ERROR" && d.verdict !== vf) return false;
+      if (q && !(d.domain.toLowerCase().includes(q) || (d.policy || "").toLowerCase().includes(q) || (d.spf_record || "").toLowerCase().includes(q))) return false;
+      return true;
+    }).sort((a, b) => {
+      let x, y;
+      if (sortKey === "verdict") {
+        x = a.verdict ? RISK[a.verdict] : 9;
+        y = b.verdict ? RISK[b.verdict] : 9;
+      } else if (sortKey === "reputation") {
+        const REP_ORDER = { AT_RISK: 0, FAIR: 1, UNKNOWN: 2, GOOD: 3 };
+        x = REP_ORDER[a.reputation] ?? 4;
+        y = REP_ORDER[b.reputation] ?? 4;
+      } else {
+        x = a[sortKey];
+        y = b[sortKey];
+      }
+      if (x === y) return a.domain.localeCompare(b.domain);
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), "en", { numeric: true })) * sortDir;
+    });
+  }
+
+  function renderPagers(totalPages) {
+    ["top-pager", "bot-pager"].forEach((id) => {
+      const host = $(id);
+      host.replaceChildren();
+      const prev = el("button", "page-num", "‹ Prev");
+      prev.type = "button";
+      prev.disabled = page <= 1;
+      prev.addEventListener("click", () => { page = Math.max(1, page - 1); render(); });
+      host.append(prev);
+
+      for (let p = 1; p <= totalPages; p++) {
+        const b = el("button", "page-num" + (p === page ? " active" : ""), String(p));
+        b.type = "button";
+        b.addEventListener("click", () => { page = p; render(); });
+        host.append(b);
+      }
+
+      const next = el("button", "page-num", "Next ›");
+      next.type = "button";
+      next.disabled = page >= totalPages;
+      next.addEventListener("click", () => { page = Math.min(totalPages, page + 1); render(); });
+      host.append(next);
+    });
+  }
+
+  function updateBulkBar() {
+    const cnt = selected.size;
+    $("bulk-bar").classList.toggle("hidden", cnt === 0);
+    $("sel-count").textContent = `${cnt} selected ·`;
+  }
+
+  function plainHeadline(d) {
+    if (d.verdict === "SPOOFABLE") return `Anyone can send email as ${d.domain}`;
+    if (d.verdict === "MONITORING") return `${d.domain} collects DMARC reports, but does not block forged mail`;
+    if (d.verdict === "WEAK_ENFORCEMENT") return `${d.domain} enforces DMARC with gaps (${d.policy || "partial"})`;
+    if (d.verdict === "PROTECTED_QUARANTINE") return `Forged mail as ${d.domain} is sent to spam (p=quarantine)`;
+    if (d.verdict === "PROTECTED_REJECT") return `${d.domain} enforces DMARC p=reject`;
+    return d.error || "Scan error";
+  }
+
+  function suggestedDmarc(d) {
+    if (!d.has_rua && (!d.policy || d.policy === "p=none")) {
+      return `_dmarc.${d.domain}  TXT  v=DMARC1; p=none; rua=mailto:dmarc@${d.domain}`;
+    }
+    if (d.policy === "p=none") {
+      return `_dmarc.${d.domain}  TXT  v=DMARC1; p=quarantine; pct=25; rua=mailto:dmarc@${d.domain}`;
+    }
+    if (d.policy === "p=quarantine") {
+      return `_dmarc.${d.domain}  TXT  v=DMARC1; p=reject; rua=mailto:dmarc@${d.domain}`;
+    }
+    return d.dmarc_record ? `_dmarc.${d.domain}  TXT  ${d.dmarc_record}` : "";
+  }
+
+  function renderInspector(rows) {
+    if (!focusedDom || !rows.some((r) => r.domain === focusedDom)) {
+      focusedDom = rows.length ? rows[0].domain : null;
+    }
+    const d = rows.find((r) => r.domain === focusedDom);
+    if (!d) {
+      $("dom-insp-title").textContent = "Domain summary";
+      $("dom-insp-badges").replaceChildren();
+      $("dom-insp-head").textContent = "No matching domains.";
+      $("dom-insp-body").classList.add("hidden");
+      return;
+    }
+    $("dom-insp-title").textContent = d.domain;
+    const [vLbl, vTone] = VMETA[d.verdict] || ["Scan error", "coral"];
+    const b = el("span", "badge " + vTone);
+    b.append(el("span", "dot"), document.createTextNode(vLbl));
+    const sq = el("span", "score-sq " + vTone, d.score != null ? String(d.score) : "—");
+    $("dom-insp-badges").replaceChildren(b, sq);
+    $("dom-insp-head").textContent = plainHeadline(d);
+    $("dom-insp-body").classList.remove("hidden");
+
+    const facts = [
+      ["Ownership", d.seeded_demo ? "Demo-verified (seeded)" : "Verified TXT"],
+      ["Reputation", (d.reputation_label || "Unknown") + (d.reputation_has_sample ? " (Sample data)" : "")],
+      ["DMARC policy", d.policy || "none"],
+      ["Reporting rua", d.has_rua ? "Configured" : "Missing"],
+      ["SPF qualifier", `${d.spf_qualifier || "none"} (${d.spf_lookups != null ? d.spf_lookups + "/10" : "—"})`],
+      ["DKIM", d.dkim_summary || "—"],
+      ["Lookalikes", d.lookalikes_mail_ready != null ? `${d.lookalikes_mail_ready} mail-ready` : "Not checked"],
+      ["Watch", d.watched ? (d.watch_enabled ? "Running" : "Paused") : "Off"],
+    ];
+    $("dom-insp-facts").replaceChildren(...facts.map(([k, v]) => {
+      const r = el("div", "kf-row");
+      r.append(el("span", "kf-k", k), el("span", "kf-v mono", v));
+      return r;
+    }));
+
+    const rec = suggestedDmarc(d);
+    $("dom-insp-code").textContent = rec;
+    $("dom-insp-code").title = rec;
+    $("dom-insp-fix-wrap").classList.toggle("hidden", !rec);
+    $("dom-insp-copy").onclick = async () => {
+      const val = rec.split("TXT")[1]?.trim() || rec;
+      try { await navigator.clipboard.writeText(val); $("dom-insp-copy").textContent = "Copied"; setTimeout(() => { $("dom-insp-copy").textContent = "Copy"; }, 1200); } catch (_) {}
+    };
+    $("dom-insp-open").href = "/domains/" + encodeURIComponent(d.domain);
+    $("dom-insp-spoof").href = `/domains/${encodeURIComponent(d.domain)}?tab=spoof`;
+    if ($("dom-insp-pdf")) $("dom-insp-pdf").href = `/api/report/pdf?domain=${encodeURIComponent(d.domain)}&inventory=any`;
+  }
+
+  function renderPendingDomains() {
+    const pending = (orgDomains || []).filter((od) => od.status !== "verified");
+    const panel = $("pending-doms-panel");
+    const host = $("pending-doms-list");
+    if (!panel || !host) return;
+    panel.classList.toggle("hidden", pending.length === 0);
+    host.replaceChildren(...pending.map((od) => {
+      const row = el("div", "panel panel-pad");
+      row.style.cssText = "padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:var(--bg)";
+      const top = el("div");
+      top.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap";
+      const left = el("div");
+      left.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap";
+      left.append(el("span", "mono", od.name));
+      left.firstChild.style.fontWeight = "600";
+      const stTone = od.status === "verification_lost" || od.status === "failed" ? "coral" : "mustard";
+      const stLbl = od.status === "verification_lost" ? "Verification lost" : (od.status === "failed" ? "Verification failed" : "Pending TXT");
+      left.append(el("span", "badge " + stTone, stLbl));
+      const acts = el("div");
+      acts.style.cssText = "display:flex;gap:6px;align-items:center";
+      if (CAN_VERIFY) {
+        const vBtn = el("button", "btn primary sm", "Verify DNS");
+        vBtn.type = "button";
+        vBtn.addEventListener("click", async () => {
+          vBtn.disabled = true;
+          vBtn.textContent = "Checking…";
+          try {
+            const r = await fetch(`/api/org/domains/${encodeURIComponent(od.name)}/verify`, {
+              method: "POST",
+              headers: { "X-CSRF-Token": csrf() },
+            });
+            const j = await r.json().catch(() => null);
+            if (!r.ok || !j || !j.verified) {
+              flash((j && j.error) || `Verification failed for ${od.name}`, true);
+            } else {
+              flash(`Verified ownership of ${od.name} and completed baseline scan.`, false);
+            }
+            await loadDomains();
+          } finally {
+            vBtn.disabled = false;
+            vBtn.textContent = "Verify DNS";
+          }
+        });
+        acts.append(vBtn);
+      }
+      if (CAN_MANAGE) {
+        const rmBtn = el("button", "btn sm", "Remove");
+        rmBtn.type = "button";
+        rmBtn.addEventListener("click", async () => {
+          const r = await fetch(`/api/org/domains/${encodeURIComponent(od.name)}`, {
+            method: "DELETE",
+            headers: { "X-CSRF-Token": csrf() },
+          });
+          const j = await r.json().catch(() => null);
+          if (!r.ok) flash((j && j.error) || "Could not remove domain", true);
+          else flash(`Removed ${od.name}.`, false);
+          await loadDomains();
+        });
+        acts.append(rmBtn);
+      }
+      top.append(left, acts);
+      row.append(top);
+      if (od.verify_record_name && od.verify_token) {
+        const recBox = el("div", "rec-box");
+        const txtLine = `${od.verify_record_name}  TXT  ${od.verify_token}`;
+        const cEl = el("code", "", txtLine);
+        cEl.title = txtLine;
+        const cp = el("button", "btn sm", "Copy token");
+        cp.type = "button";
+        cp.addEventListener("click", async () => {
+          try { await navigator.clipboard.writeText(od.verify_token); cp.textContent = "Copied"; setTimeout(() => { cp.textContent = "Copy token"; }, 1200); } catch (_) {}
+        });
+        recBox.append(cEl, cp);
+        row.append(recBox);
+      }
+      if (od.last_error) {
+        row.append(el("div", "cap-12", "Last check: " + od.last_error));
+      }
+      return row;
+    }));
+  }
+
+  function render() {
+    const rows = filteredRows();
+    const total = rows.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    if (page > totalPages) page = totalPages;
+    const start = (page - 1) * pageSize;
+    const slice = rows.slice(start, start + pageSize);
+
+    $("total-pill").textContent = String(total);
+    const rangeTxt = total ? `${start + 1} – ${start + slice.length} of ${total}` : "0 – 0 of 0";
+    $("top-range-lbl").textContent = rangeTxt;
+    $("bot-range-lbl").textContent = rangeTxt;
+    renderPagers(totalPages);
+
+    $("dom-empty").classList.toggle("hidden", total > 0);
+    $("dom-table-wrap").classList.toggle("hidden", total === 0);
+
+    const allVisChecked = slice.length > 0 && slice.every((d) => selected.has(d.domain));
+    $("chk-all").checked = allVisChecked;
+    updateBulkBar();
+
+    const tbody = $("dom-rows");
+    const nodes = [];
+
+    slice.forEach((d) => {
+      const isExp = expanded.has(d.domain);
+      const tr = el("tr", isExp ? "expanded" : "");
+      tr.addEventListener("click", (ev) => {
+        if (ev.target.closest("a, button, input")) return;
+        focusedDom = d.domain;
+        renderInspector(rows);
+      });
+
+      const tdChev = el("td", "c");
+      const chevBtn = el("button", "chev-btn", isExp ? "∨" : "›");
+      chevBtn.type = "button";
+      chevBtn.title = isExp ? "Collapse summary" : "Expand quick summary";
+      chevBtn.addEventListener("click", () => {
+        if (expanded.has(d.domain)) expanded.delete(d.domain);
+        else expanded.add(d.domain);
+        focusedDom = d.domain;
+        render();
+      });
+      tdChev.append(chevBtn);
+
+      const tdChk = el("td", "c");
+      const chk = el("input", "chk");
+      chk.type = "checkbox";
+      chk.checked = selected.has(d.domain);
+      chk.setAttribute("aria-label", "Select " + d.domain);
+      chk.addEventListener("change", () => {
+        if (chk.checked) selected.add(d.domain);
+        else selected.delete(d.domain);
+        updateBulkBar();
+      });
+      tdChk.append(chk);
+
+      const tdDom = el("td");
+      const domWrap = el("div");
+      domWrap.style.cssText = "display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;max-width:100%";
+      const aDom = el("a", "link trunc", d.domain);
+      aDom.href = "/domains/" + encodeURIComponent(d.domain);
+      aDom.style.fontWeight = "600";
+      aDom.style.maxWidth = "100%";
+      aDom.title = d.domain;
+      domWrap.append(aDom);
+      if (d.seeded_demo) {
+        const sb = el("span", "badge neutral", "Demo-verified (seeded)");
+        sb.style.fontSize = "10px";
+        sb.style.padding = "0 5px";
+        sb.style.height = "16px";
+        sb.style.lineHeight = "14px";
+        sb.title = "Seeded offline demo domain — not live DNS ownership";
+        domWrap.append(sb);
+      }
+      tdDom.append(domWrap);
+
+      const tdVerd = el("td");
+      const [vLbl, vTone] = d.verdict ? (VMETA[d.verdict] || ["Scan error", "coral"]) : (d.error ? ["Scan error", "coral"] : ["Not scanned", "neutral"]);
+      const vBadge = el("span", "badge " + vTone);
+      vBadge.append(el("span", "dot"), document.createTextNode(vLbl));
+      tdVerd.append(vBadge);
+
+      const tdScore = el("td");
+      const sq = el("span", "score-sq " + (VMETA[d.verdict] ? VMETA[d.verdict][1] : "neutral"), d.score != null ? String(d.score) : "—");
+      tdScore.append(sq);
+
+      const tdRep = el("td");
+      const repWrap = el("div");
+      repWrap.style.cssText = "display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;max-width:100%;overflow:hidden";
+      const REP_META = { GOOD: ["Good", "sage"], FAIR: ["Fair", "mustard"], AT_RISK: ["At risk", "coral"], UNKNOWN: ["Unknown", "neutral"] };
+      const [rLbl, rTone] = REP_META[d.reputation] || ["Unknown", "neutral"];
+      const rBadge = el("span", "badge " + rTone);
+      if (rTone !== "neutral") rBadge.append(el("span", "dot"));
+      rBadge.append(document.createTextNode(rLbl));
+      rBadge.title = d.reputation_summary || rLbl;
+      repWrap.append(rBadge);
+      if (d.reputation_has_sample) {
+        const smp = el("span", "badge mustard", "Sample data — not a real feed");
+        smp.style.cssText = "font-size:9.5px;padding:1px 4px;height:auto;line-height:1.25;white-space:normal;max-width:100%";
+        repWrap.append(smp);
+      }
+      tdRep.append(repWrap);
+
+      const tdPol = el("td");
+      const polTxt = d.error ? "error" : ((d.policy || "none") + (d.has_rua ? "" : " · no rua"));
+      const spPol = el("span", "mono trunc", polTxt);
+      spPol.title = d.dmarc_record || polTxt;
+      tdPol.append(spPol);
+
+      const tdSpf = el("td");
+      const spSpf = el("span", "mono tx-2 trunc", d.spf_record || "—");
+      spSpf.title = d.spf_record || "";
+      tdSpf.append(spSpf);
+
+      const tdLa = el("td");
+      if (d.lookalikes_mail_ready > 0) {
+        const aLa = el("a", "urg med");
+        aLa.href = `/domains/${encodeURIComponent(d.domain)}?tab=lookalikes`;
+        aLa.append(el("i"), document.createTextNode(`${d.lookalikes_mail_ready} mail-ready`));
+        tdLa.append(aLa);
+      } else if (d.lookalikes_mail_ready === 0) {
+        const aLa0 = el("a", "tx-3", "0 mail-ready");
+        aLa0.href = `/domains/${encodeURIComponent(d.domain)}?tab=lookalikes`;
+        tdLa.append(aLa0);
+      } else {
+        tdLa.append(el("span", "tx-3", "—"));
+      }
+
+      const tdTime = el("td");
+      const spTime = el("span", "tx-2 num trunc", d.scanned_at ? d.scanned_at.slice(0, 16).replace("T", " ") : "—");
+      spTime.title = d.scanned_at || "";
+      tdTime.append(spTime);
+
+      const tdMenu = el("td", "c");
+      const wrap = el("div", "kebab-wrap");
+      const kBtn = el("button", "kebab-btn", "⋮");
+      kBtn.type = "button";
+      kBtn.title = "Actions for " + d.domain;
+      kBtn.setAttribute("aria-label", "Actions for " + d.domain);
+      kBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        openMenuDom = openMenuDom === d.domain ? null : d.domain;
+        render();
+      });
+      wrap.append(kBtn);
+
+      if (openMenuDom === d.domain) {
+        const menu = el("div", "row-menu");
+        const mkLink = (lbl, href) => { const a = el("a", "", lbl); a.href = href; return a; };
+        menu.append(
+          mkLink("Open domain detail", `/domains/${encodeURIComponent(d.domain)}`),
+          mkLink("Spoof proof", `/domains/${encodeURIComponent(d.domain)}?tab=spoof`),
+          mkLink("Lookalikes", `/domains/${encodeURIComponent(d.domain)}?tab=lookalikes`),
+        );
+        if (CAN_EXPORT) {
+          menu.append(mkLink("Export PDF", `/api/report/pdf?domain=${encodeURIComponent(d.domain)}&inventory=any`));
+        }
+        if (CAN_SCAN) {
+          const rescanBtn = el("button", "", "Rescan now");
+          rescanBtn.type = "button";
+          rescanBtn.addEventListener("click", async () => {
+            openMenuDom = null;
+            await runBatch([d.domain]);
+          });
+          menu.append(rescanBtn);
+        }
+        if (CAN_WATCH || d.watched) {
+          const watchBtn = el("button", "", d.watched ? "Open in Monitoring" : "Watch every 24h");
+          watchBtn.type = "button";
+          watchBtn.addEventListener("click", async () => {
+            openMenuDom = null;
+            if (d.watched) { window.location.href = "/monitoring"; return; }
+            await watchDomains([d.domain]);
+          });
+          menu.append(watchBtn);
+        }
+        if (CAN_MANAGE) {
+          const rmBtn = el("button", "", "Remove domain");
+          rmBtn.type = "button";
+          rmBtn.addEventListener("click", async () => {
+            openMenuDom = null;
+            const r = await fetch(`/api/org/domains/${encodeURIComponent(d.domain)}`, {
+              method: "DELETE",
+              headers: { "X-CSRF-Token": csrf() },
+            });
+            const j = await r.json().catch(() => null);
+            if (!r.ok) flash((j && j.error) || "Could not remove domain", true);
+            else flash(`Removed ${d.domain} from organisation.`, false);
+            await loadDomains();
+          });
+          menu.append(rmBtn);
+        }
+        wrap.append(menu);
+      }
+      tdMenu.append(wrap);
+
+      tr.append(tdChev, tdChk, tdDom, tdVerd, tdScore, tdRep, tdPol, tdSpf, tdLa, tdTime, tdMenu);
+      nodes.push(tr);
+
+      if (isExp) {
+        const expTr = el("tr", "expand-detail");
+        const expTd = el("td");
+        expTd.colSpan = 11;
+        const grid = el("div");
+        grid.style.cssText = "display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:16px;align-items:center;padding-top:8px;border-top:1px solid var(--divider)";
+
+        const left = el("div");
+        left.append(
+          el("div", "", plainHeadline(d)),
+          el("div", "cap-12", `SPF: ${d.spf_qualifier || "none"} (${d.spf_lookups != null ? d.spf_lookups + "/10 lookups" : "—"}) · DKIM: ${d.dkim_summary || "—"}`),
+        );
+        left.firstChild.style.fontWeight = "600";
+
+        const recText = suggestedDmarc(d);
+        const recBox = el("div", "rec-box");
+        const codeEl = el("code", "", recText);
+        codeEl.title = recText;
+        const cpBtn = el("button", "btn sm", "Copy");
+        cpBtn.type = "button";
+        cpBtn.addEventListener("click", async () => {
+          const val = recText.split("TXT")[1]?.trim() || recText;
+          try { await navigator.clipboard.writeText(val); cpBtn.textContent = "Copied"; setTimeout(() => { cpBtn.textContent = "Copy"; }, 1200); } catch (_) {}
+        });
+        recBox.append(codeEl, cpBtn);
+
+        const acts = el("div");
+        acts.style.cssText = "display:flex;gap:6px";
+        const openA = el("a", "btn sm", "Open detail");
+        openA.href = "/domains/" + encodeURIComponent(d.domain);
+        acts.append(openA);
+        if (CAN_EXPORT) {
+          const pdfA = el("a", "btn sm", "Export PDF");
+          pdfA.href = `/api/report/pdf?domain=${encodeURIComponent(d.domain)}&inventory=any`;
+          acts.append(pdfA);
+        }
+
+        grid.append(left, recBox, acts);
+        expTd.append(grid);
+        expTr.append(expTd);
+        nodes.push(expTr);
+      }
+    });
+
+    tbody.replaceChildren(...nodes);
+    renderInspector(rows);
+
+    document.querySelectorAll("th[data-sort]").forEach((th) => {
+      th.classList.toggle("sorted", th.dataset.sort === sortKey);
+      const sp = th.querySelector(".sort");
+      if (sp) sp.textContent = th.dataset.sort === sortKey ? (sortDir > 0 ? "▴" : "▾") : "↕";
+    });
+  }
+
+  async function loadDomains() {
+    try {
+      const resp = await fetch("/api/domains");
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data || data.error) {
+        flash((data && data.error) || ("Failed to load domains (HTTP " + resp.status + ")"), true);
+        return;
+      }
+      allDomains = data.domains || [];
+      orgDomains = data.org_domains || [];
+      renderPendingDomains();
+      if (!loadDomains._initDone) {
+        loadDomains._initDone = true;
+        if (allDomains.length && allDomains[0].verdict === "SPOOFABLE") expanded.add(allDomains[0].domain);
+      }
+      const st = data.server_time ? data.server_time.slice(11, 19) + " UTC" : new Date().toISOString().slice(11, 19) + " UTC";
+      $("top-refresh-lbl").textContent = "Last refresh " + st;
+      $("bot-refresh-lbl").textContent = "Last refresh " + st;
+      render();
+    } catch (_) {
+      flash("Could not reach the FailSafe server.", true);
+    }
+  }
+
+  async function runBatch(list) {
+    if (!list.length) return;
+    flash(`Scanning ${list.length} domain${list.length === 1 ? "" : "s"}…`, false);
+    try {
+      const r = await fetch("/api/scan/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+        body: JSON.stringify({ domains: list }),
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d || d.error) {
+        flash((d && d.error) || "Batch scan failed", true);
+        return;
+      }
+      flash(`Scanned ${d.ok} of ${d.total} domain${d.total === 1 ? "" : "s"}${d.failed ? " (" + d.failed + " failed)" : ""}.`, false);
+      selected.clear();
+      await loadDomains();
+    } catch (_) {
+      flash("Batch scan failed.", true);
+    }
+  }
+
+  async function watchDomains(list) {
+    let added = 0;
+    for (const dom of list) {
+      const r = await fetch("/api/watches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+        body: JSON.stringify({ domain: dom, interval_seconds: 86400, lookalikes_enabled: false }),
+      });
+      if (r.ok) added++;
+    }
+    flash(`Watching ${added} domain${added === 1 ? "" : "s"} (manage schedules in Monitoring).`, false);
+    selected.clear();
+    await loadDomains();
+  }
+
+  document.addEventListener("click", () => {
+    if (openMenuDom) { openMenuDom = null; render(); }
+  });
+  $("q-filter").addEventListener("input", () => { page = 1; render(); });
+  $("v-filter").addEventListener("change", () => { page = 1; render(); });
+  $("page-size-sel").addEventListener("change", (ev) => { pageSize = Number(ev.target.value) || 20; page = 1; render(); });
+  $("auto-refresh-sel").addEventListener("change", (ev) => { autoRefresh = ev.target.value === "1"; });
+  $("top-refresh-btn").addEventListener("click", () => loadDomains());
+
+  $("chk-all").addEventListener("change", (ev) => {
+    const rows = filteredRows().slice((page - 1) * pageSize, page * pageSize);
+    rows.forEach((d) => { if (ev.target.checked) selected.add(d.domain); else selected.delete(d.domain); });
+    render();
+  });
+  $("bulk-rescan-btn")?.addEventListener("click", () => runBatch(Array.from(selected)));
+  $("bulk-watch-btn")?.addEventListener("click", () => watchDomains(Array.from(selected)));
+
+  document.querySelectorAll("th[data-sort]").forEach((th) => {
+    th.addEventListener("click", () => {
+      if (sortKey === th.dataset.sort) sortDir = -sortDir;
+      else { sortKey = th.dataset.sort; sortDir = 1; }
+      render();
+    });
+  });
+
+  $("toggle-add-dom-btn")?.addEventListener("click", () => {
+    $("add-dom-drawer").classList.toggle("hidden");
+    $("scan-drawer")?.classList.add("hidden");
+    $("batch-drawer")?.classList.add("hidden");
+    if (!$("add-dom-drawer").classList.contains("hidden")) $("add-dom-input")?.focus();
+  });
+  $("close-add-dom-btn")?.addEventListener("click", () => $("add-dom-drawer").classList.add("hidden"));
+  $("add-dom-form")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const dom = $("add-dom-input").value.trim();
+    if (!dom) return;
+    $("add-dom-submit").disabled = true;
+    try {
+      const r = await fetch("/api/org/domains", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+        body: JSON.stringify({ domain: dom }),
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j || j.error) {
+        flash((j && j.error) || "Could not add domain", true);
+      } else {
+        $("add-dom-input").value = "";
+        $("add-dom-drawer").classList.add("hidden");
+        flash(`Added ${j.domain.name}. Publish the _failsafe-verify TXT record below and click Verify DNS.`, false);
+        await loadDomains();
+      }
+    } finally {
+      $("add-dom-submit").disabled = false;
+    }
+  });
+
+  $("toggle-scan-btn")?.addEventListener("click", () => {
+    $("scan-drawer").classList.toggle("hidden");
+    $("batch-drawer")?.classList.add("hidden");
+    $("add-dom-drawer")?.classList.add("hidden");
+    if (!$("scan-drawer").classList.contains("hidden")) $("single-domain").focus();
+  });
+  $("close-scan-btn")?.addEventListener("click", () => $("scan-drawer").classList.add("hidden"));
+  $("single-scan-form")?.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const dom = $("single-domain").value.trim().toLowerCase().replace(/\.$/, "");
+    if (dom) window.location.href = "/domains/" + encodeURIComponent(dom) + "?rescan=1";
+  });
+
+  $("toggle-batch-btn")?.addEventListener("click", () => {
+    $("batch-drawer").classList.toggle("hidden");
+    $("scan-drawer")?.classList.add("hidden");
+    $("add-dom-drawer")?.classList.add("hidden");
+  });
+  $("close-batch-btn")?.addEventListener("click", () => $("batch-drawer").classList.add("hidden"));
+  $("batch-form")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const txt = $("batch-text").value.trim();
+    if (!txt) return;
+    $("batch-submit").disabled = true;
+    $("batch-status").textContent = "Scanning…";
+    try {
+      const r = await fetch("/api/scan/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+        body: JSON.stringify({ text: txt }),
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d || d.error) {
+        $("batch-status").textContent = (d && d.error) || "Batch failed";
+      } else {
+        $("batch-status").textContent = "";
+        $("batch-drawer").classList.add("hidden");
+        flash(`Batch complete: ${d.ok} of ${d.total} scanned in ${(d.batch_ms / 1000).toFixed(1)} s.`, false);
+        await loadDomains();
+      }
+    } catch (_) {
+      $("batch-status").textContent = "Network error";
+    } finally {
+      $("batch-submit").disabled = false;
+    }
+  });
+
+  $("export-csv-btn").addEventListener("click", () => {
+    const rows = filteredRows();
+    const escCsv = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const lines = [
+      ["domain", "verdict", "score", "dmarc_policy", "has_rua", "spf_record", "lookalikes_mail_ready", "scanned_at"].join(","),
+      ...rows.map((d) => [d.domain, d.verdict || "ERROR", d.score ?? "", d.policy || "", d.has_rua ? "yes" : "no", d.spf_record || "", d.lookalikes_mail_ready ?? "", d.scanned_at || ""].map(escCsv).join(",")),
+    ];
+    const blob = new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "failsafe-domains.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  loadDomains();
+  setInterval(() => { if (autoRefresh && !document.hidden) loadDomains(); }, 15000);
+})();
+</script>
+</body>
+</html>

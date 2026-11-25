@@ -85,7 +85,7 @@ def test_verdict_regression_and_improvement():
     strong, weak = make_scan(), make_scan(with_dns(dmarc_x__test="v=DMARC1; p=none"))
     reg = find(diff(strong, weak), "verdict_changed")
     assert reg["direction"] == "regression" and reg["severity"] == "critical"
-    assert (reg["old_value"], reg["new_value"]) == ("ENFORCED", "SPOOFABLE")
+    assert (reg["old_value"], reg["new_value"]) == ("PROTECTED_REJECT", "SPOOFABLE")
     imp = find(diff(weak, strong), "verdict_changed")
     assert imp["direction"] == "improvement" and imp["severity"] == "info"
 
@@ -156,7 +156,7 @@ def test_mx_changes_and_parking():
 
 
 def test_failed_scans_never_produce_events():
-    assert detect_changes("x.test", make_scan(), "ENFORCED", {"domain": "x.test", "error": "DNS timeout"}, None) == []
+    assert detect_changes("x.test", make_scan(), "PROTECTED_REJECT", {"domain": "x.test", "error": "DNS timeout"}, None) == []
 
 
 def test_events_carry_required_fields_and_are_worst_first():
@@ -326,13 +326,19 @@ def test_posture_report_over_seeded_history():
     _seed("e.test", make_scan(domain="e.test"), make_scan(domain="e.test"))           # enforced, no change
 
     r = posture_report(86400)
-    # p=none *with* rua is MONITORED_ONLY, so x.test regressed ENFORCED -> MONITORED_ONLY
-    assert r["counts"] == {"SPOOFABLE": 0, "MONITORED_ONLY": 1, "PARTIALLY_PROTECTED": 1, "ENFORCED": 1}
+    # p=none *with* rua is MONITORING, so x.test regressed PROTECTED_REJECT -> MONITORING
+    assert r["counts"] == {
+        "SPOOFABLE": 0,
+        "MONITORING": 1,
+        "WEAK_ENFORCEMENT": 0,
+        "PROTECTED_QUARANTINE": 1,
+        "PROTECTED_REJECT": 1,
+    }
     assert r["monitored"] == ["e.test", "q.test", "x.test"]
     assert r["changes"]["by_severity"]["critical"] >= 1
     assert [g["domain"] for g in r["regressed"]] == ["x.test"]
     assert r["changes"]["by_severity"]["critical"] >= 1 and r["regressed"][0]["from"]   # verdict event wins over the critical policy event
-    assert (r["regressed"][0]["from"], r["regressed"][0]["to"]) == ("ENFORCED", "MONITORED_ONLY")
+    assert (r["regressed"][0]["from"], r["regressed"][0]["to"]) == ("PROTECTED_REJECT", "MONITORING")
     assert r["includes_seeded_demo_data"] is True and all(e["seeded"] for e in r["changes"]["events"])
     closest = [c["domain"] for c in r["closest_to_enforcement"]]
     assert closest == ["q.test", "x.test"]                                 # q.test needs fewer steps
@@ -349,8 +355,12 @@ def test_api_endpoints(monkeypatch):
     _seed("x.test", make_scan(), make_scan(weak))
 
     async def exercise():
+        from tests.conftest import authenticate_client, ensure_test_user, verify_test_domains
+        ensure_test_user()
+        verify_test_domains("x.test", "example.com")
         async with main.app.router.lifespan_context(main.app), AsyncClient(
             transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            authenticate_client(client)
             status = (await client.get("/api/monitor")).json()
             assert status["monitor"]["enabled"] is True and status["monitored"] == ["x.test"]
             added = await client.post("/api/monitor", json={"domain": "https://www.Example.com/", "action": "add"})
@@ -373,7 +383,8 @@ def test_api_endpoints(monkeypatch):
             posture = (await client.get("/api/posture", params={"period": 3600})).json()
             assert posture["regressed"][0]["domain"] == "x.test" and posture["monitor"]["enabled"] is True
 
-            page = await client.get("/dashboard")
+            assert (await client.get("/dashboard")).status_code == 302
+            page = await client.get("/monitoring")
             assert page.status_code == 200 and 'id="fsm-alerts"' in page.text and "/api/changes" in page.text
 
     asyncio.run(exercise())
@@ -384,8 +395,12 @@ def test_monitor_can_be_disabled(monkeypatch):
     import app.main as main
 
     async def exercise():
+        from tests.conftest import authenticate_client, ensure_test_user, verify_test_domains
+        ensure_test_user()
+        verify_test_domains("x.test", "example.com")
         async with main.app.router.lifespan_context(main.app), AsyncClient(
             transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            authenticate_client(client)
             return (await client.get("/api/monitor")).json()
 
     status = asyncio.run(exercise())

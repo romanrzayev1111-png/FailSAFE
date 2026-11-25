@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Access Restricted — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+</head>
+<body>
+{% set active = '' %}
+{% set crumb = 'Access restricted' %}
+{% include "_shell_open.html" %}
+
+<main class="fs-page tpl-reading">
+  <div class="tpl-reading-grid">
+    <div class="tpl-reading-main">
+      <div class="page-bar">
+        <div class="page-bar-left">
+          <h1 class="page-title">Access restricted</h1>
+          <span class="badge coral"><span class="dot"></span>403 Forbidden</span>
+        </div>
+      </div>
+
+      <section class="panel panel-pad" style="border-left:3px solid var(--coral);display:flex;flex-direction:column;gap:10px">
+        <div class="panel-title">Missing required permission</div>
+        <p class="body-14 tx-2" style="margin:0">
+          Your current role (<strong>{{ current_user.role_name if current_user else 'Unknown' }}</strong>) does not grant the
+          <span class="mono">{{ required_permission }}</span> permission required for <span class="mono">{{ path }}</span>.
+        </p>
+        <p class="cap-12" style="margin:0">
+          Contact an organisation administrator with <span class="mono">user.manage</span> or <span class="mono">role.manage</span> if you require access.
+        </p>
+      </section>
+    </div>
+
+    <aside class="tpl-reading-rail no-print" aria-label="Navigation actions">
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Quick actions</h2></div>
+        <div class="rail-actions">
+          <a href="/" class="btn primary">Back to Overview</a>
+          <a href="/domains" class="btn">Domains</a>
+          <a href="/settings" class="btn">Account &amp; role info</a>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+{% include "_shell_close.html" %}
+</body>
+</html>

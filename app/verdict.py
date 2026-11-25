@@ -10,13 +10,23 @@ from __future__ import annotations
 import json
 import sys
 
-from app.dmarc import POLICIES, parse_dmarc
+from app.dmarc import POLICIES, organizational_domain, parse_dmarc
+from app.spf import parse_spf_record
 
 SPOOFABLE = "SPOOFABLE"
-MONITORED_ONLY = "MONITORED_ONLY"
-PARTIALLY_PROTECTED = "PARTIALLY_PROTECTED"
-ENFORCED = "ENFORCED"
-VERDICTS = (SPOOFABLE, MONITORED_ONLY, PARTIALLY_PROTECTED, ENFORCED)
+MONITORING = "MONITORING"
+WEAK_ENFORCEMENT = "WEAK_ENFORCEMENT"
+PROTECTED_QUARANTINE = "PROTECTED_QUARANTINE"
+PROTECTED_REJECT = "PROTECTED_REJECT"
+VERDICTS = (SPOOFABLE, MONITORING, WEAK_ENFORCEMENT, PROTECTED_QUARANTINE, PROTECTED_REJECT)
+
+VERDICT_LABELS = {
+    SPOOFABLE: "Spoofable",
+    MONITORING: "Monitoring",
+    WEAK_ENFORCEMENT: "Weak enforcement",
+    PROTECTED_QUARANTINE: "Protected · quarantine",
+    PROTECTED_REJECT: "Protected · reject",
+}
 
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
@@ -25,10 +35,20 @@ _MULTIPLE_DMARC_MARKER = "multiple DMARC records"
 
 SUMMARIES = {
     SPOOFABLE: "Anyone can send mail that passes as {d}: receivers have no policy telling them to block forgeries.",
-    MONITORED_ONLY: "{d} collects DMARC reports but does not block forged mail (p=none).",
-    PARTIALLY_PROTECTED: "{d} has an enforcing DMARC policy, but gaps let some forged mail through.",
-    ENFORCED: "{d} rejects forged mail: DMARC p=reject at 100% with a valid SPF record.",
+    MONITORING: "{d} collects DMARC reports but does not block forged mail (p=none).",
+    WEAK_ENFORCEMENT: "{d} has an enforcing DMARC policy, but gaps let some forged mail through.",
+    PROTECTED_QUARANTINE: (
+        "Forged mail is sent to spam. A valid choice to limit false positives; "
+        "p=reject is the next step when the sender inventory is clean."
+    ),
+    PROTECTED_REJECT: "{d} rejects forged mail: DMARC p=reject at 100% with no bypass gaps.",
 }
+
+SPF_FAULT_CODES = frozenset({
+    "SPF_LOOKUP_ERROR", "SPF_MISSING", "SPF_MULTIPLE",
+    "SPF_LOOKUP_LIMIT", "SPF_INCLUDE_UNRESOLVED", "SPF_SYNTAX_ERROR",
+    "SPF_PLUS_ALL", "SPF_BROAD_CIDR",
+})
 
 
 def _f(code, severity, title, evidence, fix, drives=False):
@@ -59,7 +79,7 @@ def evaluate(scan) -> dict:
         findings: list[dict] = []
         d = _dmarc_findings(domain, dmarc, findings)
         s = _spf_findings(domain, spf, findings, d)
-        _dkim_findings(scan.get("dkim") or {}, findings)
+        k = _dkim_findings(scan.get("dkim") or {}, findings)
         out["parked"] = _parked_findings(domain, scan.get("mx") or {}, dmarc, d, findings)
         auth_no_enforce = _spf_without_enforcement(domain, spf, scan.get("dkim") or {}, d, findings)
 
@@ -69,18 +89,19 @@ def evaluate(scan) -> dict:
             drivers = {"DMARC_MISSING", "DMARC_MULTIPLE", "DMARC_MALFORMED", "DMARC_NONE_NO_RUA",
                        "SPF_PLUS_ALL", "SPF_NEUTRAL_ALL", "SPF_NO_ALL"}
         elif d["policy"] == "none":
-            verdict = MONITORED_ONLY
+            verdict = MONITORING
             drivers = {"DMARC_MONITOR_ONLY"}
-        elif d["policy"] == "quarantine" or d["pct"] < 100 or s["fault"] or d["sp_none"]:
-            verdict = PARTIALLY_PROTECTED
-            drivers = {"DMARC_QUARANTINE", "DMARC_PCT_PARTIAL", "DMARC_SP_NONE", "SPF_MISSING",
-                       "SPF_LOOKUP_ERROR", "SPF_MULTIPLE", "SPF_LOOKUP_LIMIT", "SPF_INCLUDE_UNRESOLVED",
-                       "SPF_NEUTRAL_ALL", "SPF_NO_ALL"}
-        elif d["policy"] == "reject" and s["valid"]:
-            verdict = ENFORCED
+        elif d["pct"] < 100 or d["sp_none"] or s["bypass"] or k["bypass"]:
+            verdict = WEAK_ENFORCEMENT
+            drivers = {"DMARC_PCT_PARTIAL", "DMARC_SP_NONE", "SPF_BROAD_CIDR", "DKIM_WEAK_KEY", "DKIM_WILDCARD_SIGNING"}
+        elif d["policy"] == "quarantine":
+            verdict = PROTECTED_QUARANTINE
+            drivers = {"DMARC_QUARANTINE"}
+        elif d["policy"] == "reject":
+            verdict = PROTECTED_REJECT
             drivers = {"DMARC_ENFORCED", "SPF_HARDFAIL", "SPF_SOFTFAIL"}
-        else:  # defensive: unknown combination is never reported as ENFORCED
-            verdict = PARTIALLY_PROTECTED
+        else:  # defensive: unknown combination is never reported as Protected
+            verdict = WEAK_ENFORCEMENT
             drivers = set()
         for f in findings:
             f["drives_verdict"] = f["code"] in drivers
@@ -92,23 +113,30 @@ def evaluate(scan) -> dict:
             # SPF -all + DKIM exist, so "anyone can send mail that passes" overstates it.
             out["summary"] = _no_enforcement_text(domain, d)
         out["reason_chain"] = findings
+        out["reject_readiness"] = reject_readiness(out, scan=scan, inventory=None)
     except Exception as exc:
         out["error"] = f"verdict failed: {exc}"
         out["verdict"] = None
     return out
 
 
-# ---------------------------------------------------------------- posture score
+# ---------------------------------------------------------------- posture score & p=reject readiness
 
-SCORE_BANDS = {SPOOFABLE: (0, 24), MONITORED_ONLY: (25, 49), PARTIALLY_PROTECTED: (50, 74), ENFORCED: (75, 100)}
+SCORE_BANDS = {
+    SPOOFABLE: (0, 24),
+    MONITORING: (25, 49),
+    WEAK_ENFORCEMENT: (50, 69),
+    PROTECTED_QUARANTINE: (70, 89),
+    PROTECTED_REJECT: (90, 100),
+}
 SCORE_PENALTY = {"critical": 8, "high": 5, "medium": 3, "low": 1, "info": 0}
 
 
 def posture_score(verdict_result) -> int | None:
     """0-100 posture score that can never contradict the verdict.
 
-    Each verdict owns a band: SPOOFABLE 0-24, MONITORED_ONLY 25-49,
-    PARTIALLY_PROTECTED 50-74, ENFORCED 75-100.
+    Each verdict owns a band: SPOOFABLE 0-24, MONITORING 25-49,
+    WEAK_ENFORCEMENT 50-69, PROTECTED_QUARANTINE 70-89, PROTECTED_REJECT 90-100.
 
         score = clamp(band_top - sum(penalty per finding), band_bottom, band_top)
         penalty: critical 8, high 5, medium 3, low 1, info 0
@@ -122,6 +150,69 @@ def posture_score(verdict_result) -> int | None:
     penalty = sum(SCORE_PENALTY.get(f.get("severity"), 0) for f in verdict_result.get("reason_chain") or []
                   if isinstance(f, dict))
     return max(low, min(high, high - penalty))
+
+
+def reject_readiness(verdict_result: dict, scan: dict | None = None, inventory: dict | None = None) -> dict:
+    """Separate operational indicator: is the domain ready for p=reject without breaking real mail?
+
+    Never alters `verdict` or `posture_score`.
+    """
+    if not isinstance(verdict_result, dict) or verdict_result.get("error") or not verdict_result.get("verdict"):
+        return {"status": "not_yet", "label": "Not yet", "reasons": ["Domain scan has not succeeded yet."]}
+    verdict = verdict_result["verdict"]
+    domain = verdict_result.get("domain") or ""
+    chain = [f for f in (verdict_result.get("reason_chain") or []) if isinstance(f, dict)]
+    codes = {f.get("code") for f in chain}
+    reasons: list[str] = []
+
+    for f in chain:
+        if f.get("code") in SPF_FAULT_CODES:
+            reasons.append(f"{f['title']} — legitimate mail relying on SPF may fail under p=reject.")
+        elif f.get("code") in {"DMARC_MISSING", "DMARC_MULTIPLE", "DMARC_MALFORMED",
+                               "DMARC_PCT_PARTIAL", "DMARC_SP_NONE", "DKIM_WEAK_KEY", "DKIM_WILDCARD_SIGNING"}:
+            reasons.append(f"{f['title']}.")
+
+    if verdict == PROTECTED_REJECT and not reasons:
+        return {"status": "already_reject", "label": "Already at p=reject", "reasons": []}
+
+    dkim_sec = (scan or {}).get("dkim") if isinstance(scan, dict) else None
+    inv_ok = (
+        isinstance(inventory, dict)
+        and not inventory.get("error")
+        and bool(domain)
+        and any(
+            d == domain or organizational_domain(d) == organizational_domain(domain)
+            for d in (inventory.get("policy_domains") or [])
+        )
+    )
+    inv_dkim = bool(inv_ok and any(s.get("dkim_aligned") for s in (inventory.get("senders") or [])))
+    dns_dkim = _has_real_dkim(dkim_sec) if isinstance(dkim_sec, dict) and "found" in dkim_sec else ("DKIM_NOT_FOUND" not in codes)
+    if not verdict_result.get("parked") and not dns_dkim and not inv_dkim:
+        reasons.append(
+            "No DKIM key found (alignment relies on SPF only — forwarded legitimate mail would fail under p=reject)."
+        )
+
+    if "DMARC_NONE_NO_RUA" in codes or "DMARC_NO_RUA" in codes:
+        reasons.append("No DMARC rua reporting address is published.")
+
+    if not verdict_result.get("parked"):
+        if not inv_ok:
+            reasons.append("No DMARC aggregate (RUA) reports uploaded for this domain yet.")
+        else:
+            buckets = inventory.get("buckets") or {}
+            unauth_n = int((buckets.get("UNAUTHORIZED") or {}).get("senders") or 0)
+            unk_n = int((buckets.get("UNKNOWN") or {}).get("senders") or 0)
+            if unauth_n > 0 or unk_n > 0:
+                parts = []
+                if unauth_n:
+                    parts.append(f"{unauth_n} unauthorized")
+                if unk_n:
+                    parts.append(f"{unk_n} unknown")
+                reasons.append(f"{' and '.join(parts)} sender(s) in RUA must be resolved or confirmed as spoofing.")
+
+    if reasons:
+        return {"status": "not_yet", "label": "Not yet", "reasons": reasons}
+    return {"status": "ready", "label": "Yes", "reasons": []}
 
 
 # ---------------------------------------------------------------- DMARC
@@ -192,8 +283,12 @@ def _dmarc_findings(domain, dmarc, findings) -> dict:
             findings.append(_f("DMARC_MONITOR_ONLY", "high", f"{tag}=none: forged mail is reported but delivered",
                                evidence, "Use the rua reports to authorize every real sender, then move to p=quarantine."))
     elif policy == "quarantine":
-        findings.append(_f("DMARC_QUARANTINE", "medium", f"{tag}=quarantine: forged mail goes to spam instead of being rejected",
-                           evidence, "Move to p=reject once reports show all legitimate mail passes."))
+        findings.append(_f(
+            "DMARC_QUARANTINE", "info",
+            f"{tag}=quarantine at 100%: forged mail is sent to spam" if pct == 100 else f"{tag}=quarantine: forged mail goes to spam",
+            evidence,
+            "Forged mail is sent to spam. A valid choice to limit false positives; p=reject is the next step when the sender inventory is clean.",
+        ))
 
     if policy in ("quarantine", "reject") and pct < 100:
         findings.append(_f("DMARC_PCT_PARTIAL", "high", f"pct={pct}: policy applies to only {pct}% of forged mail",
@@ -229,7 +324,7 @@ def _find_node(node, domain):
 
 
 def _spf_findings(domain, spf, findings, d) -> dict:
-    s = {"spoofable": False, "fault": False, "valid": False}
+    s = {"spoofable": False, "bypass": False, "fault": False, "valid": False}
     if spf.get("error"):
         s["fault"] = True
         findings.append(_f("SPF_LOOKUP_ERROR", "high", "SPF record could not be checked",
@@ -249,6 +344,21 @@ def _spf_findings(domain, spf, findings, d) -> dict:
         findings.append(_f("SPF_MULTIPLE", "high", "Multiple SPF records: receivers return permerror",
                            evidence, "Merge everything into a single v=spf1 TXT record."))
 
+    syntax_errs = list(spf.get("syntax_errors") or [])
+    if not syntax_errs and record:
+        parsed_root = parse_spf_record(record)
+        syntax_errs = [f"{domain}: {iss}" for iss in parsed_root["issues"] if "(permerror)" in iss]
+        if parsed_root["error"]:
+            syntax_errs.append(f"{domain}: {parsed_root['error']}")
+    if syntax_errs:
+        s["fault"] = True
+        findings.append(_f(
+            "SPF_SYNTAX_ERROR", "high",
+            "SPF record has a syntax error: receivers return permerror",
+            "; ".join(syntax_errs),
+            "Remove unknown mechanisms or duplicate modifiers so the record is valid v=spf1 syntax.",
+        ))
+
     if spf.get("exceeds_lookup_limit"):
         s["fault"] = True
         findings.append(_f("SPF_LOOKUP_LIMIT", "high",
@@ -265,6 +375,24 @@ def _spf_findings(domain, spf, findings, d) -> dict:
                            f"{fail.get('parent')}: {parent['record'] if parent else record}",
                            f"Remove or correct the {fail.get('type', 'include')}:{fail.get('domain')} term."))
 
+    for inc_plus in spf.get("include_plus_all") or []:
+        s["spoofable"] = True
+        findings.append(_f(
+            "SPF_PLUS_ALL", "critical",
+            "Included SPF record uses +all and authorizes every server on the internet",
+            inc_plus,
+            "Remove the include that publishes +all and list only authorized sending infrastructure.",
+        ))
+
+    for broad in spf.get("broad_cidrs") or []:
+        s["bypass"] = True
+        findings.append(_f(
+            "SPF_BROAD_CIDR", "high",
+            "SPF authorizes an overly broad IP range that lets third-party hosts pass aligned SPF",
+            broad,
+            "Narrow the CIDR range to your actual sending subnets.",
+        ))
+
     q = spf.get("all_qualifier")
     src = spf.get("all_source") or domain
     all_ev = f"{src}: {(_find_node(spf.get('tree'), src) or {}).get('record', record)}"
@@ -273,21 +401,20 @@ def _spf_findings(domain, spf, findings, d) -> dict:
         findings.append(_f("SPF_PLUS_ALL", "critical", "SPF +all authorizes every server on the internet",
                            all_ev, "Replace +all with -all after listing your real senders."))
     elif q == "?all" or (q is None and not redirect_failed):
-        # Neutral SPF never yields a fail. Without an enforcing DMARC policy nothing
-        # else blocks a forgery; with p=quarantine/reject the forgery still fails
-        # DMARC, so SPF just carries no weight.
         code = "SPF_NEUTRAL_ALL" if q == "?all" else "SPF_NO_ALL"
-        what = "SPF ?all is neutral" if q == "?all" else "SPF has no all mechanism (defaults to neutral, same as ?all)"
         fix = "Replace ?all with -all (or ~all while testing)." if q == "?all" else "End the record with -all (or ~all while testing)."
         if d["state"] != "ok" or d["policy"] == "none":
+            what = "SPF ?all is neutral" if q == "?all" else "SPF has no all mechanism (defaults to neutral, same as ?all)"
             s["spoofable"] = True
             findings.append(_f(code, "high", f"{what}: unauthorized servers are never failed and no DMARC policy blocks them",
                                all_ev, fix))
         else:
-            s["fault"] = True
-            findings.append(_f(code, "medium",
-                               f"{what}: SPF carries no weight; all protection rests on DKIM and the DMARC p={d['policy']} policy",
-                               all_ev, fix))
+            msg = (
+                "SPF ends in ?all (neutral); DMARC still blocks forgeries, but tighten to ~all or -all for receivers that check SPF alone."
+                if q == "?all" else
+                "SPF has no all mechanism (neutral); DMARC still blocks forgeries, but tighten to ~all or -all for receivers that check SPF alone."
+            )
+            findings.append(_f(code, "low", msg, all_ev, fix))
     elif q == "~all":
         findings.append(_f("SPF_SOFTFAIL", "info", "SPF ends ~all (softfail)", all_ev,
                            "Acceptable under p=reject; switch to -all once every sender is listed."))
@@ -301,7 +428,7 @@ def _spf_findings(domain, spf, findings, d) -> dict:
                                f"{dom}: {node['record'] if node else record}",
                                "Replace ptr with explicit ip4/ip6 ranges or an include."))
 
-    s["valid"] = not s["fault"] and q in ("-all", "~all")
+    s["valid"] = not s["fault"] and not s["bypass"] and q in ("-all", "~all")
     return s
 
 
@@ -344,9 +471,10 @@ def _spf_without_enforcement(domain, spf, dkim, d, findings) -> bool:
     return True
 
 
-def _dkim_findings(dkim, findings):
+def _dkim_findings(dkim, findings) -> dict:
+    out = {"bypass": False}
     if dkim.get("error") or "found" not in dkim:
-        return
+        return out
     if dkim.get("wildcard"):
         rec = dkim["found"][0]["record"] if dkim.get("found") else ""
         findings.append(_f("DKIM_WILDCARD", "info", "Wildcard DKIM record answers every selector",
@@ -355,6 +483,17 @@ def _dkim_findings(dkim, findings):
         findings.append(_f("DKIM_NOT_FOUND", "info", "No DKIM key at common selectors",
                            "checked: " + ", ".join(dkim.get("checked", [])),
                            "Confirm every sending service signs with DKIM (it may use a custom selector)."))
+    for k in dkim.get("found") or []:
+        bits = k.get("key_bits")
+        if not k.get("revoked") and isinstance(bits, int) and bits < 1024:
+            out["bypass"] = True
+            findings.append(_f(
+                "DKIM_WEAK_KEY", "high",
+                f"DKIM selector {k.get('selector')} uses a {bits}-bit key (factorable; allows forged signatures)",
+                f"{k.get('name')}: {k.get('record')}",
+                "Rotate to a 2048-bit RSA or Ed25519 DKIM key.",
+            ))
+    return out
 
 
 def _parked_findings(domain, mx, dmarc, d, findings) -> bool:

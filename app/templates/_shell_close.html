@@ -1,0 +1,60 @@
+  </div>
+</div>
+<script>
+(() => {
+  const layout = document.getElementById("fs-layout");
+  const btn = document.getElementById("fs-sidebar-toggle");
+  const key = "fs_sidebar_collapsed";
+  if (layout && localStorage.getItem(key) === "1") layout.classList.add("collapsed");
+  if (btn && layout) {
+    btn.addEventListener("click", () => {
+      layout.classList.toggle("collapsed");
+      try { localStorage.setItem(key, layout.classList.contains("collapsed") ? "1" : "0"); } catch (_) {}
+    });
+  }
+  const searchIn = document.getElementById("fs-global-domain");
+  const searchForm = document.getElementById("fs-global-search-form");
+  if (searchIn && searchForm) {
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "/" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        const tag = (document.activeElement && document.activeElement.tagName) || "";
+        if (!["INPUT", "TEXTAREA", "SELECT"].includes(tag)) {
+          ev.preventDefault();
+          searchIn.focus();
+          searchIn.select();
+        }
+      }
+    });
+    searchForm.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const raw = searchIn.value.trim().toLowerCase().replace(/\.$/, "");
+      if (!raw) return;
+      window.location.href = "/domains/" + encodeURIComponent(raw);
+    });
+  }
+  window.fsUpdateNavCounts = (counts) => {
+    if (!counts) return;
+    const setCnt = (id, n, tip) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = String(n || 0);
+      el.classList.toggle("hidden", !n);
+      if (tip) el.title = tip;
+    };
+    if (counts.domains_count != null) {
+      const n = counts.domains_count;
+      setCnt("nav-cnt-domains", n, `${n} audited domain${n === 1 ? "" : "s"}`);
+    }
+    if (counts.unauthorized_senders != null) {
+      const n = counts.unauthorized_senders;
+      setCnt("nav-cnt-senders", n, `${n} unauthorized sending source${n === 1 ? "" : "s"} requiring review`);
+    }
+    if (counts.unack_drift != null) {
+      const n = counts.unack_drift;
+      const tip = `${n} unacknowledged drift event${n === 1 ? "" : "s"}`;
+      setCnt("nav-cnt-drift", n, tip);
+      setCnt("nav-bell-drift", n, tip);
+    }
+  };
+})();
+</script>

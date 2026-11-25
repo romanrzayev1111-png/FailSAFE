@@ -1,7 +1,7 @@
 # Deploying FailSafe
 
-FailSafe is one Python process (FastAPI + NiceGUI + a background monitor) and one SQLite file. It has
-no login, so run it on your own machine or behind a reverse proxy that enforces access control.
+FailSafe is one Python process (FastAPI + a background monitor) and one SQLite file. It has its own
+login with per-organisation roles; on a server, still keep it behind a TLS reverse proxy.
 Configuration is environment variables only; see [`.env.example`](../.env.example).
 
 Three supported paths:
@@ -130,8 +130,11 @@ systemctl status failsafe
 
 Run a single worker process (the default): the background monitor lives inside the web process, and
 its SQLite claim lock already prevents two processes from running the same watch twice. Put a reverse
-proxy (nginx, Caddy) with TLS and authentication in front if anyone other than you should reach it, and
-forward WebSocket upgrades, which the NiceGUI app at `/` needs.
+proxy (nginx, Caddy) with TLS in front if anyone other than you should reach it. Session cookies get
+the `Secure` flag only when the request scheme is `https`, so uvicorn must trust the proxy's
+`X-Forwarded-Proto`: it does this by default for a proxy on `127.0.0.1` (the systemd path above); for
+a proxy on another address (Docker, a separate host) set `FORWARDED_ALLOW_IPS=<proxy IP>`. Set
+`FAILSAFE_SECRET_KEY` to a random 32+ character value kept outside the repository.
 
 ## Updating the offline caches
 

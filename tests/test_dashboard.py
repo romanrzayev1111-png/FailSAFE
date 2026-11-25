@@ -69,22 +69,28 @@ def test_batch_partial_failure_is_rows_not_failed_batch(main_mod):
     assert r["error"] is None and r["total"] == 8
     rows = {row["input"]: row for row in r["rows"]}
     assert [row["input"] for row in r["rows"]] == entries                     # order preserved
-    assert rows["a.test"]["verdict"] == "ENFORCED" and rows["a.test"]["policy"] == "p=reject"
+    assert rows["a.test"]["verdict"] == "PROTECTED_REJECT" and rows["a.test"]["policy"] == "p=reject"
     assert rows["b.test"]["verdict"] == "SPOOFABLE"
-    assert rows["c.test"]["verdict"] == "PARTIALLY_PROTECTED"
-    assert rows["d.test"]["verdict"] == "MONITORED_ONLY"
+    assert rows["c.test"]["verdict"] == "PROTECTED_QUARANTINE"
+    assert rows["d.test"]["verdict"] == "MONITORING"
     assert "RuntimeError" in rows["boom.test"]["error"] and rows["boom.test"]["verdict"] is None
     assert "timed out" in rows["slow.test"]["error"]
     assert rows["not a domain!"]["error"] == "not a valid domain name"
     assert "servfail" in rows["dnsfail.test"]["error"]
     assert (r["ok"], r["failed"]) == (4, 4)
-    assert r["counts"] == {"SPOOFABLE": 1, "MONITORED_ONLY": 1, "PARTIALLY_PROTECTED": 1, "ENFORCED": 1}
+    assert r["counts"] == {
+        "SPOOFABLE": 1,
+        "MONITORING": 1,
+        "WEAK_ENFORCEMENT": 0,
+        "PROTECTED_QUARANTINE": 1,
+        "PROTECTED_REJECT": 1,
+    }
     assert elapsed < 1.2 + 1.0          # the slow domain did not hold the batch for its full duration
 
     saved = {d["domain"]: d for d in db.portfolio()}                         # every real attempt persisted
     assert {"a.test", "b.test", "c.test", "d.test", "boom.test", "slow.test", "dnsfail.test"} <= set(saved)
     assert "not a domain!" not in saved
-    assert saved["boom.test"]["error"] and saved["a.test"]["verdict"] == "ENFORCED"
+    assert saved["boom.test"]["error"] and saved["a.test"]["verdict"] == "PROTECTED_REJECT"
 
 
 def test_batch_respects_concurrency_limit(main_mod):
@@ -140,7 +146,7 @@ def test_offline_returns_cached_results_with_marker(offline_cache):
     assert scan["error"] is None and scan["domain"] == "a.test"
     assert scan["offline"] is True and scan["cached_at"] == "2026-11-20T16:20:05Z"
     assert scan["dmarc"]["record"] == "v=DMARC1; p=reject; rua=mailto:d@a.test"
-    assert evaluate(scan)["verdict"] == "ENFORCED"
+    assert evaluate(scan)["verdict"] == "PROTECTED_REJECT"
     b = collector.collect("b.test")
     assert b["cached_at"] == "2026-11-20T16:20:00Z"                          # falls back to file capture time
     info = collector.offline_info()
@@ -164,7 +170,7 @@ def test_offline_helper_lookups_use_cache_only(offline_cache):
 def test_offline_batch_and_marker_in_pages(offline_cache, main_mod):
     r = asyncio.run(main_mod.batch_scan(["a.test", "b.test", "nope.test"]))
     rows = {row["input"]: row for row in r["rows"]}
-    assert rows["a.test"]["offline"] and rows["a.test"]["cached_at"] and rows["a.test"]["verdict"] == "ENFORCED"
+    assert rows["a.test"]["offline"] and rows["a.test"]["cached_at"] and rows["a.test"]["verdict"] == "PROTECTED_REJECT"
     assert "not in the offline demo cache" in rows["nope.test"]["error"]
     html = main_mod.templates.get_template("_offline.html").render()
     assert "Cached data" in html and "2026-11-20T16:20:00Z" in html and "not live" in html

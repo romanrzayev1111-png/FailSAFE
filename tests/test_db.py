@@ -40,7 +40,7 @@ def test_save_and_reload_scan():
     rid = db.save_scan("good.test", scan, verdict)
     assert rid
     got = db.latest_scan("good.test")
-    assert got["verdict"] == "ENFORCED" == verdict["verdict"]
+    assert got["verdict"] == "PROTECTED_REJECT" == verdict["verdict"]
     assert got["summary"] == verdict["summary"]
     assert got["findings"] == verdict["reason_chain"]
     assert got["scan"]["spf"]["record"] == "v=spf1 ip4:192.0.2.0/24 -all"
@@ -53,7 +53,7 @@ def test_failed_scan_is_stored_but_not_returned_as_latest_success():
     db.save_scan("good.test", make_scan("good.test"), evaluate(make_scan("good.test")))
     bad = {"domain": "good.test", "error": "DNS timeout"}
     db.save_scan("good.test", bad, evaluate(bad))
-    assert db.latest_scan("good.test")["verdict"] == "ENFORCED"
+    assert db.latest_scan("good.test")["verdict"] == "PROTECTED_REJECT"
     assert db.latest_scan("good.test", successful_only=False)["error"] == "DNS timeout"
     hist = db.scan_history("good.test")
     assert [h["error"] for h in hist] == ["DNS timeout", None]           # newest first
@@ -72,8 +72,8 @@ def test_portfolio_latest_per_domain_and_change_flag():
         DNS["weak.test"] = ["v=spf1 ip4:192.0.2.0/24 ~all"]
     rows = {r["domain"]: r for r in db.portfolio()}
     assert set(rows) == {"good.test", "weak.test"}
-    assert rows["weak.test"]["verdict"] == "ENFORCED" and rows["weak.test"]["changed"] is True
-    assert [h["verdict"] for h in rows["weak.test"]["history"]] == ["ENFORCED", "SPOOFABLE"]
+    assert rows["weak.test"]["verdict"] == "PROTECTED_REJECT" and rows["weak.test"]["changed"] is True
+    assert [h["verdict"] for h in rows["weak.test"]["history"]] == ["PROTECTED_REJECT", "SPOOFABLE"]
     assert rows["good.test"]["changed"] is False and rows["good.test"]["scan_count"] == 1
 
 
@@ -114,7 +114,7 @@ def test_inventory_upsert_and_expiry():
 def test_schema_created_on_demand(tmp_path, monkeypatch):
     monkeypatch.setenv("FAILSAFE_DB", str(tmp_path / "fresh.db"))   # no init_db() call
     assert db.save_scan("good.test", make_scan("good.test"), evaluate(make_scan("good.test")))
-    assert db.latest_scan("good.test")["verdict"] == "ENFORCED"
+    assert db.latest_scan("good.test")["verdict"] == "PROTECTED_REJECT"
 
 
 def test_database_errors_never_raise(tmp_path, monkeypatch):

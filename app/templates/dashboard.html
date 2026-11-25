@@ -3,281 +3,907 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="/static/brand/favicon.ico?v=2" sizes="16x16 32x32 48x48">
-  <title>{{ product }} · portfolio</title>
-  <link rel="stylesheet" href="/static/failsafe.css?v=2">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <link rel="icon" href="/static/brand/favicon.ico?v=3" sizes="16x16 32x32 48x48">
+  <title>{{ product }} · Overview</title>
+  <link rel="stylesheet" href="/static/failsafe.css?v=4">
   <script src="/static/vendor/chart.umd.min.js"></script>
 </head>
 <body class="fs">
-{% set active = "portfolio" %}{% include "_top.html" %}
-{% include "_alerts.html" %}
+{% set active = "overview" %}{% set crumb = "Overview" %}{% set show_overview_controls = true %}{% include "_shell_open.html" %}
 
-<div class="fs-shell">
-  <section id="watch-panel" class="fs-watch">
-    <div class="fs-h">Monitored domains <span id="watch-meta" class="r">loading</span></div>
-    <form id="watch-form" class="fs-watch-form" autocomplete="off">
-      <label for="watch-domain" class="hidden">Domain</label>
-      <input id="watch-domain" class="fs-in" placeholder="domain, e.g. innoway.az" spellcheck="false" maxlength="300">
-      <label for="watch-label" class="hidden">Label</label>
-      <input id="watch-label" class="fs-in" placeholder="label (optional): Finance, client name" maxlength="60">
-      <label for="watch-interval" class="hidden">Interval</label>
-      <select id="watch-interval" class="fs-in"></select>
-      <label class="fs-check" title="Also run a lookalike-domain check for this watch (at most once per lookalike interval)"><input id="watch-lookalikes" type="checkbox"> Also watch lookalikes</label>
-      <button id="watch-add" type="submit" class="fs-btn primary">Add watch</button>
-    </form>
-    <div id="watch-error" class="fs-error hidden"></div>
-    <div class="fs-scroll" style="margin-top:8px">
-      <table class="fs-table fs-watch-table">
-        <thead>
-          <tr><th>Domain</th><th>Label</th><th>Interval</th><th>Verdict</th><th class="r">Score</th>
-              <th class="r" title="Mail-ready lookalike domains in the latest lookalike check (HIGH; marked, defensive and likely-yours names excluded)">Lookalikes</th>
-              <th>Last run</th><th>Next run</th><th>Status</th><th>Actions</th></tr>
-        </thead>
-        <tbody id="watch-rows"></tbody>
-      </table>
+<main class="fs-shell">
+  <div class="fs-page-head">
+    <div>
+      <h1 class="fs-page-title">Security Posture Overview</h1>
+      <p id="ov-story" class="fs-page-sub">Loading email authentication posture…</p>
     </div>
-    <p id="watch-empty" class="prose hidden">No watched domains. Add one above, or use "Watch this domain" on a scan result.</p>
+    <div class="fs-page-actions">
+      <a class="fs-btn" href="/senders">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+        Sender Inventory
+      </a>
+      <a class="fs-btn primary" href="/scan">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        New Audit
+      </a>
+    </div>
+  </div>
 
-    <div id="watch-detail" class="fs-box fs-watch-detail hidden" aria-live="polite">
-      <div class="fs-h">
-        <span id="wd-title">history</span>
-        <span class="r"><button id="wd-close" type="button" class="fs-btn sm">Close</button></span>
+  <!-- 4 Clickable KPI Tiles -->
+  <section class="fs-kpi-grid" aria-label="Key posture metrics">
+    <a class="fs-kpi" href="#audited-domains-section" id="kpi-posture">
+      <div class="fs-kpi-top">
+        <span class="fs-kpi-lbl">Portfolio Posture</span>
+        <span id="kpi-posture-badge" class="fs-badge neutral">Loading</span>
       </div>
-      <div class="fs-grid" style="margin-top:8px">
-        <div class="span-7">
-          <div class="fs-watch-chart"><canvas id="wd-chart" aria-label="Posture score over time"></canvas></div>
-          <div id="wd-chart-note" class="t3 mono" style="font-size:11px;margin-top:4px"></div>
+      <div class="fs-kpi-mid">
+        <span class="fs-kpi-val"><span id="kpi-mean">—</span><span class="t3" style="font-size:15px;font-weight:500">/100 mean</span></span>
+      </div>
+      <div class="fs-kpi-foot">
+        <span id="kpi-worst" class="fs-worst-callout">—</span>
+        <span id="kpi-enforced">0/0 enforced</span>
+      </div>
+    </a>
+
+    <a class="fs-kpi" href="#drift-section" id="kpi-drift">
+      <div class="fs-kpi-top">
+        <span class="fs-kpi-lbl" id="kpi-drift-lbl">Watched Drift</span>
+        <span id="kpi-drift-badge" class="fs-badge neutral">0 events</span>
+      </div>
+      <div class="fs-kpi-mid">
+        <span id="kpi-drift-val" class="fs-kpi-val" style="color:var(--red-tx)">0</span>
+        <span id="kpi-drift-spark" aria-hidden="true"></span>
+      </div>
+      <div class="fs-kpi-foot">
+        <span id="kpi-drift-delta">No score change in range</span>
+        <span id="kpi-drift-ack">0 acknowledged</span>
+      </div>
+    </a>
+
+    <a class="fs-kpi" href="/lookalike" id="kpi-lookalike">
+      <div class="fs-kpi-top">
+        <span class="fs-kpi-lbl">Lookalike Exposure</span>
+        <span id="kpi-la-badge" class="fs-badge neutral">Not checked</span>
+      </div>
+      <div class="fs-kpi-mid">
+        <span id="kpi-la-val" class="fs-kpi-val" style="color:var(--amber-tx)">0</span>
+        <span class="mono t3" style="font-size:11px">mail-ready</span>
+      </div>
+      <div class="fs-kpi-foot">
+        <span id="kpi-la-sub">No lookalike scan stored</span>
+        <span id="kpi-la-locked">0 locked down</span>
+      </div>
+    </a>
+
+    <a class="fs-kpi" href="/senders" id="kpi-rua">
+      <div class="fs-kpi-top">
+        <span class="fs-kpi-lbl" id="kpi-rua-lbl">DMARC Pass Rate
+          <svg class="fs-ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        </span>
+        <span id="kpi-rua-badge" class="fs-badge neutral">No RUA</span>
+      </div>
+      <div class="fs-kpi-mid">
+        <span id="kpi-rua-val" class="fs-kpi-val">—</span>
+      </div>
+      <div class="fs-kpi-foot">
+        <span id="kpi-rua-sub">Upload aggregate XML</span>
+        <span id="kpi-rua-unauth"></span>
+      </div>
+    </a>
+  </section>
+
+  <!-- Analytical Deck: Trend (7 cols) + Health & RUA (5 cols) -->
+  <section class="fs-grid">
+    <div class="fs-panel span-7">
+      <div class="fs-panel-h">
+        <span class="fs-panel-title">
+          <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          Posture Score Trend
+        </span>
+        <span id="trend-badge" class="fs-badge neutral">No history</span>
+      </div>
+      <div class="fs-panel-body">
+        <div class="fs-chart-box" style="height:245px"><canvas id="ch-trend" aria-label="Posture score trend over time"></canvas></div>
+        <div id="trend-empty" class="prose hidden" style="padding:18px 0">No scan history points in this time range.</div>
+        <div id="trend-series-bar" class="fs-series-bar"></div>
+      </div>
+    </div>
+
+    <div class="fs-panel span-5">
+      <div class="fs-panel-h">
+        <span class="fs-panel-title">
+          <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Portfolio Health &amp; Sender Posture
+        </span>
+        <span id="health-meta" class="fs-panel-meta">0 domains</span>
+      </div>
+      <div class="fs-panel-body" style="display:flex;flex-direction:column;gap:16px">
+        <div class="fs-gauge-grid">
+          <div class="fs-gauge-col">
+            <div class="fs-gauge-wrap">
+              <canvas id="ch-gauge" aria-label="Portfolio mean posture score gauge"></canvas>
+              <div class="fs-gauge-center">
+                <div id="gauge-score" class="fs-gauge-score">—</div>
+                <div class="fs-gauge-sub">MEAN / 100</div>
+              </div>
+            </div>
+            <span id="gauge-worst-pill" class="fs-badge neutral">No scans</span>
+          </div>
+          <div style="display:grid;grid-template-columns:86px minmax(0,1fr);gap:12px;align-items:center">
+            <div class="fs-chart-box" style="height:86px"><canvas id="ch-donut" aria-label="Verdict distribution"></canvas></div>
+            <div id="donut-legend" class="fs-legend-list" style="gap:5px"></div>
+          </div>
         </div>
-        <div class="span-5">
-          <div class="fs-h" style="margin-top:0">Change events <span id="wd-ev-count" class="r"></span></div>
-          <div id="wd-events" class="fs-watch-events"></div>
+        <div style="border-top:1px solid var(--line);padding-top:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:12px">
+            <strong class="t1">RUA Sender Inventory</strong>
+            <div style="display:flex;align-items:center;gap:10px">
+              <span id="rua-panel-meta" class="mono t3">Not uploaded</span>
+              <a href="/senders" class="fs-btn sm">Inspect Senders</a>
+            </div>
+          </div>
+          <div id="rua-panel-body"></div>
         </div>
       </div>
     </div>
   </section>
 
-  <div class="fs-grid" style="margin-top:20px">
-    <section class="span-4">
-      <div class="fs-h">Batch scan <span class="r">max 50 · 6 at a time · 25 s timeout each</span></div>
-      <form id="batch-form" autocomplete="off" style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
-        <label for="domains" class="hidden">Domains</label>
-        <textarea id="domains" rows="5" spellcheck="false" class="fs-in"
-                  placeholder="one domain per line (commas and spaces also work)&#10;innoway.az&#10;paypal.com&#10;github.com"></textarea>
-        <button id="batch-btn" type="submit" class="fs-btn primary" style="align-self:flex-start">Scan batch</button>
-      </form>
-      <div id="loading" class="hidden">
-        <div class="fs-status"><span id="loading-text">scanning</span><span id="loading-timer">0.0s</span></div>
-        <div class="fs-progress"><i></i></div>
+  <!-- Operational Row: Audited Domains + Drift Timeline + Lookalike Exposure -->
+  <section class="fs-op-grid">
+    <div class="fs-panel" id="audited-domains-section">
+      <div class="fs-panel-h">
+        <span class="fs-panel-title">
+          <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          Audited Domains
+        </span>
+        <span id="count" class="fs-panel-meta">0 domains</span>
       </div>
-      <div id="error" class="fs-error hidden"></div>
-      <div id="batch-result" class="fs-box fs-pad mono hidden" style="margin-top:10px;font-size:12px"></div>
-    </section>
+      <div style="display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:rgba(10,15,30,0.45);flex-wrap:wrap">
+        <select id="filter" class="fs-in" style="height:28px;font-size:12px" aria-label="Filter by verdict">
+          <option value="">All verdicts</option>
+          {% for v in verdicts %}<option value="{{ v }}">{{ v.replace('_', ' ')|title }}</option>{% endfor %}
+          <option value="ERROR">Scan errors</option>
+        </select>
+        <input id="search" type="text" placeholder="Filter domains..." spellcheck="false" class="fs-in" style="height:28px;font-size:12px;flex:1;min-width:120px" aria-label="Filter domains">
+      </div>
+      <div class="fs-scroll">
+        <table class="fs-table compact fixed">
+          <colgroup>
+            <col style="width:26%">
+            <col style="width:22%">
+            <col style="width:12%">
+            <col style="width:22%">
+            <col style="width:18%">
+          </colgroup>
+          <thead>
+            <tr>
+              <th data-key="domain">Domain</th>
+              <th data-key="verdict">Verdict</th>
+              <th data-key="score" class="r">Score</th>
+              <th data-key="policy">Policy</th>
+              <th data-key="lookalikes_mail_ready" class="r">Lookalikes</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p id="empty" class="prose hidden" style="padding:14px 16px;margin:0">No scans yet. Run a Quick Scan or Batch Scan below.</p>
+    </div>
 
-    <section class="span-8">
-      <div class="fs-h">Portfolio <span class="r">click a count to filter</span></div>
-      <div id="tiles" class="fs-readouts" style="margin-top:8px"></div>
-    </section>
-  </div>
+    <div class="fs-panel" id="drift-section">
+      <div class="fs-panel-h" id="fsm-alerts" aria-live="polite">
+        <span class="fs-panel-title">
+          <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          Drift Events Timeline
+        </span>
+        <span id="drift-meta" class="fs-panel-meta">0 unacknowledged</span>
+      </div>
+      <div id="drift-timeline" class="fs-timeline" style="max-height:420px;overflow-y:auto"></div>
+    </div>
 
-  <div class="fs-h" style="margin-top:20px">
-    Domains <span id="count" class="t3" style="font-weight:400"></span>
-    <span class="r" style="display:flex;gap:8px;align-items:center">
-      <label for="filter" class="t3">verdict</label>
-      <select id="filter" class="fs-in">
-        <option value="">all</option>
-        {% for v in verdicts %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
-        <option value="ERROR">scan errors</option>
-      </select>
-      <input id="search" type="text" placeholder="filter domains" spellcheck="false" class="fs-in" style="height:30px;font-size:12px;width:180px">
-    </span>
-  </div>
-  <div class="fs-scroll" style="margin-top:8px">
-    <table class="fs-table">
-      <thead>
-        <tr>
-          <th data-key="domain">Domain</th>
-          <th data-key="verdict">Verdict</th>
-          <th data-key="policy">DMARC policy</th>
-          <th data-key="spf_state">SPF</th>
-          <th data-key="dkim_state">DKIM</th>
-          <th data-key="lookalikes_mail_ready" class="r" title="Mail-ready lookalike domains in the latest lookalike check (HIGH; marked, defensive and likely-yours names excluded)">Lookalikes</th>
-          <th data-key="scanned_at">Scanned</th>
-          <th data-key="scan_count">History</th>
-        </tr>
-      </thead>
-      <tbody id="rows"></tbody>
-    </table>
-  </div>
-  <p id="empty" class="prose hidden">No scans yet. Paste domains above, or scan one on the scan page; every scan is saved here.</p>
+    <div class="fs-panel">
+      <div class="fs-panel-h">
+        <span class="fs-panel-title">
+          <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          Lookalike Exposure
+        </span>
+        <span id="la-panel-domain" class="fs-panel-meta">—</span>
+      </div>
+      <div id="la-panel-body" class="fs-panel-body" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+  </section>
 
-  <div class="fs-foot">Every scan is stored locally in SQLite. History shows the last 10 scans per domain, oldest to newest.</div>
-</div>
+  <!-- Monitoring Watches (8 cols) + Batch Scan (4 cols) -->
+  <section class="fs-grid">
+    <div id="watch-panel" class="fs-panel span-8">
+      <div class="fs-panel-h">
+        <span class="fs-panel-title">
+          <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          Monitored Domains (Scheduled Watches)
+        </span>
+        <span id="watch-meta" class="fs-panel-meta">loading</span>
+      </div>
+      <div class="fs-panel-body" style="display:flex;flex-direction:column;gap:12px">
+        <form id="watch-form" class="fs-watch-form" autocomplete="off">
+          <label for="watch-domain" class="hidden">Domain</label>
+          <input id="watch-domain" class="fs-in" placeholder="domain, e.g. innoway.az" spellcheck="false" maxlength="300">
+          <label for="watch-label" class="hidden">Label</label>
+          <input id="watch-label" class="fs-in" placeholder="label (optional)" maxlength="60">
+          <label for="watch-interval" class="hidden">Interval</label>
+          <select id="watch-interval" class="fs-in"></select>
+          <label class="fs-check" title="Also run a lookalike-domain check for this watch"><input id="watch-lookalikes" type="checkbox"> Also watch lookalikes</label>
+          <button id="watch-add" type="submit" class="fs-btn primary">Add watch</button>
+        </form>
+        <div id="watch-error" class="fs-error hidden" style="margin-top:0"></div>
+        <div class="fs-scroll">
+          <table class="fs-table fs-watch-table">
+            <thead>
+              <tr>
+                <th>Domain</th><th>Label</th><th>Interval</th><th>Verdict</th><th class="r">Score</th>
+                <th class="r">Lookalikes</th><th>Last run</th><th>Next run</th><th>Status</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="watch-rows"></tbody>
+          </table>
+        </div>
+        <p id="watch-empty" class="prose hidden" style="margin:0">No watched domains. Add one above or click "Watch this domain" on a scan result.</p>
+
+        <div id="watch-detail" class="fs-box fs-watch-detail hidden" aria-live="polite">
+          <div class="fs-h" style="margin-top:0">
+            <span id="wd-title">History</span>
+            <span class="r"><button id="wd-close" type="button" class="fs-btn sm">Close</button></span>
+          </div>
+          <div class="fs-grid" style="margin-top:10px">
+            <div class="span-7">
+              <div class="fs-watch-chart"><canvas id="wd-chart" aria-label="Watched domain posture score history"></canvas></div>
+              <div id="wd-chart-note" class="t3 mono" style="font-size:11px;margin-top:4px"></div>
+            </div>
+            <div class="span-5">
+              <div class="fs-h" style="margin-top:0">Change events <span id="wd-ev-count" class="r"></span></div>
+              <div id="wd-events" class="fs-watch-events"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fs-panel span-4">
+      <div class="fs-panel-h">
+        <span class="fs-panel-title">
+          <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          Batch Scan
+        </span>
+        <span class="fs-panel-meta">max 50 · 6 concurrent</span>
+      </div>
+      <div class="fs-panel-body">
+        <form id="batch-form" autocomplete="off" style="display:flex;flex-direction:column;gap:10px">
+          <label for="domains" class="hidden">Domains</label>
+          <textarea id="domains" rows="5" spellcheck="false" class="fs-in"
+                    placeholder="One domain per line (commas/spaces also work)&#10;innoway.az&#10;paypal.com&#10;github.com"></textarea>
+          <button id="batch-btn" type="submit" class="fs-btn primary" style="align-self:flex-start">Scan batch</button>
+        </form>
+        <div id="loading" class="hidden">
+          <div class="fs-status"><span id="loading-text">scanning</span><span id="loading-timer">0.0s</span></div>
+          <div class="fs-progress"><i></i></div>
+        </div>
+        <div id="error" class="fs-error hidden"></div>
+        <div id="batch-result" class="fs-box fs-pad mono hidden" style="margin-top:10px;font-size:12px"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="fs-foot">Every scan, drift event, lookalike check, and RUA inventory is stored locally in SQLite. Passive public DNS only; no email is ever sent.</div>
+</main>
+
+{% include "_shell_close.html" %}
 
 <script>
 (() => {
-  const VERDICTS = ["SPOOFABLE", "MONITORED_ONLY", "PARTIALLY_PROTECTED", "ENFORCED"];
-  const RISK = { SPOOFABLE: 0, MONITORED_ONLY: 1, PARTIALLY_PROTECTED: 2, ENFORCED: 3 };
-  const SHORT = { SPOOFABLE: "S", MONITORED_ONLY: "M", PARTIALLY_PROTECTED: "P", ENFORCED: "E" };
-
+  // Endpoints used: /api/overview, /api/changes, /api/events/{id}/ack, /api/watches, /api/scan/batch
   const $ = (id) => document.getElementById(id);
-  let domains = [], sortKey = "verdict", sortDir = 1;
-
-  // Domain names and DNS-derived text are untrusted: textContent only.
-  function el(tag, cls, text) {
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const el = (tag, cls, text) => {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
     if (text !== undefined && text !== null) n.textContent = String(text);
     return n;
-  }
-  const when = (iso) => iso ? iso.replace("T", " ").replace("Z", " UTC") : "";
-
-  // Shared with the watches table below: MAIL-READY lookalike count, or "—" if never checked; links to /lookalike.
-  window.fsLookalikeCell = (d) => {
-    const td = el("td", "r");
-    const n = d.lookalikes_mail_ready;
-    const a = el("a", n == null ? "t3" : "");
-    a.append(n ? el("b", "st-tx st-SPOOFABLE", n) : document.createTextNode(n == null ? "—" : n));   // same look as Score
-    a.href = "/lookalike?domain=" + encodeURIComponent(d.domain);
-    a.title = n == null ? "Lookalikes never checked: open the lookalike page"
-      : n + " mail-ready lookalike" + (n === 1 ? "" : "s") + " · checked " + when(d.lookalikes_checked_at);
-    a.addEventListener("click", (ev) => ev.stopPropagation());
-    td.append(a);
-    return td;
   };
+  const badge = (label, tone, dot = true) => {
+    const s = el("span", "fs-badge " + tone);
+    if (dot) s.append(el("span", "fs-b-dot"));
+    s.append(document.createTextNode(label));
+    return s;
+  };
+  const when = (iso) => iso ? iso.replace("T", " ").replace("Z", " UTC") : "";
+  const fmt = (n) => (n ?? 0).toLocaleString("en-US");
 
-  function tile(label, value, cls, filterValue) {
-    const t = el("button", "fs-readout " + (cls || ""));
-    t.type = "button";
-    t.append(el("div", "k", label));
-    t.append(el("div", "v", value));
-    t.addEventListener("click", () => { $("filter").value = filterValue; renderTable(); });
-    return t;
+  const VERDICT_META = {
+    SPOOFABLE: ["Spoofable", "danger", "var(--red-tx)"],
+    MONITORED_ONLY: ["Monitored", "info", "var(--blue-tx)"],
+    PARTIALLY_PROTECTED: ["Partial", "warn", "var(--amber-tx)"],
+    ENFORCED: ["Enforced", "ok", "var(--green-tx)"],
+  };
+  const BUCKET_META = {
+    AUTHORIZED: ["Authorized", "ok", "var(--green)"],
+    FORWARDER: ["Forwarder", "info", "var(--blue)"],
+    UNAUTHORIZED: ["Unauthorized", "danger", "var(--red)"],
+    UNKNOWN: ["Unknown", "warn", "var(--amber)"],
+  };
+  const RISK = { SPOOFABLE: 0, MONITORED_ONLY: 1, PARTIALLY_PROTECTED: 2, ENFORCED: 3 };
+  const MONO = "'JetBrains Mono', Consolas, monospace";
+
+  let activeRange = "24h";
+  let domains = [];
+  let sortKey = "verdict";
+  let sortDir = 1;
+  let gaugeChart = null;
+  let donutChart = null;
+  let trendChart = null;
+
+  function makeSparkline(values) {
+    if (!values || values.length < 2) return null;
+    const w = 84, h = 24, step = w / Math.max(values.length - 1, 1);
+    const pts = values.map((v, i) => `${(i * step).toFixed(1)},${(h - 3 - (v / 100) * (h - 6)).toFixed(1)}`).join(" ");
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "fs-spark");
+    svg.setAttribute("width", String(w));
+    svg.setAttribute("height", String(h));
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    const poly = document.createElementNS(ns, "polygon");
+    poly.setAttribute("points", `0,${h} ${pts} ${w},${h}`);
+    poly.setAttribute("fill", "#FF4F5E");
+    poly.setAttribute("fill-opacity", "0.18");
+    const line = document.createElementNS(ns, "polyline");
+    line.setAttribute("points", pts);
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke", "#FF4F5E");
+    line.setAttribute("stroke-width", "1.75");
+    line.setAttribute("stroke-linejoin", "round");
+    line.setAttribute("stroke-linecap", "round");
+    svg.append(poly, line);
+    return svg;
   }
 
-  function renderTiles(data) {
-    $("tiles").replaceChildren(
-      tile("Domains", domains.length, "", ""),
-      ...VERDICTS.map((v) => tile(v.replace("_", " "), data.counts[v] || 0, "st-" + v, v)),
-      tile("Scan errors", data.errors || 0, data.errors ? "st-SPOOFABLE" : "", "ERROR"),
+  function renderOverview(data) {
+    const p = data.portfolio || {};
+    const c = p.counts || {};
+    const d = data.drift || {};
+    const la = data.lookalikes || {};
+    const rua = data.rua;
+    const tr = data.trend;
+
+    if (window.fsUpdateNavCounts) window.fsUpdateNavCounts(data.counts_nav);
+
+    // Sync timestamp
+    const syncTxt = $("fs-sync-text");
+    if (syncTxt && data.server_time) {
+      syncTxt.textContent = "10s · " + data.server_time.slice(11, 19) + " UTC";
+    }
+
+    // 1-line story subtitle
+    const modeWord = data.offline ? "cached" : "audited";
+    const worstTxt = p.worst_domain
+      ? ` · ${c.SPOOFABLE || 0} spoofable (${p.worst_domain.domain}) with ${d.unacknowledged || 0} unacknowledged drift alert${(d.unacknowledged || 0) === 1 ? "" : "s"}`
+      : "";
+    $("ov-story").textContent = p.total
+      ? `Email authentication posture across ${p.total} ${modeWord} domain${p.total === 1 ? "" : "s"} · ${c.ENFORCED || 0} enforce p=reject${worstTxt}`
+      : "No domains scanned yet. Run a Quick Scan or Batch Scan to begin building posture telemetry.";
+
+    // KPI 1: Portfolio Posture
+    $("kpi-mean").textContent = p.mean_score != null ? p.mean_score.toFixed(1) : "—";
+    const pBadge = $("kpi-posture-badge");
+    if (c.SPOOFABLE) {
+      pBadge.replaceWith(Object.assign(badge(`${c.SPOOFABLE} spoofable`, "danger", true), { id: "kpi-posture-badge" }));
+    } else if (p.total && c.ENFORCED === p.total) {
+      pBadge.replaceWith(Object.assign(badge("All enforced", "ok", true), { id: "kpi-posture-badge" }));
+    } else if (p.total) {
+      pBadge.replaceWith(Object.assign(badge(`${p.total} audited`, "info", true), { id: "kpi-posture-badge" }));
+    } else {
+      pBadge.replaceWith(Object.assign(badge("No scans", "neutral", false), { id: "kpi-posture-badge" }));
+    }
+    $("kpi-worst").textContent = p.worst_domain ? `worst: ${p.worst_domain.score} (${p.worst_domain.domain})` : "No scored domains";
+    $("kpi-enforced").textContent = `${c.ENFORCED || 0}/${p.total || 0} enforced`;
+
+    // KPI 2: Watched Drift
+    $("kpi-drift-lbl").textContent = tr && tr.domain ? `Watched Drift · ${tr.domain}` : "Watched Drift";
+    $("kpi-drift-val").textContent = String(d.unacknowledged || 0);
+    const dBadge = $("kpi-drift-badge");
+    const dParts = [];
+    if (d.critical) dParts.push(`${d.critical} crit`);
+    if (d.high) dParts.push(`${d.high} high`);
+    if (d.medium) dParts.push(`${d.medium} med`);
+    const dTone = d.critical ? "danger" : (d.high ? "high" : (d.unacknowledged ? "warn" : "ok"));
+    dBadge.replaceWith(Object.assign(badge(dParts.join(" · ") || `${d.unacknowledged || 0} active`, dTone, false), { id: "kpi-drift-badge" }));
+    const sparkHost = $("kpi-drift-spark");
+    sparkHost.replaceChildren();
+    if (tr && tr.points && tr.points.length >= 2) {
+      const svg = makeSparkline(tr.points.map((pt) => pt.score));
+      if (svg) sparkHost.append(svg);
+    }
+    $("kpi-drift-delta").textContent = (tr && tr.delta != null)
+      ? `score ${tr.prev_score} → ${tr.last_score} (${tr.delta > 0 ? "+" : ""}${tr.delta})`
+      : `${d.total_in_range || 0} in ${activeRange}`;
+    const ackedCount = Math.max(0, (d.total_in_range || 0) - (d.unacknowledged || 0));
+    $("kpi-drift-ack").textContent = `${ackedCount} acknowledged`;
+
+    // KPI 3: Lookalike Exposure
+    const laTile = $("kpi-lookalike");
+    const laPrim = la.primary;
+    laTile.href = laPrim ? "/lookalike?domain=" + encodeURIComponent(laPrim.domain) : "/lookalike";
+    $("kpi-la-val").textContent = String(la.total_mail_ready || 0);
+    const laBadge = $("kpi-la-badge");
+    if (la.total_mail_ready > 0) {
+      laBadge.replaceWith(Object.assign(badge("Needs review", "warn", true), { id: "kpi-la-badge" }));
+    } else if (la.domains_checked > 0) {
+      laBadge.replaceWith(Object.assign(badge("None mail-ready", "ok", true), { id: "kpi-la-badge" }));
+    } else {
+      laBadge.replaceWith(Object.assign(badge("Not checked", "neutral", false), { id: "kpi-la-badge" }));
+    }
+    $("kpi-la-sub").textContent = laPrim ? `${laPrim.domain} (${laPrim.checked} checked)` : "No lookalike scan stored";
+    $("kpi-la-locked").textContent = `${la.total_locked_down || 0} locked down`;
+
+    // KPI 4: DMARC Pass Rate (exact unrounded pass_volume / total_volume)
+    const ruaBadge = $("kpi-rua-badge");
+    if (rua && rua.total_volume > 0) {
+      const b = rua.buckets || {};
+      const formula = `DMARC pass rate = pass_volume / total_volume = (${fmt((b.AUTHORIZED || {}).volume)} Authorized + ${fmt((b.FORWARDER || {}).volume)} Forwarder) / ${fmt(rua.total_volume)} = ${fmt(rua.pass_volume)} / ${fmt(rua.total_volume)} (${rua.pass_rate_pct.toFixed(2)}%)`;
+      $("kpi-rua").title = formula;
+      ruaBadge.replaceWith(Object.assign(badge(rua.pass_rate_display, "ok", false), { id: "kpi-rua-badge" }));
+      $("kpi-rua-val").textContent = fmt(rua.total_volume);
+      $("kpi-rua-sub").textContent = `${fmt(rua.pass_volume)}/${fmt(rua.total_volume)} Auth+Fwd`;
+      $("kpi-rua-unauth").textContent = `${fmt((b.UNAUTHORIZED || {}).volume)} unauth`;
+    } else {
+      $("kpi-rua").title = "Upload a DMARC aggregate report (.xml, .xml.gz, .zip) on Sender Inventory";
+      ruaBadge.replaceWith(Object.assign(badge("No RUA", "neutral", false), { id: "kpi-rua-badge" }));
+      $("kpi-rua-val").textContent = "—";
+      $("kpi-rua-sub").textContent = "Upload RUA XML";
+      $("kpi-rua-unauth").textContent = "";
+    }
+
+    renderTrendChart(tr);
+    renderHealthAndRua(p, rua);
+    renderDriftTimeline(d);
+    renderLookalikePanel(la);
+
+    domains = p.domains || [];
+    renderDomainsTable();
+  }
+
+  function renderTrendChart(tr) {
+    const tBadge = $("trend-badge");
+    const empty = $("trend-empty");
+    const bar = $("trend-series-bar");
+    const canvas = $("ch-trend");
+    if (!tr || !tr.points || !tr.points.length) {
+      if (trendChart) { trendChart.destroy(); trendChart = null; }
+      tBadge.replaceWith(Object.assign(badge(`No scans in ${activeRange}`, "neutral", false), { id: "trend-badge" }));
+      empty.classList.remove("hidden");
+      canvas.parentElement.classList.add("hidden");
+      bar.replaceChildren();
+      return;
+    }
+    empty.classList.add("hidden");
+    canvas.parentElement.classList.remove("hidden");
+    const lbl = tr.delta != null
+      ? `${tr.domain} · ${tr.prev_score} → ${tr.last_score} (${tr.delta > 0 ? "+" : ""}${tr.delta})`
+      : `${tr.domain} · score ${tr.last_score}`;
+    const tone = tr.delta != null && tr.delta < 0 ? "danger" : (tr.last_score >= 75 ? "ok" : "info");
+    tBadge.replaceWith(Object.assign(badge(lbl, tone, true), { id: "trend-badge" }));
+
+    const labels = tr.points.map((pt) => pt.scanned_at.slice(5, 16).replace("T", " "));
+    const values = tr.points.map((pt) => pt.score);
+    if (trendChart) trendChart.destroy();
+    if (typeof Chart !== "undefined") {
+      const ctx = canvas.getContext("2d");
+      const areaGrad = ctx.createLinearGradient(0, 0, 0, 240);
+      areaGrad.addColorStop(0.0, "rgba(56, 189, 248, 0.30)");
+      areaGrad.addColorStop(0.42, "rgba(59, 130, 246, 0.22)");
+      areaGrad.addColorStop(0.78, "rgba(30, 58, 138, 0.12)");
+      areaGrad.addColorStop(1.0, "rgba(30, 58, 138, 0.0)");
+      const strokeGrad = ctx.createLinearGradient(0, 0, 620, 0);
+      strokeGrad.addColorStop(0.0, "#38BDF8");
+      strokeGrad.addColorStop(0.38, "#3B82F6");
+      strokeGrad.addColorStop(1.0, "#2563EB");
+
+      const bands = {
+        id: "verdictBands",
+        beforeDatasetsDraw(chart) {
+          const { ctx: c2, chartArea: a, scales: { y } } = chart;
+          const specs = [
+            ["Enforced", 75, 100, "#33D17A", 0.05],
+            ["Partial", 50, 75, "#F2B52E", 0.045],
+            ["Monitored", 25, 50, "#5EA2FF", 0.045],
+            ["Spoofable", 0, 25, "#FF4F5E", 0.065],
+          ];
+          c2.save();
+          specs.forEach(([name, lo, hi, hex, alpha]) => {
+            const top = y.getPixelForValue(hi), bot = y.getPixelForValue(lo);
+            c2.globalAlpha = alpha; c2.fillStyle = hex;
+            c2.fillRect(a.left, top, a.right - a.left, bot - top);
+            c2.globalAlpha = 0.72; c2.fillStyle = "#7B8FA8";
+            c2.font = "500 10px Inter, sans-serif"; c2.textAlign = "right";
+            c2.fillText(name, a.right - 6, top + 13);
+          });
+          c2.restore();
+        },
+      };
+      trendChart = new Chart(canvas, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{
+            label: tr.domain + " score",
+            data: values,
+            stepped: "before",
+            borderColor: strokeGrad,
+            backgroundColor: areaGrad,
+            fill: true,
+            borderWidth: 2.6,
+            pointRadius: 3.5,
+            pointBackgroundColor: "#38BDF8",
+            pointBorderColor: "#0F172A",
+            pointBorderWidth: 1.5,
+          }],
+        },
+        options: {
+          animation: false, responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { min: 0, max: 100, ticks: { stepSize: 25, color: "#7B8FA8", font: { family: MONO, size: 10.5 } }, grid: { color: "#1E293B" } },
+            x: { ticks: { color: "#7B8FA8", maxRotation: 0, maxTicksLimit: 6, font: { family: MONO, size: 10 } }, grid: { display: false } },
+          },
+        },
+        plugins: [bands],
+      });
+    }
+
+    bar.replaceChildren();
+    const kv = (k, val, color) => {
+      const sp = el("span");
+      sp.append(document.createTextNode(k + ": "));
+      const st = el("strong", "", val);
+      if (color) st.style.color = color;
+      sp.append(st);
+      return sp;
+    };
+    bar.append(
+      kv("series", tr.domain, "var(--blue-light)"),
+      kv("last", tr.last_score ?? "—", tr.last_score < 25 ? "var(--red-tx)" : "var(--tx)"),
+      kv("prev", tr.prev_score ?? "—", "var(--green-tx)"),
+      kv("delta", tr.delta != null ? ((tr.delta > 0 ? "+" : "") + tr.delta) : "0", tr.delta < 0 ? "var(--red-tx)" : "var(--tx)"),
+      kv("points", `${tr.count} (${activeRange})`, "var(--tx)"),
+    );
+    if (tr.seeded) {
+      const right = el("span");
+      right.style.marginLeft = "auto";
+      right.append(badge("Seeded baseline", "neutral", false));
+      bar.append(right);
+    }
+  }
+
+  function renderHealthAndRua(p, rua) {
+    const c = p.counts || {};
+    $("health-meta").textContent = `${p.total || 0} domain${(p.total || 0) === 1 ? "" : "s"} · worst governs`;
+    $("gauge-score").textContent = p.mean_score != null ? p.mean_score.toFixed(1) : "—";
+    const wp = $("gauge-worst-pill");
+    if (p.worst_domain) {
+      const wTone = (VERDICT_META[p.worst_domain.verdict] || ["", "neutral"])[1];
+      wp.replaceWith(Object.assign(badge(`Worst: ${p.worst_domain.score} · ${p.worst_domain.domain}`, wTone, true), { id: "gauge-worst-pill" }));
+    } else {
+      wp.replaceWith(Object.assign(badge("No scans", "neutral", false), { id: "gauge-worst-pill" }));
+    }
+
+    const scoreVal = p.mean_score != null ? p.mean_score : 0;
+    if (gaugeChart) gaugeChart.destroy();
+    if (typeof Chart !== "undefined") {
+      const gEl = $("ch-gauge");
+      const gctx = gEl.getContext("2d");
+      const gGrad = gctx.createLinearGradient(0, 104, 164, 104);
+      gGrad.addColorStop(0.0, "#1E3A8A");
+      gGrad.addColorStop(0.40, "#2563EB");
+      gGrad.addColorStop(0.80, "#3B82F6");
+      gGrad.addColorStop(1.0, "#38BDF8");
+      gaugeChart = new Chart(gEl, {
+        type: "doughnut",
+        data: {
+          datasets: [{
+            data: [scoreVal, Math.max(0, 100 - scoreVal)],
+            backgroundColor: [gGrad, "#1E2E50"],
+            borderWidth: 0, circumference: 204, rotation: 258, cutout: "78%",
+          }],
+        },
+        options: { animation: false, responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { enabled: false } } },
+      });
+    }
+
+    if (donutChart) donutChart.destroy();
+    if (typeof Chart !== "undefined") {
+      const dEl = $("ch-donut");
+      const dctx = dEl.getContext("2d");
+      const sg = (c1, c2) => { const g = dctx.createLinearGradient(0, 0, 86, 86); g.addColorStop(0, c1); g.addColorStop(1, c2); return g; };
+      const vals = [c.ENFORCED || 0, c.PARTIALLY_PROTECTED || 0, c.MONITORED_ONLY || 0, c.SPOOFABLE || 0];
+      const hasData = vals.some((x) => x > 0);
+      donutChart = new Chart(dEl, {
+        type: "doughnut",
+        data: {
+          labels: ["Enforced", "Partial", "Monitored", "Spoofable"],
+          datasets: [{
+            data: hasData ? vals : [1],
+            backgroundColor: hasData
+              ? [sg("#33D17A", "#1F9E59"), sg("#F2B52E", "#C48B14"), sg("#5EA2FF", "#3A80E4"), sg("#FF4F5E", "#CC3140")]
+              : ["#1E2E50"],
+            borderColor: "#0F172A", borderWidth: 2, cutout: "68%",
+          }],
+        },
+        options: { animation: false, responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+      });
+    }
+
+    const dLeg = $("donut-legend");
+    dLeg.replaceChildren(
+      ...[["Enforced", "var(--green)", c.ENFORCED || 0, ""],
+          ["Partial", "var(--amber)", c.PARTIALLY_PROTECTED || 0, ""],
+          ["Monitored", "var(--blue)", c.MONITORED_ONLY || 0, ""],
+          ["Spoofable", "var(--red)", c.SPOOFABLE || 0, "var(--red-tx)"]].map(([name, sw, n, col]) => {
+        const row = el("div", "fs-legend-row");
+        const left = el("span", "fs-legend-left");
+        const box = el("span", "fs-swatch"); box.style.background = sw;
+        left.append(box, document.createTextNode(name));
+        const val = el("span", "fs-legend-val", n);
+        if (col && n) val.style.color = col;
+        row.append(left, val);
+        return row;
+      })
+    );
+
+    const rBody = $("rua-panel-body");
+    if (!rua || !rua.total_volume) {
+      $("rua-panel-meta").textContent = "No RUA stored";
+      rBody.replaceChildren(el("p", "prose", "No DMARC aggregate report uploaded yet. Upload .xml, .xml.gz or .zip files on Sender Inventory."));
+      return;
+    }
+    const domStr = (rua.policy_domains || []).join(", ") || "RUA";
+    $("rua-panel-meta").textContent = `${domStr} · ${rua.pass_rate_display} pass`;
+    const bar = el("div", "fs-stack-bar");
+    bar.style.marginBottom = "12px";
+    const list = el("div", "fs-legend-list");
+    ["AUTHORIZED", "FORWARDER", "UNAUTHORIZED", "UNKNOWN"].forEach((bk) => {
+      const [lbl, _tone, color] = BUCKET_META[bk];
+      const info = (rua.buckets || {})[bk] || { volume: 0, senders: 0 };
+      const pct = rua.total_volume ? (info.volume / rua.total_volume) * 100 : 0;
+      const seg = el("div");
+      seg.style.width = `${Math.max(pct, info.volume ? 1.2 : 0).toFixed(2)}%`;
+      seg.style.background = color;
+      seg.title = `${lbl}: ${fmt(info.volume)} (${pct.toFixed(1)}%)`;
+      bar.append(seg);
+
+      const row = el("div", "fs-legend-row");
+      const left = el("div", "fs-legend-left");
+      const sw = el("span", "fs-swatch"); sw.style.background = color;
+      const sCnt = el("span", "mono t3", `(${info.senders} sender${info.senders === 1 ? "" : "s"})`);
+      sCnt.style.fontSize = "11px";
+      left.append(sw, el("span", "", lbl), sCnt);
+      const val = el("div", "fs-legend-val");
+      val.append(document.createTextNode(fmt(info.volume) + " "));
+      const pSpan = el("span", "t3", `(${pct.toFixed(1)}%)`); pSpan.style.fontWeight = "400";
+      val.append(pSpan);
+      row.append(left, val);
+      list.append(row);
+    });
+    rBody.replaceChildren(bar, list);
+  }
+
+  function renderDriftTimeline(d) {
+    $("drift-meta").textContent = `${d.unacknowledged || 0} unacknowledged · ${activeRange}`;
+    const host = $("drift-timeline");
+    const evs = d.events || [];
+    if (!evs.length) {
+      const p = el("p", "prose", `No posture drift events recorded in the last ${activeRange}.`);
+      p.style.padding = "16px 18px"; p.style.margin = "0";
+      host.replaceChildren(p);
+      return;
+    }
+    host.replaceChildren(...evs.map((ev) => {
+      const item = el("div", `fs-ev-item sev-${ev.severity}${ev.acknowledged_at ? " acked" : ""}`);
+      const sevTone = ev.severity === "critical" ? "danger" : (ev.severity === "high" ? "high" : (ev.severity === "medium" ? "warn" : "info"));
+      const left = el("div");
+      left.append(badge(ev.severity.charAt(0).toUpperCase() + ev.severity.slice(1), sevTone, true));
+
+      const mid = el("div");
+      const desc = el("div", "fs-ev-desc");
+      const domLink = el("a", "mono", ev.domain);
+      domLink.style.fontWeight = "600";
+      domLink.href = "/scan?domain=" + encodeURIComponent(ev.domain);
+      desc.append(domLink, document.createTextNode(" — " + ev.description));
+      const meta = el("div", "fs-ev-meta");
+      meta.append(el("span", "", `${ev.type} · ${when(ev.detected_at)}`));
+      if (ev.seeded) meta.append(badge("Seeded", "neutral", false));
+      mid.append(desc, meta);
+
+      const right = el("div");
+      if (ev.acknowledged_at) {
+        right.append(badge("Acked", "neutral", false));
+      } else {
+        const btn = el("button", "fs-btn sm", "Ack");
+        btn.type = "button";
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          try {
+            const r = await fetch(`/api/events/${ev.id}/ack`, { method: "POST", headers: { "X-CSRF-Token": csrf() } });
+            if (r.ok) {
+              await loadOverview(false);
+              window.dispatchEvent(new Event("fs:events-changed"));
+            } else {
+              btn.disabled = false;
+            }
+          } catch (_) { btn.disabled = false; }
+        });
+        right.append(btn);
+      }
+      item.append(left, mid, right);
+      return item;
+    }));
+  }
+
+  function renderLookalikePanel(la) {
+    const prim = la.primary;
+    $("la-panel-domain").textContent = prim ? prim.domain : "—";
+    const body = $("la-panel-body");
+    if (!prim) {
+      const p = el("p", "prose", "No lookalike check stored yet.");
+      p.style.margin = "0";
+      const a = el("a", "fs-btn sm", "Open Lookalikes");
+      a.href = "/lookalike"; a.style.alignSelf = "flex-start";
+      body.replaceChildren(p, a);
+      return;
+    }
+    const statRow = (label, node) => {
+      const r = el("div", "fs-legend-row");
+      r.append(el("span", "t2", label), node);
+      return r;
+    };
+    const list = el("div", "fs-la-cand-list");
+    const targetHref = "/lookalike?domain=" + encodeURIComponent(prim.domain);
+    (prim.top_results || []).forEach((cand) => {
+      const row = el("a", "fs-la-cand-row");
+      row.href = targetHref;
+      row.title = cand.why || "Inspect lookalike DNS details";
+      row.append(el("span", "t1", cand.domain));
+      const isReview = cand.risk === "HIGH" && !cand.mark && !cand.defensive;
+      row.append(isReview ? badge("Review", "warn", true) : badge("Locked down", "ok", true));
+      list.append(row);
+    });
+    const openLink = el("a", "fs-btn sm", "Inspect all variants");
+    openLink.href = targetHref;
+    openLink.style.marginTop = "6px";
+    body.replaceChildren(
+      statRow("Mail-ready · needs review", badge(String(prim.mail_ready), prim.mail_ready ? "warn" : "ok", false)),
+      statRow("Locked down", badge(String(prim.locked_down), "ok", false)),
+      statRow("Not resolving", el("span", "mono t2", String(prim.unresolved))),
+      statRow("Total checked", el("span", "mono t3", String(prim.checked))),
+      list,
+      openLink,
     );
   }
 
-  function historyCell(d) {
-    const td = el("td");
-    const hist = [...(d.history || [])].reverse();          // oldest -> newest
-    const chips = el("div", "fs-hist");
-    hist.forEach((h) => {
-      const c = el("i", h.verdict ? "st-" + h.verdict : "st-none", h.verdict ? SHORT[h.verdict] : "x");
-      c.title = when(h.scanned_at) + "  " + (h.verdict || ("error: " + (h.error || ""))) + (h.offline ? "  (cached data)" : "");
-      chips.append(c);
-    });
-    td.append(chips);
-    const verdicts = hist.filter((h) => h.verdict);
-    if (d.changed && verdicts.length > 1) {
-      const prev = [...verdicts].reverse().find((h) => h.verdict !== d.verdict);
-      const msg = prev && d.verdict ? "changed: was " + prev.verdict + " on " + prev.scanned_at.slice(0, 10) : "posture changed";
-      const c = el("div", "t1", msg);
-      c.style.fontSize = "11px";
-      td.append(c);
-    } else if (hist.length > 1) {
-      const u = el("div", "t3", hist.length + " scans, unchanged");
-      u.style.fontSize = "11px";
-      td.append(u);
-    }
-    return td;
-  }
-
-  function cmp(a, b) {
+  function cmpDomain(a, b) {
     let x, y;
     if (sortKey === "verdict") { x = a.verdict ? RISK[a.verdict] : -1; y = b.verdict ? RISK[b.verdict] : -1; }
     else { x = a[sortKey]; y = b[sortKey]; }
     if (x === y) return a.domain.localeCompare(b.domain);
-    if (x === null || x === undefined) return 1;
-    if (y === null || y === undefined) return -1;
+    if (x == null) return 1;
+    if (y == null) return -1;
     return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), "en", { numeric: true })) * sortDir;
   }
 
-  function renderTable() {
-    const f = $("filter").value, q = $("search").value.trim().toLowerCase();
-    const rows = domains.filter((d) => (!f || (f === "ERROR" ? !!d.error : d.verdict === f)) && (!q || d.domain.includes(q))).sort(cmp);
-    $("count").textContent = rows.length + (rows.length !== domains.length ? " of " + domains.length : "");
+  function renderDomainsTable() {
+    const f = $("filter").value;
+    const q = $("search").value.trim().toLowerCase();
+    const rows = domains.filter((d) => (!f || (f === "ERROR" ? !!d.error : d.verdict === f)) && (!q || d.domain.includes(q))).sort(cmpDomain);
+    $("count").textContent = `${rows.length}${rows.length !== domains.length ? " of " + domains.length : ""} cached`;
     $("empty").classList.toggle("hidden", domains.length > 0);
     $("rows").replaceChildren(...rows.map((d) => {
-      const tr = el("tr");
-      const name = el("td");
-      const a = el("a", "t1", d.domain);
+      const rowCls = d.verdict === "SPOOFABLE" ? "sev-danger" : (d.verdict === "PARTIALLY_PROTECTED" ? "sev-warn" : "");
+      const tr = el("tr", rowCls);
+      tr.style.cursor = "pointer";
+      tr.addEventListener("click", () => { window.location.href = "/scan?domain=" + encodeURIComponent(d.domain); });
+
+      const nameTd = el("td");
+      const a = el("a", "mono t1 fs-cell-trunc", d.domain);
+      a.style.fontWeight = "600";
       a.href = "/scan?domain=" + encodeURIComponent(d.domain);
-      a.title = "Open the full scan";
-      name.append(a);
-      const rep = el("a", "t3", "report");
-      rep.style.marginLeft = "10px"; rep.style.fontSize = "11px";
-      rep.href = "/report?domain=" + encodeURIComponent(d.domain);
-      rep.target = "_blank"; rep.rel = "noopener";
-      name.append(rep);
-      tr.append(name);
-      const v = el("td");
-      if (d.verdict) v.append(el("span", "fs-tag solid st-" + d.verdict, d.verdict));
-      else {
-        const msg = (d.error || "unknown").replace(/\s*\(cached: [^)]*\)/, "");   // drop the long cached-domain list
-        const e = el("span", "st-tx st-SPOOFABLE", "error: " + (msg.length > 90 ? msg.slice(0, 90) + "..." : msg));
-        e.title = d.error || "";
-        v.append(e);
+      a.title = "Open full scan evidence for " + d.domain;
+      a.addEventListener("click", (ev) => ev.stopPropagation());
+      nameTd.append(a);
+      tr.append(nameTd);
+
+      const vTd = el("td");
+      if (d.verdict && VERDICT_META[d.verdict]) {
+        const [lbl, tone] = VERDICT_META[d.verdict];
+        vTd.append(badge(lbl, tone, true));
+      } else {
+        vTd.append(badge("Error", "danger", true));
       }
-      tr.append(v);
-      tr.append(el("td", "", d.policy || ""));
-      tr.append(el("td", "t2", d.spf_state || ""));
-      tr.append(el("td", "t2", d.dkim_state || ""));
+      tr.append(vTd);
+
+      const sTd = el("td", "r mono", d.score != null ? String(d.score) : "—");
+      sTd.style.fontWeight = "700";
+      if (d.verdict && VERDICT_META[d.verdict]) sTd.style.color = VERDICT_META[d.verdict][2];
+      tr.append(sTd);
+
+      const pTd = el("td", "mono t2");
+      const pSpan = el("span", "fs-cell-trunc", d.policy || "—");
+      if (d.policy) pSpan.title = d.policy;
+      pTd.append(pSpan);
+      tr.append(pTd);
       tr.append(window.fsLookalikeCell(d));
-      const t = el("td", "t2", when(d.scanned_at));
-      t.style.whiteSpace = "nowrap";
-      if (d.offline) {
-        const c = el("div", "", "cached data");
-        c.style.cssText = "font-size:11px;color:var(--accent)";
-        c.title = "DNS captured " + (d.cached_at || "earlier") + " (offline demo mode), not a live scan";
-        t.append(c);
-      }
-      tr.append(t);
-      tr.append(historyCell(d));
       return tr;
     }));
-    document.querySelectorAll("th[data-key]").forEach((th) => {
+    document.querySelectorAll("#audited-domains-section th[data-key]").forEach((th) => {
       th.dataset.label = th.dataset.label || th.textContent;
       th.textContent = th.dataset.label + (th.dataset.key === sortKey ? (sortDir > 0 ? " ↑" : " ↓") : "");
     });
   }
 
-  document.querySelectorAll("th[data-key]").forEach((th) => th.addEventListener("click", () => {
+  document.querySelectorAll("#audited-domains-section th[data-key]").forEach((th) => th.addEventListener("click", () => {
     if (th.dataset.key === sortKey) sortDir = -sortDir; else { sortKey = th.dataset.key; sortDir = 1; }
-    renderTable();
+    renderDomainsTable();
   }));
-  $("filter").addEventListener("change", renderTable);
-  $("search").addEventListener("input", renderTable);
+  $("filter").addEventListener("change", renderDomainsTable);
+  $("search").addEventListener("input", renderDomainsTable);
 
-  async function loadDashboard() {
+  // Range selector (24h / 7d / 30d)
+  document.querySelectorAll("#fs-range-seg button[data-range]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeRange = btn.dataset.range;
+      document.querySelectorAll("#fs-range-seg button").forEach((b) => b.classList.toggle("on", b === btn));
+      loadOverview(true);
+    });
+  });
+
+  // Manual Refresh button + 10s auto-refresh (paused when tab hidden)
+  const refreshBtn = $("fs-refresh-btn");
+  if (refreshBtn) {
+    refreshBtn.addEventListener("click", async () => {
+      refreshBtn.classList.add("spinning");
+      await loadOverview(false);
+      window.dispatchEvent(new Event("fs:portfolio-changed"));
+      setTimeout(() => refreshBtn.classList.remove("spinning"), 350);
+    });
+  }
+
+  let loadingOv = false;
+  async function loadOverview(spin = false) {
+    if (loadingOv) return;
+    loadingOv = true;
+    if (spin && refreshBtn) refreshBtn.classList.add("spinning");
     try {
-      const resp = await fetch("/api/dashboard");
+      const resp = await fetch("/api/overview?range=" + encodeURIComponent(activeRange));
+      if (!resp.ok) return;
       const data = await resp.json();
-      domains = data.domains || [];
-      renderTiles(data);
-      renderTable();
+      if (!data.error) renderOverview(data);
     } catch (_) {
-      $("error").textContent = "could not load the portfolio from the FailSafe server";
-      $("error").classList.remove("hidden");
+      /* retain last rendered data */
+    } finally {
+      loadingOv = false;
+      if (spin && refreshBtn) refreshBtn.classList.remove("spinning");
     }
   }
 
-  let timer = null;
-  function setLoading(on, n) {
+  // Batch scan form
+  let batchTimer = null;
+  function setBatchLoading(on, n) {
     $("batch-btn").disabled = on; $("domains").disabled = on;
     $("loading").classList.toggle("hidden", !on);
-    clearInterval(timer);
+    clearInterval(batchTimer);
     if (on) {
       const t0 = performance.now();
       $("loading-text").textContent = "scanning " + n + " domain" + (n === 1 ? "" : "s");
-      timer = setInterval(() => $("loading-timer").textContent = ((performance.now() - t0) / 1000).toFixed(1) + "s", 100);
+      batchTimer = setInterval(() => $("loading-timer").textContent = ((performance.now() - t0) / 1000).toFixed(1) + "s", 100);
     }
   }
-
   $("batch-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const text = $("domains").value;
@@ -285,45 +911,66 @@
     if (!n) return;
     $("error").classList.add("hidden");
     $("batch-result").classList.add("hidden");
-    setLoading(true, n);
+    setBatchLoading(true, n);
     try {
       const resp = await fetch("/api/scan/batch", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+        body: JSON.stringify({ text }),
       });
-      let data = null;
-      try { data = await resp.json(); } catch (_) { /* non-JSON */ }
+      const data = await resp.json().catch(() => null);
       if (!data || data.error) {
         $("error").textContent = (data && data.error) || ("server returned HTTP " + resp.status);
         $("error").classList.remove("hidden");
       } else {
         const box = $("batch-result");
-        box.replaceChildren(el("div", "", "Batch: " + data.ok + " of " + data.total + " scanned in " + (data.batch_ms / 1000).toFixed(1) + " s" +
-                                           (data.failed ? ", " + data.failed + " failed" : "")));
-        data.rows.filter((r) => r.error).forEach((r) => box.append(el("div", "st-tx st-SPOOFABLE", "error  " + r.input + ": " + r.error)));
+        box.replaceChildren(el("div", "", `Batch: ${data.ok} of ${data.total} scanned in ${(data.batch_ms / 1000).toFixed(1)} s${data.failed ? ", " + data.failed + " failed" : ""}`));
+        (data.rows || []).filter((r) => r.error).forEach((r) => box.append(el("div", "st-tx st-SPOOFABLE", `error ${r.input}: ${r.error}`)));
         box.classList.remove("hidden");
-        await loadDashboard();
+        await loadOverview(false);
+        window.dispatchEvent(new Event("fs:portfolio-changed"));
       }
     } catch (_) {
       $("error").textContent = "could not reach the FailSafe server";
       $("error").classList.remove("hidden");
     } finally {
-      setLoading(false, 0);
+      setBatchLoading(false, 0);
     }
   });
 
-  loadDashboard();
-  window.addEventListener("fs:portfolio-changed", loadDashboard);
+  // Shared lookalike cell helper for watches table
+  window.fsLookalikeCell = (d) => {
+    const td = el("td", "r");
+    const n = d.lookalikes_mail_ready;
+    const a = el("a", n == null ? "t3" : "");
+    a.href = "/lookalike?domain=" + encodeURIComponent(d.domain);
+    a.addEventListener("click", (ev) => ev.stopPropagation());
+    if (n) a.append(badge(String(n), "warn", false));
+    else a.textContent = n == null ? "—" : "0";
+    td.append(a);
+    return td;
+  };
+
+  loadOverview(false);
+  window.addEventListener("fs:portfolio-changed", () => loadOverview(false));
+  setInterval(() => { if (!document.hidden) loadOverview(false); }, 10000);
 })();
 </script>
 
 <script>
-// Monitored domains: watches table (refreshed every 10 s), countdowns (every 1 s), detail panel with score chart.
+// Monitored domains (scheduled watches): refreshed every 10 s, live countdowns every 1 s, detail drawer.
 (() => {
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
+  const badge = (label, tone, dot = true) => {
+    const s = el("span", "fs-badge " + tone);
+    if (dot) s.append(el("span", "fs-b-dot"));
+    s.append(document.createTextNode(label));
+    return s;
+  };
   const when = (iso) => iso ? iso.replace("T", " ").replace("Z", " UTC") : "";
-  const BANDS = [["SPOOFABLE", 0, 25, "--red-mark"], ["MONITORED_ONLY", 25, 50, "--blue-mark"],
-                 ["PARTIALLY_PROTECTED", 50, 75, "--amber-mark"], ["ENFORCED", 75, 100, "--green-mark"]];
+  const VERDICT_MAP = { SPOOFABLE: ["Spoofable", "danger"], MONITORED_ONLY: ["Monitored", "info"], PARTIALLY_PROTECTED: ["Partial", "warn"], ENFORCED: ["Enforced", "ok"] };
+  const MONO = "'JetBrains Mono', Consolas, monospace";
   let watches = [], clockSkew = 0, selected = null, chart = null, busy = false;
 
   function rel(ms) {
@@ -332,27 +979,27 @@
     return ms >= 0 ? "in " + txt : txt + " ago";
   }
   const serverNow = () => Date.now() - clockSkew;
-
   function showError(msg) { $("watch-error").textContent = msg; $("watch-error").classList.toggle("hidden", !msg); }
 
   async function call(method, url, body) {
-    const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
-    let data = null;
-    try { data = await r.json(); } catch (_) { /* non-JSON */ }
+    const hdrs = body ? { "Content-Type": "application/json" } : {};
+    if (method !== "GET" && method !== "HEAD") hdrs["X-CSRF-Token"] = document.querySelector('meta[name="csrf-token"]')?.content || "";
+    const r = await fetch(url, { method, headers: hdrs, body: body ? JSON.stringify(body) : undefined });
+    const data = await r.json().catch(() => null);
     if (!r.ok || !data || data.error) throw new Error((data && data.error) || ("server returned HTTP " + r.status));
     return data;
   }
 
   function statusCell(w) {
-    if (w.running) return el("span", "fs-tag", "running");
-    if (w.status === "paused") return el("span", "fs-tag st-none", "paused");
+    if (w.running) return badge("Running", "info", true);
+    if (w.status === "paused") return badge("Paused", "neutral", true);
     if (w.status === "failing") {
-      const t = el("span", "fs-tag st-SPOOFABLE", "failing ×" + w.consecutive_failures);
-      t.title = w.last_error || "";
-      return t;
+      const b = badge("Failing ×" + w.consecutive_failures, "danger", true);
+      b.title = w.last_error || "";
+      return b;
     }
-    if (w.status === "ok") return el("span", "fs-tag st-ENFORCED", "ok");
-    return el("span", "fs-tag st-none", "pending");
+    if (w.status === "ok") return badge("Healthy", "ok", true);
+    return badge("Pending", "neutral", true);
   }
 
   function nextText(w) {
@@ -380,197 +1027,60 @@
     $("watch-rows").replaceChildren(...watches.map((w) => {
       const tr = el("tr", "fs-watch-row" + (selected === w.domain ? " on" : ""));
       tr.dataset.domain = w.domain;
-      tr.append(el("td", "t1", w.domain));
-      tr.append(el("td", "t2 fs-sans", w.label || ""));
-      tr.append(el("td", "t2", w.interval_label));
-      const v = el("td");
-      if (w.verdict) v.append(el("span", "fs-tag solid st-" + w.verdict, w.verdict));
-      else v.append(el("span", "t3", "not scanned"));
-      tr.append(v);
-      const sc = el("td", "r");
+      const dTd = el("td", "mono t1", w.domain); dTd.style.fontWeight = "600";
+      tr.append(dTd, el("td", "t2 fs-sans", w.label || "—"), el("td", "t2", w.interval_label));
+      const vTd = el("td");
+      if (w.verdict && VERDICT_MAP[w.verdict]) vTd.append(badge(VERDICT_MAP[w.verdict][0], VERDICT_MAP[w.verdict][1], true));
+      else vTd.append(el("span", "t3", "not scanned"));
+      tr.append(vTd);
+      const sc = el("td", "r mono");
       if (w.score != null) sc.append(el("b", "st-tx st-" + w.verdict, w.score));
       tr.append(sc);
       tr.append(window.fsLookalikeCell(w));
       const last = el("td", "t2", w.last_run_at ? rel(Date.parse(w.last_run_at) - serverNow()) : "never");
       last.title = when(w.last_run_at);
       tr.append(last);
-      const next = el("td", "t1 fs-next", nextText(w));
+      const next = el("td", "t2 fs-next", nextText(w));
       next.title = when(w.next_run_at);
       tr.append(next);
-      const st = el("td");
-      st.append(statusCell(w));
-      tr.append(st);
-      const act = el("td", "fs-actions");
-      const path = "/api/watches/" + encodeURIComponent(w.domain);
-      act.append(actionButton("Run now", async () => {
-        await call("POST", path + "/run");
-        window.dispatchEvent(new Event("fs:events-changed"));
-        window.dispatchEvent(new Event("fs:portfolio-changed"));
-        if (selected === w.domain) openDetail(w.domain);
-      }));
-      act.append(actionButton(w.enabled ? "Pause" : "Resume", () => call("PATCH", path, { enabled: !w.enabled })));
-      const lk = el("label", "fs-check sm");
-      lk.title = "Also watch lookalike domains of " + w.domain;
-      const box = el("input");
-      box.type = "checkbox"; box.checked = !!w.lookalikes_enabled;
-      lk.addEventListener("click", (ev) => ev.stopPropagation());
+      const st = el("td"); st.append(statusCell(w)); tr.append(st);
+
+      const act = el("td");
+      const wrap = el("div", "fs-actions");
+      const laChk = el("label", "fs-check sm");
+      laChk.title = "Check lookalike domains on this watch";
+      const box = el("input"); box.type = "checkbox"; box.checked = !!w.lookalikes_enabled;
+      laChk.addEventListener("click", (ev) => ev.stopPropagation());
       box.addEventListener("change", async () => {
         box.disabled = true;
-        try { await call("PATCH", path, { lookalikes_enabled: box.checked }); showError(""); }
-        catch (e) { showError(e.message); }
+        try {
+          await call("PATCH", "/api/watches/" + encodeURIComponent(w.domain), { lookalikes_enabled: box.checked });
+          showError("");
+        } catch (e) { showError(e.message); box.checked = !box.checked; }
         finally { box.disabled = false; await load(); }
       });
-      lk.append(box, document.createTextNode(" lookalikes"));
-      act.append(lk);
-      act.append(actionButton("Remove", async () => {
-        if (!window.confirm("Stop watching " + w.domain + "? Its scan history is kept.")) return;
-        await call("DELETE", path);
-        if (selected === w.domain) closeDetail();
-      }));
+      laChk.append(box, document.createTextNode("Lookalikes"));
+      wrap.append(
+        laChk,
+        actionButton("Run now", async () => {
+          const r = await call("POST", "/api/watches/" + encodeURIComponent(w.domain) + "/run");
+          if (r.run_error) showError(w.domain + ": " + r.run_error);
+          window.dispatchEvent(new Event("fs:portfolio-changed"));
+          if (selected === w.domain) await loadDetail(w.domain);
+        }),
+        actionButton(w.enabled ? "Pause" : "Resume", () =>
+          call("PATCH", "/api/watches/" + encodeURIComponent(w.domain), { enabled: !w.enabled })),
+        actionButton("Remove", async () => {
+          await call("DELETE", "/api/watches/" + encodeURIComponent(w.domain));
+          if (selected === w.domain) closeDetail();
+          window.dispatchEvent(new Event("fs:portfolio-changed"));
+        }),
+      );
+      act.append(wrap);
       tr.append(act);
-      tr.addEventListener("click", () => openDetail(w.domain));
+      tr.addEventListener("click", () => { if (selected === w.domain) closeDetail(); else openDetail(w.domain); });
       return tr;
     }));
-  }
-
-  function tickCountdowns() {
-    document.querySelectorAll("#watch-rows tr").forEach((tr) => {
-      const w = watches.find((x) => x.domain === tr.dataset.domain);
-      const cell = tr.querySelector(".fs-next");
-      if (w && cell) cell.textContent = nextText(w);
-    });
-  }
-
-  function fillIntervals(options) {
-    const sel = $("watch-interval");
-    if (sel.options.length) return;
-    options.forEach((o) => {
-      const opt = el("option", "", o.env_default ? o.label : "every " + o.label);
-      opt.value = o.seconds;
-      sel.append(opt);
-    });
-    sel.value = "86400";
-    if (!sel.value) sel.selectedIndex = 0;
-  }
-
-  async function load() {
-    if (busy) return;
-    busy = true;
-    try {
-      const data = await call("GET", "/api/watches");
-      clockSkew = Date.now() - Date.parse(data.now);
-      watches = data.watches;
-      fillIntervals(data.intervals);
-      const mon = data.monitor || {};
-      $("watch-meta").textContent = watches.length + " watched · " + (mon.enabled
-        ? "scheduler checks every " + mon.tick_seconds + " s" + (mon.offline ? " · cached data" : "")
-        : "scheduler off" + (mon.reason ? " (" + mon.reason + ")" : ""));
-      render();
-    } catch (e) {
-      $("watch-meta").textContent = "could not load watches: " + e.message;
-    } finally { busy = false; }
-  }
-
-  $("watch-form").addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const domain = $("watch-domain").value.trim();
-    if (!domain) return;
-    $("watch-add").disabled = true;
-    try {
-      await call("POST", "/api/watches", { domain, label: $("watch-label").value, interval_seconds: Number($("watch-interval").value),
-                                           lookalikes_enabled: $("watch-lookalikes").checked });
-      $("watch-domain").value = ""; $("watch-label").value = ""; $("watch-lookalikes").checked = false;
-      showError("");
-    } catch (e) { showError(e.message); }
-    finally { $("watch-add").disabled = false; await load(); }
-  });
-
-  // ---- detail panel
-  const bandsPlugin = {
-    id: "fsBands",
-    beforeDatasetsDraw(c) {
-      const { ctx, chartArea: a, scales: { y } } = c;
-      const css = getComputedStyle(document.documentElement);
-      ctx.save();
-      BANDS.forEach(([name, lo, hi, varName]) => {
-        const top = y.getPixelForValue(hi), bottom = y.getPixelForValue(lo);
-        ctx.fillStyle = css.getPropertyValue(varName).trim() + "2e";
-        ctx.fillRect(a.left, top, a.right - a.left, bottom - top);
-        ctx.fillStyle = css.getPropertyValue("--tx-3").trim();
-        ctx.font = "10px " + css.getPropertyValue("--mono");
-        ctx.textAlign = "right";
-        ctx.fillText(name, a.right - 6, top + 12);
-      });
-      ctx.restore();
-    },
-  };
-
-  function drawChart(scans) {
-    const css = getComputedStyle(document.documentElement);
-    const pts = scans.filter((s) => s.score != null);
-    const labels = scans.map((s) => s.scanned_at.slice(5, 19).replace("T", " "));
-    const data = scans.map((s) => s.score);
-    if (chart) chart.destroy();
-    if (!window.Chart) { $("wd-chart-note").textContent = "chart library not loaded"; return; }
-    chart = new Chart($("wd-chart"), {
-      type: "line",
-      data: { labels, datasets: [{ data, stepped: "before", spanGaps: true, borderColor: css.getPropertyValue("--accent").trim(),
-                                   borderWidth: 2, pointRadius: 3, pointBackgroundColor: css.getPropertyValue("--tx").trim() }] },
-      options: {
-        animation: false, maintainAspectRatio: false,
-        plugins: { legend: { display: false }, tooltip: { callbacks: {
-          label: (it) => { const s = scans[it.dataIndex]; return "score " + s.score + " · " + s.verdict + " · " + (s.policy || "") + (s.seeded ? " · seeded demo" : ""); } } } },
-        scales: {
-          y: { min: 0, max: 100, ticks: { stepSize: 25, color: css.getPropertyValue("--tx-3").trim(), font: { family: css.getPropertyValue("--mono") } },
-               grid: { color: css.getPropertyValue("--line").trim() } },
-          x: { ticks: { color: css.getPropertyValue("--tx-3").trim(), maxRotation: 0, autoSkip: true, maxTicksLimit: 8,
-                        font: { family: css.getPropertyValue("--mono"), size: 10 } }, grid: { display: false } },
-        },
-      },
-      plugins: [bandsPlugin],
-    });
-    const failed = scans.length - pts.length;
-    $("wd-chart-note").textContent = pts.length + " scored scans" + (failed ? " · " + failed + " failed scans not plotted" : "") +
-      " · bands: SPOOFABLE 0-24, MONITORED 25-49, PARTIAL 50-74, ENFORCED 75-100";
-  }
-
-  function renderEvents(events) {
-    events.sort((a, b) => (!!a.acknowledged_at - !!b.acknowledged_at) || b.detected_at.localeCompare(a.detected_at));
-    $("wd-ev-count").textContent = events.filter((e) => !e.acknowledged_at).length + " unacknowledged · " + events.length + " total";
-    $("wd-events").replaceChildren(...(events.length ? events.map((e) => {
-      const row = el("div", "fs-watch-ev" + (e.acknowledged_at ? " acked" : ""));
-      row.append(el("span", "fs-sev sev-" + e.severity, e.severity));
-      const body = el("div");
-      const d = el("div", "fs-sans t1", e.description);
-      if (e.seeded) { const s = el("span", "fs-tag", "seeded demo data"); s.style.cssText = "--st:var(--accent);margin-left:6px"; d.append(s); }
-      body.append(d);
-      body.append(el("div", "t3", when(e.detected_at) + (e.acknowledged_at ? " · acknowledged " + when(e.acknowledged_at) : "")));
-      row.append(body);
-      if (!e.acknowledged_at) {
-        const b = el("button", "fs-btn sm", "Acknowledge");
-        b.type = "button";
-        b.addEventListener("click", async () => {
-          b.disabled = true;
-          try { await call("POST", "/api/events/" + e.id + "/ack"); window.dispatchEvent(new Event("fs:events-changed")); await openDetail(selected); }
-          catch (err) { showError(err.message); b.disabled = false; }
-        });
-        row.append(b);
-      } else row.append(el("span", "t3", "ack"));
-      return row;
-    }) : [el("div", "t3", "No change events for this domain yet.")]));
-  }
-
-  async function openDetail(domain) {
-    selected = domain;
-    render();
-    $("watch-detail").classList.remove("hidden");
-    $("wd-title").textContent = domain + " · score over time";
-    try {
-      const h = await call("GET", "/api/watches/" + encodeURIComponent(domain) + "/history");
-      if (selected !== domain) return;
-      drawChart(h.scans);
-      renderEvents(h.events);
-    } catch (e) { showError(e.message); }
   }
 
   function closeDetail() {
@@ -579,14 +1089,143 @@
     if (chart) { chart.destroy(); chart = null; }
     render();
   }
-  $("wd-close").addEventListener("click", closeDetail);
+  async function openDetail(domain) {
+    selected = domain;
+    $("watch-detail").classList.remove("hidden");
+    $("wd-title").textContent = domain + " · score history";
+    render();
+    await loadDetail(domain);
+  }
+  async function loadDetail(domain) {
+    try {
+      const data = await call("GET", "/api/watches/" + encodeURIComponent(domain) + "/history?limit=200");
+      if (selected !== domain) return;
+      drawChart(data.scans || []);
+      renderEvents(data.events || []);
+    } catch (e) { showError(e.message); }
+  }
+  function drawChart(scans) {
+    const pts = scans.filter((s) => s.score != null && !s.error);
+    const seeded = pts.some((s) => s.seeded);
+    $("wd-chart-note").textContent = pts.length
+      ? `${pts.length} scan${pts.length === 1 ? "" : "s"}${seeded ? " · includes seeded baseline" : ""}`
+      : "No successful scans yet.";
+    if (chart) { chart.destroy(); chart = null; }
+    if (!pts.length || typeof Chart === "undefined") return;
+    const canvas = $("wd-chart");
+    const ctx = canvas.getContext("2d");
+    const grad = ctx.createLinearGradient(0, 0, 0, 220);
+    grad.addColorStop(0.0, "rgba(56, 189, 248, 0.28)");
+    grad.addColorStop(1.0, "rgba(30, 58, 138, 0.0)");
+    chart = new Chart(canvas, {
+      type: "line",
+      data: {
+        labels: pts.map((s) => when(s.scanned_at)),
+        datasets: [{
+          data: pts.map((s) => s.score),
+          stepped: "before", borderColor: "#3B82F6", backgroundColor: grad, fill: true, borderWidth: 2.2,
+          pointRadius: 3, pointBackgroundColor: "#38BDF8",
+        }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: "#7B8FA8", maxTicksLimit: 6, font: { family: MONO, size: 10 } }, grid: { display: false } },
+          y: { min: 0, max: 100, ticks: { stepSize: 25, color: "#7B8FA8", font: { family: MONO, size: 10 } }, grid: { color: "#1E293B" } },
+        },
+      },
+    });
+  }
+  function renderEvents(events) {
+    const unack = events.filter((e) => !e.acknowledged_at).length;
+    $("wd-ev-count").textContent = events.length ? `${events.length} (${unack} unack)` : "none";
+    $("wd-events").replaceChildren(...(events.length ? events.map((ev) => {
+      const row = el("div", "fs-watch-ev" + (ev.acknowledged_at ? " acked" : ""));
+      const tone = ev.severity === "critical" ? "danger" : (ev.severity === "high" ? "high" : (ev.severity === "medium" ? "warn" : "info"));
+      row.append(badge(ev.severity.charAt(0).toUpperCase() + ev.severity.slice(1), tone, true));
+      const mid = el("div");
+      mid.append(el("div", "t1 fs-sans", ev.description));
+      const sub = el("div", "t3", when(ev.detected_at));
+      sub.style.fontSize = "11px";
+      mid.append(sub);
+      row.append(mid);
+      const act = el("div");
+      if (!ev.acknowledged_at) {
+        const b = el("button", "fs-btn sm", "Ack"); b.type = "button";
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          try {
+            await call("POST", "/api/events/" + ev.id + "/ack");
+            window.dispatchEvent(new Event("fs:portfolio-changed"));
+            await loadDetail(selected);
+          } catch (e) { showError(e.message); b.disabled = false; }
+        });
+        act.append(b);
+      } else {
+        act.append(badge("Acked", "neutral", false));
+      }
+      row.append(act);
+      return row;
+    }) : [el("p", "prose", "No change events recorded for this domain yet.")]));
+  }
 
+  let intervalsLoaded = false;
+  async function load() {
+    if (busy) return;
+    busy = true;
+    try {
+      const data = await call("GET", "/api/watches");
+      if (data.now) clockSkew = Date.now() - Date.parse(data.now);
+      watches = data.watches || [];
+      if (!intervalsLoaded && data.intervals) {
+        intervalsLoaded = true;
+        const sel = $("watch-interval");
+        const opts = [el("option", "", `default (${data.default_interval_seconds} s)`)];
+        opts[0].value = "";
+        data.intervals.forEach((o) => { const opt = el("option", "", o.label); opt.value = String(o.seconds); opts.push(opt); });
+        sel.replaceChildren(...opts);
+      }
+      const mon = data.monitor || {};
+      $("watch-meta").textContent = `${watches.length} watched · ` + (mon.enabled ? `scheduler every ${mon.interval_seconds} s` : "scheduler off");
+      render();
+    } catch (e) {
+      $("watch-meta").textContent = "could not load watches";
+      showError(e.message);
+    } finally { busy = false; }
+  }
+
+  $("watch-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const domain = $("watch-domain").value.trim();
+    if (!domain) return;
+    const rawInt = $("watch-interval").value;
+    $("watch-add").disabled = true;
+    try {
+      await call("POST", "/api/watches", {
+        domain,
+        label: $("watch-label").value.trim() || null,
+        interval_seconds: rawInt ? Number(rawInt) : null,
+        lookalikes_enabled: $("watch-lookalikes").checked,
+      });
+      $("watch-domain").value = ""; $("watch-label").value = ""; $("watch-lookalikes").checked = false;
+      showError("");
+      await load();
+      window.dispatchEvent(new Event("fs:portfolio-changed"));
+    } catch (e) { showError(e.message); }
+    finally { $("watch-add").disabled = false; }
+  });
+
+  $("wd-close").addEventListener("click", closeDetail);
   load();
-  if (location.hash.startsWith("#watch=")) openDetail(decodeURIComponent(location.hash.slice(7)));   // deep link
-  setInterval(load, 10000);
-  setInterval(tickCountdowns, 1000);
-  // A new run may add scans/events for the open domain: refresh the detail with the table.
-  setInterval(() => { if (selected) openDetail(selected); }, 10000);
+  setInterval(() => { if (!document.hidden) load(); }, 10000);
+  setInterval(() => {
+    document.querySelectorAll(".fs-watch-row").forEach((tr) => {
+      const w = watches.find((x) => x.domain === tr.dataset.domain);
+      const cell = tr.querySelector(".fs-next");
+      if (w && cell) cell.textContent = nextText(w);
+    });
+  }, 1000);
 })();
 </script>
 </body>

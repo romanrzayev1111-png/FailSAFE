@@ -86,6 +86,9 @@ def analyze_spf(domain: str, lookup: TxtLookup) -> dict:
         "uses_ptr": False,
         "ptr_domains": [],
         "failed_includes": [],
+        "syntax_errors": [],
+        "broad_cidrs": [],
+        "include_plus_all": [],
         "tree": None,
         "issues": [],
         "error": None,
@@ -124,24 +127,36 @@ def _walk(domain, record, depth, path, lookup, state, result):
     """Evaluate one record. Returns (node, effective_all_qualifier, all_source_domain)."""
     parsed = parse_spf_record(record)
     node = {"domain": domain, "record": record, "lookups": 0, "children": [], "issues": list(parsed["issues"])}
+    for iss in parsed["issues"]:
+        if "(permerror)" in iss:
+            result["syntax_errors"].append(f"{domain}: {iss}")
     if parsed["error"]:
         node["issues"].append(parsed["error"])
+        result["syntax_errors"].append(f"{domain}: {parsed['error']}")
         return node, None, None
 
     own_all = None
     for mech in parsed["mechanisms"]:
-        name, value = mech["name"], mech["value"]
+        name, value, qual = mech["name"], mech["value"], mech["qualifier"]
         if name in LOOKUP_MECHANISMS:
             state["count"] += 1
             node["lookups"] += 1
+        if name in ("ip4", "ip6") and qual == "+" and value and "/" in value:
+            _, _, cidr = value.partition("/")
+            if cidr.isdigit():
+                pfx = int(cidr)
+                if (name == "ip4" and 0 <= pfx <= 8) or (name == "ip6" and 0 <= pfx <= 15):
+                    result["broad_cidrs"].append(f"{domain}: {name}:{value}")
         if name == "ptr":
             result["ptr_domains"].append(domain)
         elif name == "all" and own_all is None:
-            own_all = mech["qualifier"]
+            own_all = qual
         elif name == "include":
             child = _follow(domain, value, "include", depth, path, lookup, state, result)
             if child:
                 node["children"].append(child[0])
+                if qual == "+" and child[1] == "+":
+                    result["include_plus_all"].append(f"{domain}: include:{value} -> +all")
 
     eff_all, eff_src = (own_all, domain) if own_all else (None, None)
     redirect = parsed["modifiers"].get("redirect")

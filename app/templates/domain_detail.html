@@ -1,0 +1,1108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{{ domain }} — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+  <script src="/static/vendor/chart.umd.min.js" defer></script>
+</head>
+<body>
+{% set active = 'domains' %}
+{% set crumb = 'Domains' %}
+{% set crumb_href = '/domains' %}
+{% set crumb_sub = domain %}
+{% include "_shell_open.html" %}
+
+{% set uperms = user_permissions or [] %}
+<main class="fs-page tpl-reading has-tables" data-domain="{{ domain }}" data-initial-tab="{{ active_tab }}"
+  data-can-validate="{{ '1' if 'validation.run' in uperms else '0' }}"
+  data-can-export="{{ '1' if 'report.export' in uperms else '0' }}">
+  {% if error %}
+  <div class="tpl-reading-grid">
+    <div class="tpl-reading-main">
+      <div class="page-bar">
+        <div class="page-bar-left">
+          <h1 class="page-title">{{ domain }}</h1>
+          <span class="badge coral"><span class="dot"></span>Scan error</span>
+        </div>
+      </div>
+      <div class="fs-error" role="alert">{{ error }}</div>
+    </div>
+    <aside class="tpl-reading-rail no-print">
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Quick actions</h2></div>
+        <div class="rail-actions">
+          <a href="/domains" class="btn primary">Back to Domains</a>
+          <a href="/" class="btn">Overview</a>
+        </div>
+      </section>
+    </aside>
+  </div>
+  {% else %}
+  {% set d_tone = decision.verdict_tone %}
+  {% set la_mail_cnt = (la_panel.mail if la_panel is defined and la_panel else 0) %}
+
+  <div class="tpl-reading-grid">
+    <div class="tpl-reading-main">
+      <!-- Page Header -->
+      <div class="page-bar">
+        <div class="page-bar-left">
+          <h1 class="page-title">{{ domain }}</h1>
+          {% if domain_meta and domain_meta.seeded_demo %}
+          <span class="badge neutral" title="Seeded offline demo domain — not live DNS ownership">Demo-verified (seeded)</span>
+          {% endif %}
+          <span class="badge {{ d_tone }}"><span class="dot"></span>{{ decision.verdict_label }}</span>
+          {% if decision.score is not none %}
+          <span class="score-sq {{ d_tone }}" title="Posture score {{ decision.score }} / 100">{{ decision.score }}</span>
+          {% endif %}
+          <span class="cap-12">
+            {% if watch %}Watch {{ 'running' if watch.enabled else 'paused' }} · {% endif %}
+            {% if verdict.offline and verdict.cached_at %}Snapshot {{ verdict.cached_at[:16]|replace('T', ' ') }} UTC{% elif scanned_at %}Scanned {{ scanned_at[:16]|replace('T', ' ') }} UTC{% endif %}
+          </span>
+        </div>
+      </div>
+
+      <!-- 6 Sub-tabs -->
+      <nav class="subtabs" aria-label="Domain sections" role="tablist">
+        <button type="button" class="subtab{{ ' active' if active_tab == 'posture' }}" data-tab="posture" role="tab">Posture</button>
+        <button type="button" class="subtab{{ ' active' if active_tab == 'spoof' }}" data-tab="spoof" role="tab">Spoof proof</button>
+        <button type="button" class="subtab{{ ' active' if active_tab == 'senders' }}" data-tab="senders" role="tab">Senders</button>
+        <button type="button" class="subtab{{ ' active' if active_tab == 'roadmap' }}" data-tab="roadmap" role="tab">Roadmap</button>
+        <button type="button" class="subtab{{ ' active' if active_tab == 'lookalikes' }}" data-tab="lookalikes" role="tab">
+          Lookalikes{% if la_mail_cnt %} <span class="count-pill">{{ la_mail_cnt }}</span>{% endif %}
+        </button>
+        <button type="button" class="subtab{{ ' active' if active_tab == 'history' }}" data-tab="history" role="tab">
+          History{% if unack_dom_events %} <span class="count-pill" id="tab-hist-cnt">{{ unack_dom_events }}</span>{% endif %}
+        </button>
+      </nav>
+
+      <!-- ================================================================ TAB 1: POSTURE -->
+      <div class="tab-pane{{ ' hidden' if active_tab != 'posture' }}" id="pane-posture" role="tabpanel">
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <!-- Plain-language headline + Immediate DNS fix -->
+          <section id="sec-headline" class="panel panel-pad" style="border-left:3px solid var(--{{ d_tone }});display:flex;flex-direction:column;gap:12px">
+            <div>
+              <h2 style="font-size:16.5px;font-weight:600;margin:0">{{ headline }}</h2>
+              <p class="body-14 tx-2" style="margin-top:5px">{{ verdict.summary }}</p>
+            </div>
+            {% if first_fix %}
+            <div style="display:flex;flex-direction:column;gap:6px;min-width:0;padding-top:8px;border-top:1px solid var(--divider-soft)">
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+                <span style="font-size:12.5px;font-weight:600">Recommended next DNS change</span>
+                <button type="button" class="link" style="background:none;border:0;padding:0" data-jump-tab="roadmap">Open 4-phase roadmap</button>
+              </div>
+              <div class="rec-box">
+                <code title="{{ first_fix.name }} {{ first_fix.type }} {{ first_fix.value }}">{{ first_fix.name }} &nbsp;{{ first_fix.type }}&nbsp; {{ first_fix.value }}</code>
+                <button type="button" class="btn sm copy-btn" data-copy="{{ first_fix.value }}">Copy</button>
+              </div>
+            </div>
+            {% else %}
+            <div class="cap-12">No immediate DNS record changes required — keep monitoring aggregate reports.</div>
+            {% endif %}
+          </section>
+
+          <!-- Separate operational indicator: Ready for p=reject? -->
+          {% set rr = decision.reject_readiness %}
+          {% set rr_tone = 'sage' if rr.status in ('already_reject', 'ready') else 'mustard' %}
+          <section id="sec-readiness" class="panel panel-pad" style="display:flex;flex-direction:column;gap:8px">
+            <div class="panel-head" style="margin-bottom:0">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <h2 class="panel-title">Ready for p=reject?</h2>
+                <span class="badge {{ rr_tone }}"><span class="dot"></span>{{ rr.label }}</span>
+              </div>
+              <span class="cap-12">Operational readiness · separate from Protection verdict</span>
+            </div>
+            {% if rr.status == 'already_reject' %}
+            <p class="body-14 tx-2" style="margin:0">This domain already enforces <span class="mono">p=reject</span> at <span class="mono">100%</span> with no active SPF faults.</p>
+            {% elif rr.status == 'ready' %}
+            <p class="body-14 tx-2" style="margin:0">SPF, DKIM, and uploaded DMARC aggregate (RUA) reports show all legitimate sending sources pass alignment — safe to tighten DMARC to <span class="mono">p=reject</span>.</p>
+            {% else %}
+            <p class="body-14 tx-2" style="margin:0">Moving to <span class="mono">p=reject</span> before resolving the items below could disrupt legitimate mail:</p>
+            <ul class="body-14 tx-2" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px">
+              {% for r_why in rr.reasons %}
+              <li>{{ r_why }}</li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+          </section>
+
+          <!-- Independent Stage 3 card: Sender reputation -->
+          {% if reputation %}
+          {% set rep_tone = 'sage' if reputation.rating == 'GOOD' else ('mustard' if reputation.rating == 'FAIR' else ('coral' if reputation.rating == 'AT_RISK' else 'neutral')) %}
+          <section id="sec-reputation" class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+            <div class="panel-head" style="margin-bottom:0;flex-wrap:wrap;gap:8px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <h2 class="panel-title">Sender reputation</h2>
+                <span class="badge {{ rep_tone }}"><span class="dot"></span>{{ reputation.label }}</span>
+                {% if reputation.has_sample_data %}
+                <span class="badge mustard">Sample data — not a real feed</span>
+                {% endif %}
+              </div>
+              <span class="cap-12">Deliverability &amp; infrastructure signals · never alters Protection verdict</span>
+            </div>
+            <p class="body-14 tx-2" style="margin:0">{{ reputation.summary }}</p>
+            <div class="table-wrap" style="border-bottom:0">
+              <table class="qtbl">
+                <colgroup>
+                  <col style="width:24%">
+                  <col style="width:14%">
+                  <col style="width:40%">
+                  <col style="width:22%">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>Signal</th>
+                    <th>Rating</th>
+                    <th>Finding</th>
+                    <th>Source &amp; timestamp</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for sig in reputation.signals %}
+                  {% set sig_tone = 'sage' if sig.status == 'GOOD' else ('mustard' if sig.status == 'FAIR' else ('coral' if sig.status == 'AT_RISK' else 'neutral')) %}
+                  <tr>
+                    <td>
+                      <div style="display:flex;flex-direction:column;gap:2px;min-width:0">
+                        <span class="trunc" style="font-weight:600" title="{{ sig.title }}">{{ sig.title }}</span>
+                        {% if sig.is_sample %}
+                        <span class="badge mustard" style="font-size:10px;padding:0 5px;height:16px;line-height:14px">Sample data — not a real feed</span>
+                        {% endif %}
+                      </div>
+                    </td>
+                    <td><span class="badge {{ sig_tone }}"><span class="dot"></span>{{ sig.label }}</span></td>
+                    <td><span class="tx-2" style="display:block;white-space:normal;line-height:1.35">{{ sig.summary }}</span></td>
+                    <td>
+                      <span class="mono cap-12 trunc" title="{{ sig.source }} · {{ sig.checked_at }}">{{ sig.source }}</span>
+                      <span class="mono cap-12 tx-3 trunc">{{ sig.checked_at }}</span>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            <div class="cap-12 tx-3">{{ reputation.spamhaus_note }}</div>
+          </section>
+          {% endif %}
+
+          <!-- IOCtopus-inspired panel: How this verdict was decided -->
+          <section id="sec-decision" class="panel panel-pad">
+            <div class="panel-head">
+              <h2 class="panel-title">How this verdict was decided</h2>
+              <a href="/how-verdicts-work" class="link">How verdicts work</a>
+            </div>
+
+            <div class="cap-12" style="margin-bottom:6px">1. Rule order (decision tree — first matching branch picks the verdict band)</div>
+            <div class="rule-list">
+              {% for r in decision.rules %}
+              <div class="rule-row{{ ' decided ' ~ r.tone if r.decided }}">
+                <span class="badge {{ r.badge_tone }}">
+                  {% if r.badge_tone != 'neutral' %}<span class="dot"></span>{% endif %}{{ r.badge_label }}
+                </span>
+                <span class="{{ 'tx-2' if r.status == 'skip' else '' }}">
+                  {% if r.decided %}<strong>{{ r.text }}</strong>{% else %}{{ r.text }}{% endif %}
+                </span>
+                <span class="mono cap-12" {% if r.decided %}style="color:var(--{{ r.tone }}-tx);font-weight:600"{% endif %}>{{ r.right }}</span>
+              </div>
+              {% endfor %}
+            </div>
+
+            <div class="contrib-list">
+              <div class="cap-12">2. Score within band (<span class="mono">clamp(band_top − severity_penalties, {{ decision.band_low }}, {{ decision.band_high }})</span>)</div>
+              <div class="contrib-row">
+                <span class="tx-2">{{ decision.verdict_label }} band ceiling</span>
+                <div class="contrib-track"><div class="contrib-fill" style="width:100%;background:var(--neutral);opacity:.45"></div></div>
+                <span class="r mono">{{ decision.band_high }}</span>
+              </div>
+              {% for p in decision.penalties %}
+              <div class="contrib-row">
+                <span class="{{ 'tx-2' if not p.penalty }}" title="{{ p.severity }} · {{ p.code }}">{{ p.severity }} · <span class="mono">{{ p.code }}</span></span>
+                <div class="contrib-track"><div class="contrib-fill" style="width:{{ p.bar_pct }}%;background:var(--{{ p.tone }})"></div></div>
+                <span class="r mono"{% if p.penalty %} style="color:var(--{{ p.tone }}-tx)"{% else %} style="color:var(--tx-3)"{% endif %}>{{ '−' ~ p.penalty if p.penalty else '0' }}</span>
+              </div>
+              {% endfor %}
+              <div class="contrib-row" style="padding-top:6px;border-top:1px solid var(--divider-soft);font-weight:600">
+                <span>Posture score</span>
+                <div class="contrib-track"><div class="contrib-fill" style="width:{{ decision.score_bar_pct }}%;background:var(--{{ d_tone }})"></div></div>
+                <span class="r mono" style="color:var(--{{ d_tone }}-tx)">{{ decision.score }} / 100</span>
+              </div>
+            </div>
+
+            <div class="bands-wrap">
+              <div style="display:flex;justify-content:space-between;align-items:baseline">
+                <span class="cap-12">Verdict bands</span>
+                <span class="cap-12">{{ domain }} lands at <strong class="mono" style="color:var(--tx)">{{ decision.score }}</strong> ({{ decision.verdict_label }})</span>
+              </div>
+              <div class="bands-bar">
+                <span style="background:var(--coral);{{ '' if decision.verdict == 'SPOOFABLE' else 'opacity:.52' }}"></span>
+                <span style="background:var(--sblue);{{ '' if decision.verdict == 'MONITORING' else 'opacity:.52' }}"></span>
+                <span style="background:var(--mustard);{{ '' if decision.verdict == 'WEAK_ENFORCEMENT' else 'opacity:.52' }}"></span>
+                <span style="background:var(--teal);{{ '' if decision.verdict == 'PROTECTED_QUARANTINE' else 'opacity:.52' }}"></span>
+                <span style="background:var(--sage);{{ '' if decision.verdict == 'PROTECTED_REJECT' else 'opacity:.52' }}"></span>
+                {% if decision.score is not none %}
+                <div class="band-marker" style="left:{{ decision.score }}%"><i></i></div>
+                {% endif %}
+              </div>
+              <div class="bands-labels">
+                <div><span class="mono">0–24</span><strong>Spoofable</strong></div>
+                <div><span class="mono">25–49</span><strong>Monitoring</strong></div>
+                <div><span class="mono">50–69</span><strong>Weak enf.</strong></div>
+                <div><span class="mono">70–89</span><strong>Protected · q</strong></div>
+                <div><span class="mono">90–100</span><strong>Protected · r</strong></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Findings table -->
+          <section id="sec-findings" style="display:flex;flex-direction:column;gap:8px">
+            <div class="queue-bar">
+              <div class="queue-bar-left">
+                <h2 class="panel-title">Findings</h2>
+                <span class="count-pill">{{ verdict.reason_chain|length }}</span>
+              </div>
+              <span class="cap-12">Ordered by severity</span>
+            </div>
+            <div class="table-wrap">
+              <table class="qtbl">
+                <colgroup>
+                  <col style="width:12%">
+                  <col style="width:32%">
+                  <col style="width:9%">
+                  <col style="width:23%">
+                  <col style="width:24%">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>Urgency</th>
+                    <th>Finding</th>
+                    <th class="r">Penalty</th>
+                    <th>DNS evidence</th>
+                    <th>Recommended fix</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% set urg_cls_map = {'critical': 'crit', 'high': 'high', 'medium': 'med', 'low': 'low', 'info': 'info'} %}
+                  {% for f in verdict.reason_chain %}
+                  {% set pen = penalty_map.get(f.severity, 0) %}
+                  <tr>
+                    <td><span class="urg {{ urg_cls_map.get(f.severity, 'info') }}"><i></i>{{ f.severity|capitalize }}</span></td>
+                    <td>
+                      <div style="font-weight:600">{{ f.title }}</div>
+                      <div class="mono cap-12">{{ f.code }}{% if f.drives_verdict %} · drives verdict{% endif %}</div>
+                    </td>
+                    <td class="r mono tx-2">{{ '−' ~ pen if pen else '0' }}</td>
+                    <td><span class="mono tx-2 trunc" title="{{ f.evidence }}">{{ f.evidence }}</span></td>
+                    <td class="tx-2">{{ f.fix }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Published DNS records -->
+          {% set spf = scan.spf or {} %}
+          {% set dmarc = scan.dmarc or {} %}
+          {% set dkim = scan.dkim or {} %}
+          {% set mx = scan.mx or {} %}
+          {% set mta = scan.mta_sts or {} %}
+          <section id="sec-records" style="display:flex;flex-direction:column;gap:8px">
+            <div class="queue-bar">
+              <div class="queue-bar-left">
+                <h2 class="panel-title">Published DNS records</h2>
+                <span class="count-pill">5</span>
+              </div>
+              <span class="cap-12">Passive public DNS lookup</span>
+            </div>
+            <div class="table-wrap">
+              <table class="qtbl">
+                <colgroup>
+                  <col style="width:13%">
+                  <col style="width:47%">
+                  <col style="width:25%">
+                  <col style="width:15%">
+                </colgroup>
+                <thead>
+                  <tr><th>Protocol</th><th>Record</th><th>Interpretation</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style="font-weight:600">DMARC</td>
+                    <td><span class="mono trunc" title="{{ dmarc.record or 'Not published' }}">{{ dmarc.record or 'No _dmarc TXT record' }}</span></td>
+                    <td class="tx-2">{% if dmarc.found %}Policy {{ dmarc.effective_policy }} · {{ 'rua configured' if dmarc.rua else 'no reporting' }}{% else %}Missing DMARC record{% endif %}</td>
+                    <td>
+                      {% if not dmarc.found or dmarc.effective_policy == 'none' %}
+                      <span class="badge {{ 'sblue' if dmarc.rua else 'coral' }}"><span class="dot"></span>{{ 'Monitor only' if dmarc.rua else 'Unenforced' }}</span>
+                      {% elif dmarc.effective_policy == 'quarantine' %}
+                      <span class="badge mustard"><span class="dot"></span>Quarantine</span>
+                      {% else %}
+                      <span class="badge sage"><span class="dot"></span>Enforced</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:600">SPF</td>
+                    <td><span class="mono trunc" title="{{ spf.record or 'Not published' }}">{{ spf.record or 'No v=spf1 TXT record' }}</span></td>
+                    <td class="tx-2">{% if spf.found %}{{ spf.lookup_count }} / {{ spf.lookup_limit }} lookups · {{ spf.all_qualifier or 'no all' }}{% else %}Missing SPF record{% endif %}</td>
+                    <td>
+                      {% if spf.found and not spf.exceeds_lookup_limit and spf.all_qualifier in ('-all', '~all') %}
+                      <span class="badge sage"><span class="dot"></span>Valid</span>
+                      {% else %}
+                      <span class="badge coral"><span class="dot"></span>Needs fix</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:600">DKIM</td>
+                    <td>
+                      {% if dkim.found %}
+                      <span class="mono trunc" title="{{ dkim.found[0].name }}">{{ dkim.found[0].name }}</span>
+                      {% else %}
+                      <span class="tx-3">No key found across common selectors</span>
+                      {% endif %}
+                    </td>
+                    <td class="tx-2">{% if dkim.found %}Selector {{ dkim.found[0].selector }} · {% if dkim.found[0].key_bits %}{{ (dkim.found[0].key_type or 'rsa')|upper }} {{ dkim.found[0].key_bits }}-bit{% else %}key length unavailable{% endif %}{% else %}Custom selector may still be active{% endif %}</td>
+                    <td><span class="badge {{ 'sage' if dkim.found else 'neutral' }}">{% if dkim.found %}<span class="dot"></span>Valid{% else %}Unverified{% endif %}</span></td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:600">MX</td>
+                    <td>
+                      {% if mx.hosts %}
+                      <span class="mono trunc" title="{{ mx.hosts[0].exchange }}">{{ mx.hosts[0].exchange }}</span>
+                      {% elif mx.null_mx %}
+                      <span class="mono tx-2">0 . (Null MX)</span>
+                      {% else %}
+                      <span class="tx-3">No MX records</span>
+                      {% endif %}
+                    </td>
+                    <td class="tx-2">{% if mx.hosts %}Priority {{ mx.hosts[0].preference }} · accepts mail{% elif mx.null_mx %}Explicitly accepts no mail{% else %}Domain parked or outbound-only{% endif %}</td>
+                    <td><span class="badge {{ 'sblue' if mx.hosts else 'neutral' }}">{% if mx.hosts %}<span class="dot"></span>Active{% else %}No mail{% endif %}</span></td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:600">MTA-STS</td>
+                    <td><span class="{{ 'mono trunc' if mta.found else 'tx-3' }}" title="{{ mta.record or '' }}">{{ mta.record or 'No _mta-sts TXT record found' }}</span></td>
+                    <td class="tx-3">{{ 'TLS transport policy published' if mta.found else 'Optional transport policy' }}</td>
+                    <td><span class="badge {{ 'sage' if mta.found else 'neutral' }}">{{ 'Published' if mta.found else 'Not set' }}</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ================================================================ TAB 2: SPOOF PROOF -->
+      <div class="tab-pane{{ ' hidden' if active_tab != 'spoof' }}" id="pane-spoof" role="tabpanel">
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <section id="sec-sim" class="panel panel-pad" style="display:flex;flex-direction:column;gap:12px">
+            <div class="panel-head" style="margin-bottom:0">
+              <div>
+                <h2 class="panel-title">In-memory receiver simulation</h2>
+                <p class="cap-12" style="margin:3px 0 0">Evaluates a synthetic forged message against {{ domain }}'s published SPF and DMARC records in memory. No email is sent.</p>
+              </div>
+              <button type="button" id="run-sim-btn" class="btn primary">Run policy simulation</button>
+            </div>
+            <div id="sim-err" class="fs-error hidden"></div>
+            <div id="sim-outcomes" class="fs-outcomes hidden"></div>
+            <div id="sim-trace" class="rec-box hidden"><code id="sim-trace-code"></code></div>
+          </section>
+
+          <section id="sec-smtp" class="panel panel-pad" style="display:flex;flex-direction:column;gap:12px">
+            <div class="panel-head" style="margin-bottom:0">
+              <h2 class="panel-title">Local loopback SMTP capture (127.0.0.1)</h2>
+              <span class="cap-12">Closed-loop · nothing leaves this machine</span>
+            </div>
+            <p class="body-14 tx-2">
+              Opens a temporary SMTP listener bound strictly to <span class="mono">127.0.0.1</span>, transmits a fixed synthetic <span class="mono">.example</span> test message, and models the DMARC receiver disposition.
+            </p>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+              <label class="fs-check"><input type="checkbox" id="smtp-bypass" checked> Local demo bypass (.example addresses)</label>
+              <select id="smtp-policy" class="ctrl" aria-label="Modeled DMARC policy">
+                <option value="none">Modeled policy: p=none</option>
+                <option value="quarantine">Modeled policy: p=quarantine</option>
+                <option value="reject" selected>Modeled policy: p=reject</option>
+              </select>
+              <button type="button" id="run-smtp-btn" class="btn">Run local SMTP demo</button>
+            </div>
+            <div class="rec-box">
+              <code>Header From: audit@northwind.example · MAIL FROM: delivery@transport.example · RCPT TO: capture@inbox.example</code>
+            </div>
+            <div id="smtp-result" class="fs-ok hidden" role="status"></div>
+            <div id="smtp-err" class="fs-error hidden" role="alert"></div>
+          </section>
+
+          <section id="sec-txt" class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+            <div class="panel-head" style="margin-bottom:0">
+              <h2 class="panel-title">Domain ownership TXT challenge</h2>
+              <span class="cap-12">15-minute token</span>
+            </div>
+            <p class="cap-12" style="margin:0">Generate a short-lived <span class="mono">_failsafe.{{ domain }}</span> TXT token to verify control of the DNS zone.</p>
+            <div>
+              <button type="button" id="gen-token-btn" class="btn">Generate TXT token</button>
+            </div>
+            <div id="token-box" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+              <div class="cap-12 mono" id="token-name"></div>
+              <div class="rec-box">
+                <code id="token-val"></code>
+                <button type="button" id="copy-token-btn" class="btn sm">Copy</button>
+              </div>
+              <div>
+                <button type="button" id="verify-token-btn" class="btn sm">Verify TXT record</button>
+              </div>
+            </div>
+            <div id="token-msg" class="cap-12"></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ================================================================ TAB 3: SENDERS (RUA) -->
+      <div class="tab-pane{{ ' hidden' if active_tab != 'senders' }}" id="pane-senders" role="tabpanel">
+        {% if rua_inventory and rua_matches %}
+        <section id="sec-rua" class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+          <div class="panel-head" style="margin-bottom:0">
+            <div>
+              <h2 class="panel-title">DMARC RUA senders for {{ domain }}</h2>
+              <span class="cap-12">{{ '{:,}'.format(rua_inventory.total_volume) }} messages across {{ rua_inventory.senders|length }} sending sources</span>
+            </div>
+            <a href="/senders" class="btn primary">Open full Senders queue</a>
+          </div>
+          <div class="table-wrap" style="border-bottom:0">
+            <table class="qtbl">
+              <thead>
+                <tr><th>Source IP</th><th>Provider</th><th>Classification</th><th class="r">Messages</th><th>SPF</th><th>DKIM</th><th>Reverse DNS</th></tr>
+              </thead>
+              <tbody>
+                {% set b_tone = {'AUTHORIZED': 'sage', 'FORWARDER': 'sblue', 'UNAUTHORIZED': 'coral', 'UNKNOWN': 'mustard'} %}
+                {% for s in rua_inventory.senders[:10] %}
+                <tr>
+                  <td class="mono" style="font-weight:600">{{ s.source_ip }}</td>
+                  <td>{{ s.provider or 'Unrecognised' }}</td>
+                  <td><span class="badge {{ b_tone.get(s.bucket, 'neutral') }}"><span class="dot"></span>{{ s.bucket|capitalize }}</span></td>
+                  <td class="r mono">{{ '{:,}'.format(s.volume) }}</td>
+                  <td>{{ (s.spf_result or 'none')|capitalize }}</td>
+                  <td>{{ (s.dkim_result or 'none')|capitalize }}</td>
+                  <td><span class="mono tx-2 trunc" title="{{ s.rdns or '' }}">{{ s.rdns or '—' }}</span></td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        {% else %}
+        <section id="sec-rua" class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+          <h2 class="panel-title">No DMARC aggregate reports uploaded for {{ domain }}</h2>
+          {% if rua_inventory %}
+          <p class="body-14 tx-2">
+            The current stored RUA inventory belongs to <span class="mono">{{ rua_inventory.policy_domains|join(', ') }}</span> ({{ '{:,}'.format(rua_inventory.total_volume) }} messages), so it is kept separate from {{ domain }}'s posture assessment.
+          </p>
+          {% else %}
+          <p class="body-14 tx-2">
+            Upload <span class="mono">.xml</span>, <span class="mono">.xml.gz</span>, or <span class="mono">.zip</span> DMARC aggregate reports to identify authorized services, forwarders, and unauthorized sending IPs before moving to <span class="mono">p=reject</span>.
+          </p>
+          {% endif %}
+          <div style="display:flex;gap:8px;margin-top:4px">
+            <a href="/senders" class="btn primary">Open Senders &amp; upload RUA</a>
+          </div>
+        </section>
+        {% endif %}
+      </div>
+
+      <!-- ================================================================ TAB 4: ROADMAP -->
+      <div class="tab-pane{{ ' hidden' if active_tab != 'roadmap' }}" id="pane-roadmap" role="tabpanel">
+        <div id="sec-roadmap" style="display:flex;flex-direction:column;gap:12px">
+          <div class="queue-bar">
+            <div class="queue-bar-left">
+              <h2 class="panel-title">Phased rollout to p=reject</h2>
+              <span class="cap-12">Dated schedule starting today · each step is a reversible DNS change</span>
+            </div>
+            <div class="queue-bar-right">
+              <a href="/reports?domain={{ domain|urlencode }}" class="btn">Executive report view</a>
+              <a href="/api/report/pdf?domain={{ domain|urlencode }}&amp;inventory=any" class="btn primary">Download PDF</a>
+            </div>
+          </div>
+
+          {% if dated_phases %}
+          <div class="phase-list">
+            {% for ph in dated_phases %}
+            <section class="phase-block">
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
+                <h3 class="panel-title">
+                  {% if ph.last_day %}Days {{ ph.first_day }}–{{ ph.last_day }}{% else %}Days {{ ph.first_day }}+{% endif %}
+                </h3>
+                <span class="mono cap-12">{{ ph.start.isoformat() }}{% if ph.end %} to {{ ph.end.isoformat() }}{% else %} onwards{% endif %}</span>
+              </div>
+              {% if ph.steps %}
+                {% for st in ph.steps %}
+                <div class="phase-step">
+                  <div>
+                    <div style="font-weight:600">{{ st.title }}</div>
+                    <p class="body-14 tx-2" style="margin-top:4px">{{ st.why }}</p>
+                    {% if st.note %}<p class="cap-12" style="margin:6px 0 0">{{ st.note }}</p>{% endif %}
+                    <div class="cap-12" style="margin-top:6px">Observe for: {{ st.wait.label }}</div>
+                    {% for blk in st.blockers %}
+                    <div class="blocker-box">{{ blk.text }}</div>
+                    {% endfor %}
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:8px;min-width:0">
+                    {% for rec in st.records %}
+                    <div class="cap-12 mono">{{ rec.type }} {{ rec.name }}</div>
+                    <div class="rec-box">
+                      <code title="{{ rec.value }}">{{ rec.value }}</code>
+                      <button type="button" class="btn sm copy-btn" data-copy="{{ rec.value }}">Copy</button>
+                    </div>
+                    {% endfor %}
+                  </div>
+                </div>
+                {% endfor %}
+              {% else %}
+                <p class="cap-12" style="margin:10px 0 0">Monitor aggregate reports from the previous phase before tightening policy.</p>
+              {% endif %}
+            </section>
+            {% endfor %}
+          </div>
+          {% else %}
+          <section class="panel panel-pad">
+            <p class="body-14 tx-2">{{ domain }} already enforces <span class="mono">p=reject</span> with valid authentication. Keep monitoring reports.</p>
+          </section>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- ================================================================ TAB 5: LOOKALIKES -->
+      <div class="tab-pane{{ ' hidden' if active_tab != 'lookalikes' }}" id="pane-lookalikes" role="tabpanel">
+        <div id="sec-lookalikes">
+          <div id="la-loading" class="cap-12 hidden" style="margin-bottom:8px"><span id="la-loading-text">Checking lookalikes…</span> <span id="la-timer" class="mono">0.0s</span></div>
+          <div id="la-net-error" class="fs-error hidden" style="margin-bottom:8px"></div>
+          <div id="la-slot">
+            {% include "_lookalike_results.html" %}
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================ TAB 6: HISTORY -->
+      <div class="tab-pane{{ ' hidden' if active_tab != 'history' }}" id="pane-history" role="tabpanel">
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <section id="sec-watch" class="panel panel-pad" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div>
+              <h2 class="panel-title">Scheduled drift watch</h2>
+              <span class="cap-12" id="hist-watch-meta">
+                {% if watch %}Active watch · interval {{ (watch.interval_seconds or default_interval)|int }} s · {{ 'lookalikes included' if watch.lookalikes_enabled else 'DNS posture' }}{% else %}Not currently watched on a schedule{% endif %}
+              </span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              {% if watch %}
+              {% if 'monitor.manage' in uperms %}
+              <button type="button" id="watch-run-now-btn" class="btn">Run check now</button>
+              {% endif %}
+              <a href="/monitoring" class="btn">All watches</a>
+              {% elif 'monitor.manage' in uperms %}
+              <select id="watch-new-interval" class="ctrl" aria-label="Watch interval">
+                {% for opt in intervals %}
+                <option value="{{ opt.seconds }}"{{ ' selected' if opt.env_default or opt.seconds == default_interval }}>
+                  {%- if opt.env_default %}Default ({{ opt.seconds }} s){% else %}Every {{ opt.label }}{% endif -%}
+                </option>
+                {% endfor %}
+              </select>
+              <button type="button" id="watch-create-btn" class="btn primary">Start watching</button>
+              {% endif %}
+            </div>
+          </section>
+
+          <section id="sec-hist-chart" class="panel panel-pad">
+            <div class="panel-head">
+              <h2 class="panel-title">Posture score history</h2>
+              <span class="cap-12" id="hist-chart-meta">{{ domain }}</span>
+            </div>
+            <div style="position:relative;height:190px;width:100%">
+              <canvas id="ch-dom-hist" aria-label="Domain score history"></canvas>
+            </div>
+          </section>
+
+          <section id="sec-hist-events" class="panel panel-pad" style="padding-bottom:6px">
+            <div class="panel-head" style="margin-bottom:8px">
+              <div style="display:flex;align-items:center;gap:8px">
+                <h2 class="panel-title">Recorded drift events</h2>
+                <span class="count-pill">{{ domain_events|length }}</span>
+              </div>
+              <a href="/monitoring" class="link">Open Monitoring</a>
+            </div>
+            {% if domain_events %}
+            <div class="table-wrap" style="border-bottom:0">
+              <table class="qtbl">
+                <colgroup>
+                  <col style="width:12%">
+                  <col style="width:18%">
+                  <col style="width:44%">
+                  <col style="width:15%">
+                  <col style="width:11%">
+                </colgroup>
+                <thead>
+                  <tr><th>Urgency</th><th>Change type</th><th>Description</th><th>Detected</th><th class="r">Status</th></tr>
+                </thead>
+                <tbody>
+                  {% set u_map = {'critical': 'crit', 'high': 'high', 'medium': 'med', 'low': 'low', 'info': 'info'} %}
+                  {% for ev in domain_events %}
+                  <tr>
+                    <td><span class="urg {{ u_map.get(ev.severity, 'info') }}"><i></i>{{ ev.severity|capitalize }}</span></td>
+                    <td class="mono tx-2">{{ ev.type }}</td>
+                    <td><span class="trunc" title="{{ ev.description }}">{{ ev.description }}</span></td>
+                    <td class="tx-2 num">{{ ev.detected_at[:16]|replace('T', ' ') }}</td>
+                    <td class="r">
+                      {% if ev.acknowledged_at %}
+                      <span class="badge neutral">Acked</span>
+                      {% elif 'event.ack' in uperms %}
+                      <button type="button" class="btn sm ev-ack-btn" data-ev-id="{{ ev.id }}">Ack</button>
+                      {% else %}
+                      <span class="cap-12">Unacked</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            {% else %}
+            <p class="cap-12" style="padding:8px 0 10px">No posture drift events recorded for {{ domain }} yet.</p>
+            {% endif %}
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- Persistent Sticky Right Side Panel (Key facts + Quick actions + On this page) -->
+    <aside class="tpl-reading-rail no-print" aria-label="Domain facts, actions, and table of contents">
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px">
+          <h2 class="panel-title">Key facts</h2>
+          <span class="cap-12">{{ 'DNS snapshot' if verdict.offline else 'Live DNS' }}</span>
+        </div>
+        <div class="kf-list">
+          {% for k, v, cls, col in decision.key_facts %}
+          <div class="kf-row">
+            <span class="kf-k">{{ k }}</span>
+            <span class="kf-v {{ cls }}"{% if col %} style="color:var(--{{ col }}-tx)"{% endif %} title="{{ v }}">{{ v }}</span>
+          </div>
+          {% endfor %}
+          <div class="kf-row">
+            <span class="kf-k">Score</span>
+            <span class="kf-v mono" style="color:var(--{{ d_tone }}-tx)">{{ decision.score }} / 100</span>
+          </div>
+          {% if reputation %}
+          {% set kf_rep_tone = 'sage' if reputation.rating == 'GOOD' else ('mustard' if reputation.rating == 'FAIR' else ('coral' if reputation.rating == 'AT_RISK' else 'neutral')) %}
+          <div class="kf-row">
+            <span class="kf-k">Reputation</span>
+            <span class="kf-v mono"{% if kf_rep_tone != 'neutral' %} style="color:var(--{{ kf_rep_tone }}-tx)"{% endif %}>{{ reputation.label }}{% if reputation.has_sample_data %} (Sample){% endif %}</span>
+          </div>
+          {% endif %}
+          <div class="kf-row">
+            <span class="kf-k">Findings</span>
+            <span class="kf-v mono">{{ verdict.reason_chain|length }}</span>
+          </div>
+        </div>
+        <div class="cap-12" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--divider)">
+          Under RFC 7489, <span class="mono">p=quarantine</span> at <span class="mono">100%</span> is active protection (forgeries sent to spam). <a href="/how-verdicts-work" class="link">How verdicts work</a>
+        </div>
+      </section>
+
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px">
+          <h2 class="panel-title">Quick actions</h2>
+        </div>
+        <div class="rail-actions">
+          {% if 'report.export' in uperms %}
+          <a href="/api/report/pdf?domain={{ domain|urlencode }}&amp;inventory=any" class="btn primary">Download PDF</a>
+          {% endif %}
+          <a href="/reports?domain={{ domain|urlencode }}" class="btn{{ ' primary' if 'report.export' not in uperms }}">Executive report</a>
+          {% if 'scan.run' in uperms %}
+          <a href="/domains/{{ domain|urlencode }}?rescan=1&amp;tab={{ active_tab }}" class="btn">Rescan domain</a>
+          {% endif %}
+          <button type="button" id="hdr-watch-btn" class="btn">{{ 'Manage watch' if watch else 'Watch history' }}</button>
+        </div>
+      </section>
+
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px">
+          <h2 class="panel-title">On this page</h2>
+        </div>
+        <ul class="toc-list" id="dom-toc">
+          <li><a href="#sec-headline">Posture summary &amp; fix</a></li>
+          <li><a href="#sec-readiness">Ready for p=reject?</a></li>
+          <li><a href="#sec-reputation">Sender reputation</a></li>
+          <li><a href="#sec-decision">How verdict was decided</a></li>
+          <li><a href="#sec-findings">Findings ({{ verdict.reason_chain|length }})</a></li>
+          <li><a href="#sec-records">Published DNS records</a></li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+  {% endif %}
+</main>
+
+{% include "_shell_close.html" %}
+
+{% if not error %}
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const root = document.querySelector("main.fs-page");
+  const domain = root.dataset.domain;
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  };
+
+  let simLoaded = false;
+  let histLoaded = false;
+  let histChart = null;
+
+  const TAB_TOC = {
+    posture: [
+      ["#sec-headline", "Posture summary & fix"],
+      ["#sec-readiness", "Ready for p=reject?"],
+      ["#sec-reputation", "Sender reputation"],
+      ["#sec-decision", "How verdict was decided"],
+      ["#sec-findings", "Findings"],
+      ["#sec-records", "Published DNS records"],
+    ],
+    spoof: [
+      ["#sec-sim", "In-memory receiver simulation"],
+      ["#sec-smtp", "Loopback SMTP capture"],
+      ["#sec-txt", "Domain ownership TXT token"],
+    ],
+    senders: [["#sec-rua", "DMARC RUA senders"]],
+    roadmap: [["#sec-roadmap", "Phased rollout to p=reject"]],
+    lookalikes: [["#sec-lookalikes", "Lookalike DNS exposure"]],
+    history: [
+      ["#sec-watch", "Scheduled drift watch"],
+      ["#sec-hist-chart", "Posture score history"],
+      ["#sec-hist-events", "Recorded drift events"],
+    ],
+  };
+
+  function updateToc(tabName) {
+    const toc = $("dom-toc");
+    if (!toc) return;
+    const entries = TAB_TOC[tabName] || TAB_TOC.posture;
+    toc.replaceChildren(...entries.map(([href, lbl]) => {
+      const li = el("li");
+      const a = el("a", "", lbl);
+      a.href = href;
+      li.append(a);
+      return li;
+    }));
+  }
+
+  function activateTab(tabName, push = true) {
+    document.querySelectorAll(".subtab[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+    document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("hidden", p.id !== "pane-" + tabName));
+    updateToc(tabName);
+    if (push) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", tabName);
+      url.searchParams.delete("rescan");
+      window.history.replaceState({}, "", url.toString());
+    }
+    if (tabName === "spoof" && !simLoaded && root.dataset.canValidate === "1") runSimulation();
+    if (tabName === "history" && !histLoaded) loadHistoryChart();
+  }
+
+  document.querySelectorAll(".subtab[data-tab]").forEach((b) => {
+    b.addEventListener("click", () => activateTab(b.dataset.tab));
+  });
+  document.querySelectorAll("[data-jump-tab]").forEach((b) => {
+    b.addEventListener("click", () => activateTab(b.dataset.jumpTab));
+  });
+  const hdrWatch = $("hdr-watch-btn");
+  if (hdrWatch) hdrWatch.addEventListener("click", () => activateTab("history"));
+
+  document.querySelectorAll(".copy-btn").forEach((b) => {
+    b.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(b.dataset.copy || "");
+        const prev = b.textContent;
+        b.textContent = "Copied";
+        setTimeout(() => { b.textContent = prev; }, 1200);
+      } catch (_) {}
+    });
+  });
+
+  async function runSimulation() {
+    simLoaded = true;
+    $("sim-err").classList.add("hidden");
+    try {
+      const r = await fetch("/api/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+        body: JSON.stringify({ domain }),
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d || d.error) {
+        $("sim-err").textContent = (d && d.error) || ("Simulation failed (HTTP " + r.status + ")");
+        $("sim-err").classList.remove("hidden");
+        return;
+      }
+      const box = $("sim-outcomes");
+      box.replaceChildren();
+      const cards = [
+        ["Current published policy", d.outcomes.current],
+        ["If set to p=quarantine", d.outcomes.quarantine],
+        ["If set to p=reject", d.outcomes.reject],
+      ];
+      cards.forEach(([heading, out]) => {
+        if (!out) return;
+        const cls = out.action === "reject" ? "o-reject" : (out.action === "quarantine" ? "o-quarantine" : "o-deliver");
+        const c = el("div", "fs-outcome " + cls);
+        c.append(
+          el("div", "k", heading),
+          el("div", "v", out.label || out.action),
+          el("div", "smtp", `DMARC ${out.dmarc || "fail"}`),
+          el("div", "prose", out.explanation || ""),
+        );
+        box.append(c);
+      });
+      box.classList.remove("hidden");
+      if (d.message) {
+        $("sim-trace-code").textContent = `Simulated From: ${d.message.header_from || ("ceo@" + domain)} · Connecting IP: ${d.message.source_ip || "203.0.113.99"} · SPF: ${d.spf ? d.spf.result : "fail"} · DKIM: none`;
+        $("sim-trace").classList.remove("hidden");
+      }
+    } catch (_) {
+      $("sim-err").textContent = "Could not reach the FailSafe server.";
+      $("sim-err").classList.remove("hidden");
+    }
+  }
+  $("run-sim-btn").addEventListener("click", () => runSimulation());
+
+  $("run-smtp-btn").addEventListener("click", async () => {
+    $("smtp-result").classList.add("hidden");
+    $("smtp-err").classList.add("hidden");
+    $("run-smtp-btn").disabled = true;
+    try {
+      const r = await fetch("/api/smtp-demo/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+        body: JSON.stringify({
+          domain,
+          policy: $("smtp-policy").value,
+          demo_bypass: $("smtp-bypass").checked,
+        }),
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d || d.error) {
+        $("smtp-err").textContent = (d && d.error) || ("SMTP demo failed (HTTP " + r.status + ")");
+        $("smtp-err").classList.remove("hidden");
+      } else {
+        $("smtp-result").textContent = `SMTP 250 · loopback demo message captured on 127.0.0.1. Modeled DMARC (${d.dmarc}): ${d.disposition}.`;
+        $("smtp-result").classList.remove("hidden");
+      }
+    } catch (_) {
+      $("smtp-err").textContent = "Could not reach local SMTP demo endpoint.";
+      $("smtp-err").classList.remove("hidden");
+    } finally {
+      $("run-smtp-btn").disabled = false;
+    }
+  });
+
+  $("gen-token-btn").addEventListener("click", async () => {
+    $("token-msg").textContent = "";
+    const r = await fetch("/api/smtp-demo/challenge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+      body: JSON.stringify({ domain }),
+    });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d || d.error) {
+      $("token-msg").textContent = (d && d.error) || "Could not generate token.";
+      return;
+    }
+    $("token-name").textContent = `TXT ${d.name}`;
+    $("token-val").textContent = d.value;
+    $("token-box").classList.remove("hidden");
+  });
+  $("copy-token-btn").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("token-val").textContent || ""); $("copy-token-btn").textContent = "Copied"; setTimeout(() => { $("copy-token-btn").textContent = "Copy"; }, 1200); } catch (_) {}
+  });
+  $("verify-token-btn").addEventListener("click", async () => {
+    $("token-msg").textContent = "Checking DNS TXT record…";
+    const r = await fetch("/api/smtp-demo/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+      body: JSON.stringify({ domain }),
+    });
+    const d = await r.json().catch(() => null);
+    $("token-msg").textContent = d && d.verified ? "TXT ownership verified." : ((d && d.error) || "Verification failed.");
+  });
+
+  // Tab 5: Lookalikes fragment delegation
+  const slot = $("la-slot");
+  let laFilter = "resolving", laQuery = "", laTimer = null;
+  function applyLaFilter() {
+    const res = $("la-results");
+    if (!res) return;
+    res.classList.toggle("la-all", laFilter === "all");
+    const sel = res.querySelector("[data-la-filter]");
+    if (sel) sel.value = laFilter;
+    const qIn = res.querySelector("[data-la-search]");
+    if (qIn && qIn.value !== laQuery) qIn.value = laQuery;
+    const q = laQuery.trim().toLowerCase();
+    res.querySelectorAll("tbody tr.la-row").forEach((tr) => {
+      if (!q) { tr.style.display = ""; return; }
+      tr.style.display = (tr.textContent || "").toLowerCase().includes(q) ? "" : "none";
+    });
+  }
+  async function fetchLaFragment(method) {
+    const hdrs = method === "POST" ? { "X-CSRF-Token": csrf() } : {};
+    const r = await fetch("/lookalike/results?domain=" + encodeURIComponent(domain), { method, headers: hdrs });
+    return r.text();
+  }
+  function swapLa(html) {
+    slot.innerHTML = html;
+    applyLaFilter();
+  }
+  async function runLa() {
+    $("la-net-error").classList.add("hidden");
+    $("la-loading").classList.remove("hidden");
+    const t0 = performance.now();
+    laTimer = setInterval(() => { $("la-timer").textContent = ((performance.now() - t0) / 1000).toFixed(1) + "s"; }, 100);
+    try { swapLa(await fetchLaFragment("POST")); }
+    catch (_) { $("la-net-error").textContent = "Could not reach FailSafe server."; $("la-net-error").classList.remove("hidden"); }
+    finally { clearInterval(laTimer); $("la-loading").classList.add("hidden"); }
+  }
+  async function markLa(ascii, val) {
+    $("la-net-error").classList.add("hidden");
+    try {
+      const r = await fetch("/api/lookalike/mark", {
+        method: val ? "POST" : "DELETE",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+        body: JSON.stringify(val ? { domain, candidate: ascii, mark: val } : { domain, candidate: ascii }),
+      });
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        $("la-net-error").textContent = d.error || ("HTTP " + r.status);
+        $("la-net-error").classList.remove("hidden");
+      }
+      swapLa(await fetchLaFragment("GET"));
+    } catch (_) {
+      $("la-net-error").textContent = "Could not reach FailSafe server.";
+      $("la-net-error").classList.remove("hidden");
+    }
+  }
+  function exportLaCsv() {
+    const node = $("la-data");
+    if (!node) return;
+    const data = JSON.parse(node.textContent);
+    const q = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    const head = ["name", "punycode", "technique", "status", "risk", "mark", "why"];
+    const rows = (data.results || []).map((r) => [r.domain, r.ascii, r.technique, "resolves", r.risk, r.mark || "", r.why]);
+    const text = [head, ...rows].map((row) => row.map(q).join(",")).join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" }));
+    a.download = `failsafe-lookalikes-${data.domain}.csv`;
+    document.body.append(a); a.click(); a.remove();
+  }
+  slot.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    if (b.hasAttribute("data-la-run")) runLa();
+    else if (b.hasAttribute("data-la-csv")) exportLaCsv();
+    else if (b.hasAttribute("data-la-mark")) markLa(b.dataset.ascii, b.dataset.laMark);
+  });
+  slot.addEventListener("change", (ev) => {
+    if (ev.target.matches("[data-la-filter]")) { laFilter = ev.target.value; applyLaFilter(); }
+  });
+  slot.addEventListener("input", (ev) => {
+    if (ev.target.matches("[data-la-search]")) { laQuery = ev.target.value; applyLaFilter(); }
+  });
+  applyLaFilter();
+
+  async function loadHistoryChart() {
+    histLoaded = true;
+    try {
+      const r = await fetch(`/api/watches/${encodeURIComponent(domain)}/history`);
+      const d = await r.json().catch(() => null);
+      const scans = (d && d.scans ? d.scans : []).filter((s) => s.score != null);
+      if (!scans.length || typeof Chart === "undefined") return;
+      if (histChart) histChart.destroy();
+      histChart = new Chart($("ch-dom-hist").getContext("2d"), {
+        type: "line",
+        data: {
+          labels: scans.map((s) => s.scanned_at.slice(5, 16).replace("T", " ")),
+          datasets: [{
+            data: scans.map((s) => s.score),
+            stepped: true,
+            borderColor: "#D8DCE3",
+            borderWidth: 2,
+            fill: false,
+            pointRadius: 3,
+            pointBackgroundColor: scans.map((s) => s.score < 25 ? "#E07570" : "#D8DCE3"),
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#8A8F99", maxTicksLimit: 6 }, grid: { color: "rgba(42,45,52,0.35)" } },
+            y: { min: 0, max: 100, ticks: { stepSize: 25, color: "#8A8F99" }, grid: { color: "#2A2D34" } },
+          },
+        },
+      });
+    } catch (_) {}
+  }
+
+  const createWatchBtn = $("watch-create-btn");
+  if (createWatchBtn) {
+    createWatchBtn.addEventListener("click", async () => {
+      createWatchBtn.disabled = true;
+      const iv = Number($("watch-new-interval").value) || 86400;
+      const r = await fetch("/api/watches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+        body: JSON.stringify({ domain, interval_seconds: iv, lookalikes_enabled: false }),
+      });
+      if (r.ok) window.location.href = `/domains/${encodeURIComponent(domain)}?tab=history`;
+      else createWatchBtn.disabled = false;
+    });
+  }
+  const runWatchBtn = $("watch-run-now-btn");
+  if (runWatchBtn) {
+    runWatchBtn.addEventListener("click", async () => {
+      runWatchBtn.disabled = true;
+      await fetch(`/api/watches/${encodeURIComponent(domain)}/run`, { method: "POST", headers: { "X-CSRF-Token": csrf() } });
+      window.location.href = `/domains/${encodeURIComponent(domain)}?tab=history`;
+    });
+  }
+  document.querySelectorAll(".ev-ack-btn").forEach((b) => {
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      const r = await fetch(`/api/events/${b.dataset.evId}/ack`, { method: "POST", headers: { "X-CSRF-Token": csrf() } });
+      if (r.ok) {
+        b.replaceWith(el("span", "badge neutral", "Acked"));
+        const pill = $("tab-hist-cnt");
+        if (pill) {
+          const cur = Math.max(0, (Number(pill.textContent) || 1) - 1);
+          if (cur === 0) pill.remove();
+          else pill.textContent = String(cur);
+        }
+        fetch("/api/overview?range=24h").then((x) => x.json()).then((ov) => {
+          if (ov && ov.counts_nav && window.fsUpdateNavCounts) window.fsUpdateNavCounts(ov.counts_nav);
+        }).catch(() => {});
+      } else {
+        b.disabled = false;
+      }
+    });
+  });
+
+  updateToc(root.dataset.initialTab || "posture");
+  if (root.dataset.initialTab === "spoof") runSimulation();
+  if (root.dataset.initialTab === "history") loadHistoryChart();
+})();
+</script>
+{% endif %}
+</body>
+</html>

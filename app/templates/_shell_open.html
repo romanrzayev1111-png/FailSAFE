@@ -1,0 +1,152 @@
+{# Shared Option B shell: grouped IOCtopus-style sidebar + Splunk workspace top bar + cached-data banner.
+   Variables: `active` ('overview'|'domains'|'senders'|'monitoring'|'reports'|'how'|'settings'|'email-analysis'|'inbox-triage'|'attachments'|'credential-leaks'|'integrations'),
+   `crumb`, optional `crumb_href`, optional `crumb_sub`, optional `active_domain`. #}
+{% set nc = nav_counts or {} %}
+{% set uperms = user_permissions or [] %}
+{% set ob = offline_banner() %}
+{% set dom_cnt = nc.get('domains_count', 0) %}
+{% set unauth_cnt = nc.get('unauthorized_senders', 0) %}
+{% set drift_cnt = nc.get('unack_drift', 0) %}
+{% set quick_doms = nc.get('quick_domains', []) %}
+<div class="fs-layout" id="fs-layout">
+  <aside class="fs-sidebar no-print" aria-label="Main navigation">
+    <div class="fs-sb-brand">
+      <a class="fs-brand" href="/" title="FailSafe Overview">
+        <img class="fs-brand-mark" src="/static/brand/FAILSAFE_logo.png" alt="">
+        <img class="fs-brand-word" src="/static/brand/FAILSAFE_wordmark.png" alt="FailSafe">
+      </a>
+      <a href="/monitoring" class="fs-sb-bell" title="{{ drift_cnt }} unacknowledged drift event{{ '' if drift_cnt == 1 else 's' }}" aria-label="Monitoring alerts">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <b id="nav-bell-drift" class="{{ 'hidden' if not drift_cnt }}">{{ drift_cnt }}</b>
+      </a>
+    </div>
+
+    <nav class="fs-sb-group" aria-label="Primary">
+      <a href="/" class="fs-nav-item{{ ' on' if active == 'overview' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        <span class="fs-nav-lbl">Overview</span>
+      </a>
+      <a href="/domains" class="fs-nav-item{{ ' on' if active == 'domains' }}" title="Verified organisation domains ({{ dom_cnt }})">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>
+        <span class="fs-nav-lbl">Domains</span>
+        <span id="nav-cnt-domains" class="fs-nav-cnt{{ ' hidden' if not dom_cnt }}" title="{{ dom_cnt }} verified domain{{ '' if dom_cnt == 1 else 's' }}">{{ dom_cnt }}</span>
+      </a>
+      {% if 'quickcheck.run' in uperms %}
+      <a href="/quick-check" class="fs-nav-item{{ ' on' if active == 'quick-check' }}" title="One-off passive DNS check (not saved)">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span class="fs-nav-lbl">Quick check</span>
+      </a>
+      {% endif %}
+      <a href="/senders" class="fs-nav-item{{ ' on' if active == 'senders' }}" title="{{ unauth_cnt ~ ' unauthorized sending source' ~ ('' if unauth_cnt == 1 else 's') if unauth_cnt else 'DMARC RUA sender inventory' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/></svg>
+        <span class="fs-nav-lbl">Senders</span>
+        <span id="nav-cnt-senders" class="fs-nav-cnt alert{{ ' hidden' if not unauth_cnt }}" title="{{ unauth_cnt }} unauthorized sending source{{ '' if unauth_cnt == 1 else 's' }} requiring review">{{ unauth_cnt }}</span>
+      </a>
+      <a href="/monitoring" class="fs-nav-item{{ ' on' if active == 'monitoring' }}" title="{{ drift_cnt ~ ' unacknowledged drift event' ~ ('' if drift_cnt == 1 else 's') if drift_cnt else 'Scheduled watches and drift events' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <span class="fs-nav-lbl">Monitoring</span>
+        <span id="nav-cnt-drift" class="fs-nav-cnt alert{{ ' hidden' if not drift_cnt }}" title="{{ drift_cnt }} unacknowledged drift event{{ '' if drift_cnt == 1 else 's' }}">{{ drift_cnt }}</span>
+      </a>
+      <a href="/reports" id="nav-report-link" class="fs-nav-item{{ ' on' if active == 'reports' or active == 'report' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <span class="fs-nav-lbl">Reports</span>
+      </a>
+      <a href="/how-verdicts-work" class="fs-nav-item{{ ' on' if active == 'how' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span class="fs-nav-lbl">How verdicts work</span>
+      </a>
+    </nav>
+
+    {% if quick_doms %}
+    <div class="fs-sb-group fs-quick-group" aria-label="Quick domain access">
+      <div class="fs-sb-head">Domains</div>
+      {% for qd in quick_doms %}
+      {% set qcol = 'var(--coral)' if qd.verdict == 'SPOOFABLE' else ('var(--sblue)' if qd.verdict == 'MONITORING' else ('var(--mustard)' if qd.verdict == 'WEAK_ENFORCEMENT' else ('var(--teal)' if qd.verdict == 'PROTECTED_QUARANTINE' else 'var(--sage)'))) %}
+      {% set qtx = 'var(--coral-tx)' if qd.verdict == 'SPOOFABLE' else ('var(--sblue-tx)' if qd.verdict == 'MONITORING' else ('var(--mustard-tx)' if qd.verdict == 'WEAK_ENFORCEMENT' else ('var(--teal-tx)' if qd.verdict == 'PROTECTED_QUARANTINE' else 'var(--sage-tx)'))) %}
+      <a href="/domains/{{ qd.domain }}" class="fs-quick-dom{{ ' on' if active_domain == qd.domain }}" title="{{ qd.domain }} · score {{ qd.score }}">
+        <span class="qdot" style="background:{{ qcol }}"></span>
+        <span class="qname">{{ qd.domain }}</span>
+        <span class="qscore" style="color:{{ qtx }}">{{ qd.score if qd.score is not none else '—' }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <nav class="fs-sb-group" aria-label="Planned modules">
+      <div class="fs-sb-head">Planned</div>
+      <a href="/planned/email-analysis" class="fs-nav-item{{ ' on' if active == 'email-analysis' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+        <span class="fs-nav-lbl">Suspicious email analysis</span>
+      </a>
+      <a href="/planned/inbox-triage" class="fs-nav-item{{ ' on' if active == 'inbox-triage' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+        <span class="fs-nav-lbl">Inbox &amp; spam triage</span>
+      </a>
+      <a href="/planned/attachments" class="fs-nav-item{{ ' on' if active == 'attachments' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+        <span class="fs-nav-lbl">Attachment analysis</span>
+      </a>
+      <a href="/planned/credential-leaks" class="fs-nav-item{{ ' on' if active == 'credential-leaks' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+        <span class="fs-nav-lbl">Credential leaks</span>
+      </a>
+      <a href="/planned/integrations" class="fs-nav-item{{ ' on' if active == 'integrations' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+        <span class="fs-nav-lbl">Integrations</span>
+      </a>
+      {% if 'automation.view' in uperms %}
+      <a href="/planned/automation" class="fs-nav-item{{ ' on' if active == 'automation' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+        <span class="fs-nav-lbl">Automation</span>
+      </a>
+      {% endif %}
+    </nav>
+
+    <div class="fs-sb-foot">
+      <a href="/settings" class="fs-nav-item{{ ' on' if active == 'settings' or active == 'account' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+        <span class="fs-nav-lbl">Settings</span>
+      </a>
+      <div class="fs-sb-user">
+        <span class="trunc" title="{{ current_user.org_name if current_user else '' }}">{{ current_user.org_name if current_user else "FailSafe" }}</span>
+        <span>{{ "Cached snapshot" if ob else "Live DNS" }}</span>
+      </div>
+    </div>
+  </aside>
+
+  <div class="fs-main-col">
+    <header class="fs-top no-print">
+      <button type="button" id="fs-sidebar-toggle" class="fs-collapse-btn" title="Toggle sidebar" aria-label="Toggle sidebar">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+      </button>
+
+      <div class="fs-crumbs">
+        {% if crumb_href %}
+        <a href="{{ crumb_href }}" class="link">{{ crumb }}</a>
+        {% else %}
+        <strong>{{ crumb or "Overview" }}</strong>
+        {% endif %}
+        {% if crumb_sub %}
+        <span>/</span>
+        <strong id="fs-crumb-sub">{{ crumb_sub }}</strong>
+        {% endif %}
+      </div>
+
+      <div class="fs-top-right">
+        <form class="fs-global-search" id="fs-global-search-form" action="{{ '/quick-check' if 'quickcheck.run' in uperms else '/scan' }}" method="get" autocomplete="off">
+          <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="fs-global-domain" name="domain" type="text" placeholder="{{ 'Quick check domain...' if 'quickcheck.run' in uperms else 'Jump to domain...' }}" spellcheck="false" maxlength="300" aria-label="Quick check or jump to domain">
+          <kbd>/</kbd>
+        </form>
+
+        {% if current_user %}
+        <span class="badge neutral" title="Organisation: {{ current_user.org_name }} · Role: {{ current_user.role_name }}">{{ current_user.org_name }} · {{ current_user.role_name }}</span>
+        <a href="/settings" class="btn sm trunc" style="max-width:210px" title="{{ current_user.email or current_user.username }} · {{ current_user.org_name }}">{{ current_user.email or current_user.username }}</a>
+        <form method="post" action="/logout" class="fs-logout-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn sm">Sign out</button>
+        </form>
+        {% endif %}
+      </div>
+    </header>
+    {% include "_offline.html" %}
