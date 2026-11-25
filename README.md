@@ -2,13 +2,14 @@
 
 <p align="center"><b>Find out who can send email as your domain, prove it, and get to <code>p=reject</code> without breaking real mail.</b></p>
 
-<p align="center"><img src="docs/screenshots/audit.png" alt="Audit verdict view: SPOOFABLE verdict, reason chain with DNS evidence, DNS posture" width="100%"></p>
+<p align="center"><img src="docs/screenshots/audit.png" alt="Domain detail: Spoofable verdict, recommended DNS change, p=reject readiness, key facts" width="100%"></p>
 
 FailSafe audits a domain's email authentication (SPF, DKIM, DMARC, MX, MTA-STS), gives a verdict
 backed by the actual DNS records, shows whether a forged message would be delivered, turns DMARC
 aggregate reports into a list of who really sends as the domain, and builds the step-by-step path
 to an enforcing policy. It keeps watching the domain afterwards and flags lookalike domains that
-are set up to send or receive email.
+are set up to send or receive email. Each organisation sees only its own verified domains, and every
+user gets a role that decides which pages and actions they can use.
 
 ---
 
@@ -35,12 +36,14 @@ at monitoring-only and the domain stays spoofable.
 | Step | What you get |
 |---|---|
 | 1. **Audit** | SPF (with recursive lookup counting and the 10-lookup limit), DKIM selector probe with key length, DMARC tags, MX, MTA-STS TXT. |
-| 2. **Verdict with evidence** | One of four verdicts and a reason chain; every finding quotes the DNS record it came from and gives a one-line fix. |
+| 2. **Verdict with evidence** | One of five protection verdicts, a separate *Ready for p=reject?* check, and a reason chain; every finding quotes the DNS record it came from and gives a one-line fix. |
 | 3. **Spoofing proof** | The simulator models what a DMARC receiver would do with a forged `From:` today, at `p=quarantine` and at `p=reject`, and shows the forged headers. Nothing is sent. |
 | 4. **Sender inventory** | Upload DMARC aggregate (RUA) reports; every sending source is classified into one of four buckets and attributed to a known vendor where the evidence supports it. |
 | 5. **Roadmap** | Ordered fix steps from the current state to `p=reject`, naming the unknown senders that block enforcement. Exportable as PDF. |
 | 6. **Continuous monitoring** | Watched domains are re-scanned on a schedule; any posture change becomes a drift event with evidence, shown on the portfolio dashboard and in the posture report. |
 | 7. **Lookalike exposure** | Typo, homoglyph, TLD-swap and keyword variants of the domain are checked in DNS; names that can send or receive email are listed first. |
+| 8. **Sender reputation** | Domain age (RDAP), DNS hygiene, optional DNSBL and TLD-risk signals, shown next to the verdict and never changing it. |
+| 9. **Organisations and roles** | Local login, verified domains per organisation, six default roles (org owner, SOC admin, security engineer, SOC analyst, system admin, read-only auditor) and custom roles; every sensitive action lands in an append-only audit log. |
 
 > [!NOTE]
 > Screenshots come from offline demo mode (`scripts/demo.ps1`); third-party domains, their lookalikes and identifying DNS values are anonymised.
@@ -48,29 +51,47 @@ at monitoring-only and the domain stays spoofable.
 <details open>
 <summary><b>Screenshots</b></summary>
 
-**Audit and verdict** (`/`)
+**Overview** (`/`): spoofable domains, mean posture score, DMARC pass rate, unacknowledged drift
 
-![Audit verdict view](docs/screenshots/audit.png)
+![Overview](docs/screenshots/dashboard.png)
 
-**Spoofing proof** (`/scan`): today, at p=quarantine and at p=reject, plus the forged headers
+**Domains** (`/domains`): every verified domain of the organisation with verdict, score and watch state
+
+![Domains](docs/screenshots/domains.png)
+
+**Domain detail: posture** (`/domains/<domain>`): verdict, next DNS change, *Ready for p=reject?*, sender reputation
+
+![Domain posture](docs/screenshots/audit.png)
+
+**Spoof proof**: what a receiver does with a forged `From:` today, at `p=quarantine` and at `p=reject`
 
 ![Spoofing simulator](docs/screenshots/simulator.png)
 
-**Sender inventory** (`/senders`, the three sample RUA reports for the fictional northwind.example)
+**Roadmap**: dated, phased rollout to `p=reject`, one reversible DNS change per step
+
+![Roadmap](docs/screenshots/roadmap.png)
+
+**Senders** (`/senders`, the three sample RUA reports for the fictional northwind.example)
 
 ![Sender inventory](docs/screenshots/senders.png)
 
-**Roadmap and report** (page 1 of the report PDF)
+**Lookalikes**: names that resemble the domain and can send or receive email
+
+![Lookalike domains](docs/screenshots/lookalike.png)
+
+**Monitoring** (`/monitoring`): scheduled watches and drift events
+
+![Monitoring](docs/screenshots/monitoring.png)
+
+**Executive report** (`/reports`) and its PDF (page 1)
+
+![Executive report](docs/screenshots/reports.png)
 
 <img src="docs/screenshots/report.png" alt="Report PDF, page 1" width="60%">
 
-**Continuous monitoring** (`/dashboard`): posture changes, score over time, portfolio
+**Users and roles** (`/settings/users`)
 
-![Portfolio dashboard](docs/screenshots/dashboard.png)
-
-**Lookalike exposure** (`/lookalike`)
-
-![Lookalike domains](docs/screenshots/lookalike.png)
+![Users and roles](docs/screenshots/users.png)
 </details>
 
 ## The differentiator: the sender inventory
@@ -94,14 +115,19 @@ without dropping real mail.
 ## Verdict model
 
 The decision tree in `app/verdict.py` is evaluated top to bottom; the first matching branch wins.
-An unrecognised combination is never reported as `ENFORCED`.
+An unrecognised combination falls back to *Weak enforcement*, never to *Protected*.
 
 | Verdict | Triggered when | Score band |
 |---|---|---|
-| ![SPOOFABLE](docs/brand/verdict-SPOOFABLE.svg) | No valid DMARC record (missing, multiple or malformed), `p=none` with no `rua`, or an SPF record ending in `+all`, `?all` or with no `all` | 0–24 |
-| ![MONITORED_ONLY](docs/brand/verdict-MONITORED_ONLY.svg) | `p=none` with reporting (`rua`) set: forgeries are observed but not blocked | 25–49 |
-| ![PARTIALLY_PROTECTED](docs/brand/verdict-PARTIALLY_PROTECTED.svg) | `p=quarantine`, `pct` below 100, `sp=none`, or an SPF fault (missing, multiple records, over the lookup limit, unresolved include) | 50–74 |
-| ![ENFORCED](docs/brand/verdict-ENFORCED.svg) | `p=reject` at 100% with a valid SPF record | 75–100 |
+| **Spoofable** | No valid DMARC record (missing, multiple or malformed), `p=none` with no `rua`, SPF `+all`, or `?all` / no `all` without an enforcing policy | 0–24 |
+| **Monitoring** | `p=none` with reporting (`rua`) set: forgeries are observed but not blocked | 25–49 |
+| **Weak enforcement** | `p=quarantine` or `p=reject` with a gap forged mail can use: `pct` below 100, `sp=none`, a very broad SPF range, a weak (<1024-bit) DKIM key | 50–69 |
+| **Protected · quarantine** | `p=quarantine` at 100% with no bypass gap: forgeries go to spam | 70–89 |
+| **Protected · reject** | `p=reject` at 100% with no bypass gap: forgeries are refused | 90–100 |
+
+*Ready for p=reject?* is a separate operational check: it says whether moving to `p=reject` would
+break legitimate mail (no `rua`, no reports uploaded yet, unapproved senders, SPF faults).
+[`docs/CORE_V2.md`](docs/CORE_V2.md) has the full rule set.
 
 ### RUA buckets
 
@@ -143,6 +169,11 @@ flowchart LR
         P --> V[Verdict engine<br/>verdict.py]:::core
         V --> S[Spoofing simulator<br/>simulator.py]:::bad
         V --> R[Roadmap<br/>roadmap.py]:::good
+        V --> RP[Sender reputation<br/>reputation.py]:::info
+    end
+
+    subgraph Access
+        A[Login + sessions<br/>auth.py]:::src --> RB[Organisations + roles<br/>rbac.py]:::core
     end
 
     subgraph Senders
@@ -176,13 +207,16 @@ flowchart LR
 | `app/rua.py` | Unpacks and parses aggregate reports with defusedxml, applies the bucket rules. |
 | `app/vendors.py` | Static provider table for vendor attribution; no lookups. |
 | `app/roadmap.py` | Verdict + inventory → ordered fix steps toward `p=reject`. |
+| `app/reputation.py` | Sender reputation signals (RDAP age, DNS hygiene, opt-in DNSBL, TLD-risk feed); SSRF-guarded, offline-safe. |
+| `app/auth.py` | Local login (scrypt), server-side sessions, CSRF, lockout, security headers, invites. |
+| `app/rbac.py` | Default roles and permissions; per-organisation custom roles. |
 | `app/monitor.py` | Scheduled re-scans with an atomic claim per watch, drift detection, lookalike drift, posture report. |
 | `app/lookalike.py` | Generates lookalike candidates, resolves them, rates risk (mail-ready, website only, locked down). |
 | `app/smtp_demo.py` | TXT ownership challenge and the loopback-only SMTP demo. |
 | `app/pdf_report.py` | PDF audit report (fpdf2). |
-| `app/db.py` | SQLite schema and queries: scans, inventories, history, watches, change events, lookalike scans. |
-| `app/main.py` | FastAPI routes and the Jinja pages (`/scan`, `/senders`, `/report`, `/dashboard`, `/lookalike`). |
-| `app/dashboard.py` | NiceGUI app mounted at `/` (DNS, RUA, red team, roadmap, lookalike tabs). |
+| `app/db.py` | SQLite schema and queries: organisations, users, sessions, audit log, domains, scans, inventories, watches, change events, lookalike scans. |
+| `app/main.py` | FastAPI routes and the Jinja pages (`/`, `/domains`, `/senders`, `/monitoring`, `/reports`, `/quick-check`, `/settings`). |
+| `app/dashboard.py` | Earlier NiceGUI dashboard; no longer mounted (the Jinja overview at `/` replaced it), kept with its tests. |
 </details>
 
 ## Safety and ethics
@@ -197,6 +231,9 @@ flowchart LR
   port scans, no mail-server probes, no login attempts.
 - **Untrusted reports are parsed safely.** RUA XML goes through defusedxml only; uploads have size,
   decompression and member-count limits; parsers return an `error` field instead of raising.
+- **Login and least privilege.** Passwords are hashed with scrypt; sessions are server-side and
+  HMAC-hashed; there is no self-registration: the first admin gets a one-time random password and
+  must change it, then creates users and assigns roles. A user sees only the pages their role allows.
 - **Lookalikes are never called phishing.** A lookalike is described by what DNS shows ("resolves
   and can send or receive email"), never as malicious, phishing or an attacker. Names that look
   like defensive registrations or that the owner marks as theirs are separated out.
@@ -264,7 +301,7 @@ Run every command from the repository root.
    python -m pytest -q
    ```
 
-   Expected: `379 passed`.
+   Expected: `423 passed`.
 
 5. **Run it with live DNS** (development, loopback only)
 
@@ -272,8 +309,11 @@ Run every command from the repository root.
    uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
    ```
 
-   On first start with an empty database, FailSafe creates an `admin` account with a randomly generated password printed once to the console and requires a password change on first login at `/account`. Open `http://127.0.0.1:8000/login`. The Jinja pages are `/scan`, `/senders`, `/report?domain=example.com`,
-   `/dashboard`, `/lookalike`, and `/account`. The database is `failsafe.db` in the current folder. Stop with Ctrl+C.
+   On first start with an empty database, FailSafe creates an `admin` account with a random password
+   printed once to the console and asks for a new password on first login. Open
+   `http://127.0.0.1:8000/login`. Add and verify a domain on **Domains**, then use Overview, Senders,
+   Monitoring and Reports; **Settings** holds users, roles and the audit log. The database is
+   `failsafe.db` in the current folder. Stop with Ctrl+C.
    Live lookups use UDP/TCP port 53 to `1.1.1.1`, `8.8.8.8` and `9.9.9.9`; if your network blocks
    that, set `FAILSAFE_NAMESERVERS=system` to use the operating system's resolver.
 
@@ -286,9 +326,13 @@ Run every command from the repository root.
    ```
 
    On Linux/macOS, run the commands in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#a-local-offline-demo).
-   `demo.ps1` generates a demo login password for `admin` on each run and prints the credentials and `http://127.0.0.1:8765/login` URL to the console. The server binds to `127.0.0.1:8765` only and runs in that window until you press Ctrl+C.
-   `demo.ps1` first stops whatever is already listening on port 8765, then rebuilds `demo.db` on every run, seeds posture drift and a
-   lookalike check, prefills the portfolio from the offline cache, seeds the demo user, and starts the server.
+   `demo.ps1` creates a Demo Org with one account per default role (`owner@demo.failsafe.example`,
+   `socadmin@…`, `engineer@…`, `analyst@…`, `sysadmin@…`, `auditor@…`) and prints their random
+   passwords once. Passwords survive later runs; `-ResetAuth` rotates them. The server binds to
+   `127.0.0.1:8765` only and runs in that window until you press Ctrl+C.
+   Each run first stops whatever is listening on port 8765, resets the demo data in `demo.db`, seeds
+   posture drift, a lookalike check and the sample RUA inventory, prefills the portfolio from the
+   offline cache, and starts the server.
    `render_report.ps1` prints the executive report to `demo-out\` without browser headers.
 
 7. **Or run it in Docker**
@@ -319,7 +363,7 @@ systemd `EnvironmentFile`).
 | `FAILSAFE_MONITOR_INTERVAL` | `3600` | Seconds between re-scans of a watch that has no interval of its own. |
 | `FAILSAFE_MONITOR_TICK` | `15` | Seconds between scheduler ticks. |
 | `FAILSAFE_LOOKALIKE_INTERVAL` | `86400` | Minimum seconds between scheduled lookalike scans of a watch. |
-| `FAILSAFE_SECRET_KEY` | ephemeral random key | HMAC signing secret for sessions and login CSRF tokens. Leaving it unset generates an ephemeral per-process key, invalidating all sessions on restart (acceptable for local use). |
+| `FAILSAFE_SECRET_KEY` | random key stored in the database | HMAC signing secret for sessions, invites and login CSRF tokens. Set it on a server so the key is not stored next to the data. |
 | `FAILSAFE_SESSION_MAX_AGE` | `28800` | Authenticated session lifetime in seconds (default 8 hours). |
 | `FAILSAFE_LOGIN_MAX_ATTEMPTS` | `5` | Consecutive failed logins before temporary lockout. |
 | `FAILSAFE_LOGIN_LOCKOUT_SECONDS` | `900` | Temporary lockout window in seconds (default 15 minutes). |
@@ -347,7 +391,7 @@ python scripts/seed_lookalike.py <domain>    # demo lookalike drift (labelled as
 python -m pytest -q
 ```
 
-379 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
+423 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
 the offline-mode tests replace the resolver, `socket.create_connection` and `socket.getaddrinfo` with
 functions that fail the test if called. `tests/test_simulator.py` blocks `socket.socket` while the
 simulator runs, proving it never opens a connection.
@@ -396,6 +440,127 @@ Dockerfile           container image (offline demo by default)
 ruff.toml            lint config; requirements-dev.txt adds pytest + ruff
 ```
 </details>
+
+## Future plans
+
+Nothing in this section is built yet. The *Planned* pages in the sidebar (`/planned/<module>`) are
+placeholders for some of these items. Each item says what is possible, what is not, and what it needs.
+
+### 1. Reject hold queue: nothing silently disappears
+
+**Goal.** With `p=quarantine`, failing mail lands in the company's spam folder. With `p=reject`, it
+is refused and nobody sees it. We want the refused mail kept in FailSafe instead, where the company
+reviews it and approves or discards each message.
+
+**What is possible.** DMARC is applied by the *receiving* server, so the direction matters:
+
+| Mail | Who rejects it | Can FailSafe keep it? |
+|---|---|---|
+| **Inbound**: someone else's message to the company's mailboxes | The company's own mail gateway | **Yes.** FailSafe sits in the inbound path and holds the message instead of refusing it. |
+| **Outbound spoofing**: a forgery of the company's domain sent to Gmail, Outlook and other providers | The outside provider | **No.** The provider refuses it at SMTP and keeps no copy. FailSafe sees only counts in the aggregate (RUA) reports it already imports, and occasionally a sample in failure (RUF) reports, which most large providers do not send. |
+
+So the hold queue covers **inbound** mail. How it connects to the company's mail:
+- **Microsoft 365 / Google Workspace**: set DMARC-fail handling to quarantine instead of reject,
+  then read and release messages through the Microsoft Graph / Defender quarantine API or the
+  Gmail API. No change to MX records; this is the easiest place to start.
+- **Self-hosted mail**: a milter or SMTP relay in front of the mail server (Postfix/Exim) accepts
+  DMARC-fail mail with `250 OK` and stores it in the hold queue instead of returning `550`.
+
+**Trade-off.** Accepting a message the sender's domain asked to reject means the real sender never
+gets a bounce. The queue needs a retention limit, an audit trail for every release, and a
+per-organisation switch to keep plain rejection.
+
+**Rule change.** Releasing a held message to an inbox means FailSafe delivers mail. The current rule
+is that the product never sends real email, so this needs an explicit project decision and its own
+safety rules: release only to the original recipient, only by a permitted role, and logged.
+
+### 2. Automated triage: analysis, verdict, release or alert
+
+Every held message (item 1) and every message an employee reports goes through one pipeline:
+
+1. **Header analysis**: Received chain, Authentication-Results, From/Return-Path alignment, compared
+   with the domain's posture in FailSafe and with stored lookalike scans.
+2. **Static analysis** of attachments and links: hashes, real file type compared with the extension,
+   archive listing with decompression limits, Office macros (oletools), PDF JavaScript, YARA rules, a
+   hash-only reputation lookup (VirusTotal and similar). URLs are extracted but never opened on the host.
+3. **Dynamic analysis** only in an isolated sandbox, never on the FailSafe host: self-hosted CAPE,
+   or a vendor API (Joe Sandbox, ANY.RUN, Hybrid Analysis).
+4. **Verdict**
+   - **False positive**: the message goes back to the recipient's inbox (item 1 release path).
+   - **True positive**: an **ALERT** goes to the SOC with the evidence, and the message stays held.
+   - **Unsure**: an analyst queue. Analyst decisions are recorded and tune the automatic thresholds.
+
+The verdict thresholds start strict (more messages to the analyst queue) and loosen only as analyst
+decisions show the automatic verdicts are right.
+
+### 3. Playbooks and integrations (SOAR-style)
+
+After triage, each organisation adds its own steps, in the style of
+[Shuffle](https://shuffler.io): send the result to Splunk / Microsoft Sentinel / Elastic, add the sender
+or URL to a watchlist, open a TheHive / Jira / ServiceNow ticket, notify Slack / Teams / Telegram,
+share indicators with the community through MISP.
+
+The lean way to build it: FailSafe emits signed JSON webhooks for every event (triage verdict, drift,
+lookalike, alert) and connects to an existing open-source SOAR (Shuffle itself) instead of writing a
+workflow engine. A small set of built-in actions covers the common cases (Splunk HEC, generic webhook,
+Slack). Outbound calls keep the existing rules: explicit opt-in, allowlisted destinations, no redirects,
+timeouts, and nothing sent when `FAILSAFE_OFFLINE=1`.
+
+**Hard-to-read reports.** Aggregate reports that are malformed or come from unusual providers can be
+passed to an established parser or DMARC vendor (`parsedmarc`, dmarcian, Valimail, EasyDMARC) as a
+fallback import. FailSafe's own defusedxml parser stays the default.
+
+### 4. Deeper lookalike discovery
+
+Today candidates are generated from the domain and checked in DNS. More sources:
+- **Certificate Transparency** logs (crt.sh, CertStream): new certificates for similar names, often
+  before the name sends any mail.
+- **Newly registered domain feeds and zone files** (ICANN CZDS for gTLDs, WhoisDS and similar).
+- **Passive DNS** (SecurityTrails, DomainTools, Farsight DNSDB): names that resolved in the past.
+- **URL scanners and public blocklists** (urlscan.io, OpenPhish, PhishTank) filtered for the domain.
+- **Dark-web and underground monitoring** through licensed threat-intelligence providers (Flashpoint,
+  Recorded Future, Cyble, SpyCloud) rather than crawling Tor ourselves, which carries legal and
+  operational risk.
+
+Every new source feeds the existing DNS check and wording rules: a name *resembles* the domain and
+*can send or receive email*.
+
+### 5. Credential leak monitoring
+
+Import domain breach notifications (Have I Been Pwned domain search, a threat-intel provider) and match
+affected employee addresses locally, next to the domain's spoofing posture.
+
+### 6. Accounts and access
+
+- **No public registration.** This is already the case: the first start creates one admin with a
+  one-time random password that must be changed, and only that admin (or a permitted role) creates
+  users and assigns roles. Optional extra: a setup token printed at first start, needed for that
+  first login.
+- **Roles with only the pages they need.** The six default roles exist; next is a clearer split of
+  what an entry-level analyst sees (Overview, Senders, triage queue) and what is hidden (Settings,
+  users, integrations, automation), plus SSO (OIDC/SAML); the user table already has the fields for
+  an external identity.
+
+### 7. Quick check: repurpose instead of remove
+
+Scanning random domains makes little sense for a company that bought the product for its own domains.
+Rather than removing it, repurpose it as **supplier and partner check**: check the domains the
+company's mail comes from (the senders in the RUA inventory, suppliers, banks, payroll providers). A
+supplier with `p=none` can be impersonated in invoices sent to the company, which is a main
+business email compromise (BEC) route. Results are saved per supplier and re-checked on a schedule,
+instead of the current one-off look.
+
+### 8. Deployment and secure CI/CD
+
+- **CI (GitHub Actions)** on every pull request: `pytest`, `ruff`, `bandit`, `pip-audit`, secret scanning
+  (gitleaks), CodeQL; actions pinned to commit SHAs; minimal `GITHUB_TOKEN` permissions.
+- **Branch protection** on `main`: pull request with passing checks and one review required, no force push.
+- **Supply chain**: hashed, pinned requirements (`pip-compile --generate-hashes`), Dependabot, an SBOM
+  (CycloneDX) per release, container image signed with cosign.
+- **Deploy**: Docker image (the documented optional path) behind a TLS reverse proxy; secrets
+  (`FAILSAFE_SECRET_KEY`, API keys) from the platform's secret store, never from the repository;
+  OIDC from GitHub Actions to the host or cloud, so there are no long-lived deploy keys.
+
 
 ## Team
 

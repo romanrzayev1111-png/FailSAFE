@@ -480,7 +480,7 @@
       const tdRl = el("td");
       if (u.id !== selfId && assignableIds.has(u.role_id)) {
         const sel = el("select", "ctrl");
-        sel.style.cssText = "height:26px;font-size:12px;max-width:190px";
+        sel.style.cssText = "height:26px;font-size:12px;width:100%;max-width:190px";
         assignable.forEach((rl) => {
           const o = el("option", "", rl.name);
           o.value = String(rl.id);

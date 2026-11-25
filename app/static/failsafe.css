@@ -1147,9 +1147,9 @@ html:has(> body.la-embed) { overflow-y: hidden; }
 .la-risk { white-space: nowrap; }
 .la-risk .fs-tag { margin: 0 4px 4px 0; }
 .la-was { font: 11px var(--mono); color: var(--tx-3); margin-right: 4px; }
-.la-why { font-size: 12.5px; line-height: 1.45; color: var(--tx-2); min-width: 200px; max-width: 560px; }
+.la-why { font-size: 12.5px; line-height: 1.45; color: var(--tx-2); min-width: 130px; max-width: 560px; overflow-wrap: anywhere; }
 .la-actions { width: 1%; white-space: nowrap; }
-.la-actions .fs-btn { margin: 0 4px 4px 0; }
+.la-actions .fs-btn { display: block; width: 100%; margin: 0 0 4px; }
 .la-marked td { opacity: 0.68; }
 .la-nr { display: none; }
 .la-all .la-nr { display: table-row; }
