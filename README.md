@@ -46,7 +46,9 @@ at monitoring-only and the domain stays spoofable.
 | 9. **Organisations and roles** | Local login, verified domains per organisation, six default roles (org owner, SOC admin, security engineer, SOC analyst, system admin, read-only auditor) and custom roles; every sensitive action lands in an append-only audit log. |
 
 > [!NOTE]
-> Screenshots come from offline demo mode (`scripts/demo.ps1`); third-party domains, their lookalikes and identifying DNS values are anonymised.
+> Screenshots come from offline demo mode (`scripts/demo.ps1`). Real domain names from the demo DNS cache are
+> replaced with `.example` names, and lookalike names are blurred. A fresh install starts empty: the
+> organisation adds and verifies its own domains on **Domains**.
 
 <details open>
 <summary><b>Screenshots</b></summary>
@@ -83,11 +85,9 @@ at monitoring-only and the domain stays spoofable.
 
 ![Monitoring](docs/screenshots/monitoring.png)
 
-**Executive report** (`/reports`) and its PDF (page 1)
+**Executive report** (`/reports`), also downloadable as PDF
 
 ![Executive report](docs/screenshots/reports.png)
-
-<img src="docs/screenshots/report.png" alt="Report PDF, page 1" width="60%">
 
 **Users and roles** (`/settings/users`)
 
