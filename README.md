@@ -550,6 +550,12 @@ supplier with `p=none` can be impersonated in invoices sent to the company, whic
 business email compromise (BEC) route. Results are saved per supplier and re-checked on a schedule,
 instead of the current one-off look.
 
+**Status: built.** The *Supplier & partner check* panel on the Quick check page saves supplier domains
+per organisation, rates the invoice-spoofing risk (high for no enforcing DMARC policy), flags a supplier
+whose protection got weaker since the last check, suggests third-party sending services found in the
+latest RUA inventory, and re-checks every supplier daily from the monitor
+(`FAILSAFE_SUPPLIER_INTERVAL`, seconds, default 86400).
+
 ### 8. Deployment and secure CI/CD
 
 - **CI (GitHub Actions)** on every pull request: `pytest`, `ruff`, `bandit`, `pip-audit`, secret scanning

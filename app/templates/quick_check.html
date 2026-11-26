@@ -47,6 +47,7 @@
             <span id="qc-verdict-badge" class="badge neutral"></span>
             <span id="qc-score-sq" class="score-sq neutral">—</span>
             <span class="badge neutral">Not saved</span>
+            <button type="button" id="qc-save-supplier" class="btn" style="margin-left:auto">Add to supplier list</button>
           </div>
           <div>
             <h2 id="qc-headline" style="font-size:16px;font-weight:600;margin:0"></h2>
@@ -85,6 +86,33 @@
           <div id="qc-records" class="kf-list"></div>
         </section>
       </div>
+
+      <section id="sup-panel" class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+        <div class="panel-head" style="margin-bottom:0">
+          <h2 class="panel-title">Supplier &amp; partner check</h2>
+          <span id="sup-every" class="cap-12">Saved · re-checked daily</span>
+        </div>
+        <p class="body-14 tx-2" style="margin:0">
+          Domains your company receives mail from: suppliers, banks, payroll providers. A supplier without an enforcing
+          DMARC policy can be impersonated in invoices sent to you (business email compromise).
+        </p>
+        <form id="sup-form" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" autocomplete="off">
+          <input id="sup-domain" type="text" class="fs-in mono" style="flex:1;min-width:180px;max-width:280px" placeholder="supplier.com" spellcheck="false" maxlength="300" required>
+          <input id="sup-label" type="text" class="fs-in" style="flex:1;min-width:140px;max-width:220px" placeholder="Label (optional)" maxlength="80">
+          <button type="submit" id="sup-add" class="btn primary">Add supplier</button>
+        </form>
+        <div id="sup-err" class="fs-error hidden" role="alert"></div>
+        <div class="table-wrap">
+          <table class="qtbl">
+            <thead><tr><th>Domain</th><th>Protection</th><th>Score</th><th>DMARC</th><th>Invoice spoofing risk</th><th>Last check</th><th></th></tr></thead>
+            <tbody id="sup-rows"><tr><td colspan="7" class="tx-2">Loading…</td></tr></tbody>
+          </table>
+        </div>
+        <div id="sup-sugg-wrap" class="hidden" style="display:flex;flex-direction:column;gap:6px">
+          <span class="cap-12">Suggested from your DMARC reports (services that send mail as your domain)</span>
+          <div id="sup-sugg" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+        </div>
+      </section>
     </div>
 
     <aside class="tpl-reading-rail no-print" aria-label="Quick check facts">
@@ -241,6 +269,88 @@
       $("qc-submit").textContent = "Run quick check";
     }
   }
+
+  // ------------------------------------------------ supplier & partner check
+  const RISK = { high: ["coral", "High"], medium: ["mustard", "Medium"], low: ["sage", "Low"] };
+  const api = async (method, url, body) => {
+    const resp = await fetch(url, {
+      method, headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data || data.error) throw new Error((data && data.error) || `HTTP ${resp.status}`);
+    return data;
+  };
+  const supErr = (msg) => { $("sup-err").textContent = msg || ""; $("sup-err").classList.toggle("hidden", !msg); };
+  const ago = (ts) => {
+    if (!ts) return "never";
+    const m = Math.round((Date.now() / 1000 - ts) / 60);
+    return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+  };
+
+  async function loadSuppliers() {
+    let data;
+    try { data = await api("GET", "/api/suppliers"); } catch (e) { supErr(e.message); return; }
+    const h = Math.round((data.interval_seconds || 86400) / 3600);
+    $("sup-every").textContent = `Saved · re-checked every ${h} h`;
+    const rows = data.suppliers || [];
+    $("sup-rows").replaceChildren(...(rows.length ? rows.map((s) => {
+      const tr = el("tr");
+      const dom = el("td");
+      dom.append(el("div", "mono", s.domain));
+      if (s.label) dom.append(el("div", "cap-12", s.label));
+      const prot = el("td");
+      if (s.verdict) {
+        const b = el("span", "badge " + (TONES[s.verdict] || "neutral"));
+        b.append(el("span", "dot"), document.createTextNode(s.verdict_label || s.verdict));
+        prot.append(b);
+      } else prot.append(el("span", "tx-2", "—"));
+      if (s.downgraded) prot.append(el("span", "badge coral", "Weaker than last check"));
+      const [rTone, rText] = RISK[s.risk] || ["neutral", "—"];
+      const risk = el("td");
+      risk.append(el("span", "badge " + rTone, rText));
+      const last = el("td", "cap-12", ago(s.checked_at));
+      if (s.error) last.append(el("div", "tx-2", s.error));
+      const act = el("td");
+      act.style.whiteSpace = "nowrap";
+      const re = el("button", "btn", "Re-check");
+      re.type = "button";
+      re.onclick = async () => { re.disabled = true; try { await api("POST", `/api/suppliers/${encodeURIComponent(s.domain)}/check`); supErr(); } catch (e) { supErr(e.message); } loadSuppliers(); };
+      const rm = el("button", "btn", "Remove");
+      rm.type = "button";
+      rm.onclick = async () => { try { await api("DELETE", `/api/suppliers/${encodeURIComponent(s.domain)}`); supErr(); } catch (e) { supErr(e.message); } loadSuppliers(); };
+      act.append(re, document.createTextNode(" "), rm);
+      tr.append(dom, prot, el("td", "mono", s.score ?? "—"), el("td", "mono", s.policy || "—"), risk, last, act);
+      return tr;
+    }) : [(() => { const tr = el("tr"); const td = el("td", "tx-2", "No suppliers yet. Add one above or from a quick check result."); td.colSpan = 7; tr.append(td); return tr; })()]));
+    const sugg = data.suggestions || [];
+    $("sup-sugg-wrap").classList.toggle("hidden", !sugg.length);
+    $("sup-sugg").replaceChildren(...sugg.map((g) => {
+      const b = el("button", "btn", `+ ${g.domain}${g.provider ? " (" + g.provider + ")" : ""}`);
+      b.type = "button";
+      b.onclick = () => addSupplier(g.domain, g.provider);
+      return b;
+    }));
+  }
+
+  async function addSupplier(domain, label) {
+    $("sup-add").disabled = true;
+    try { await api("POST", "/api/suppliers", { domain, label }); supErr(); $("sup-form").reset(); }
+    catch (e) { supErr(e.message); }
+    finally { $("sup-add").disabled = false; }
+    loadSuppliers();
+  }
+
+  $("sup-form").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const dom = $("sup-domain").value.trim();
+    if (dom) addSupplier(dom, $("sup-label").value.trim());
+  });
+  $("qc-save-supplier").addEventListener("click", () => {
+    const dom = $("qc-dom-lbl").textContent.trim();
+    if (dom) addSupplier(dom).then(() => $("sup-panel").scrollIntoView({ behavior: "smooth" }));
+  });
+  loadSuppliers();
 
   $("qc-form").addEventListener("submit", (ev) => {
     ev.preventDefault();

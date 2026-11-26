@@ -47,7 +47,7 @@ from app.dmarc import organizational_domain
 from app.lookalike import TECHNIQUE_LABELS, _usable_mx, apply_marks
 from app.lookalike import scan as lookalike_scan
 from app.roadmap import build_roadmap
-from app.verdict import VERDICTS, evaluate
+from app.verdict import VERDICTS, evaluate, posture_score
 
 log = logging.getLogger("failsafe.monitor")
 
@@ -297,6 +297,45 @@ def rescan_lookalikes(domain: str, scan_fn: Callable = lookalike_scan, *, org_id
     except Exception as exc:
         log.exception("lookalike scan of %s failed", domain)
         out["error"] = f"lookalike scan failed: {exc.__class__.__name__}"
+    return out
+
+
+# ---------------------------------------------------------------- supplier & partner check
+
+# A supplier whose domain does not enforce DMARC can be impersonated in invoices sent to us (BEC).
+SUPPLIER_RISK = {
+    "SPOOFABLE": "high", "MONITORING": "high", "WEAK_ENFORCEMENT": "medium",
+    "PROTECTED_QUARANTINE": "low", "PROTECTED_REJECT": "low",
+}
+DEFAULT_SUPPLIER_INTERVAL = 86400
+
+
+def supplier_interval() -> float:
+    try:
+        value = float(os.environ.get("FAILSAFE_SUPPLIER_INTERVAL", "") or DEFAULT_SUPPLIER_INTERVAL)
+        return value if value > 0 else float(DEFAULT_SUPPLIER_INTERVAL)
+    except ValueError:
+        return float(DEFAULT_SUPPLIER_INTERVAL)
+
+
+def check_supplier(domain: str, collect_fn: Callable = collect, *, org_id: int = 1, now: float | None = None) -> dict:
+    """Passive DNS posture of a supplier domain, stored on its supplier row. Never raises."""
+    now = time.time() if now is None else now
+    out = {"domain": domain, "verdict": None, "score": None, "policy": None, "error": None}
+    try:
+        scan = collect_fn(domain)
+        result = evaluate(scan) if not scan.get("error") else {"error": scan["error"]}
+        if result.get("error"):
+            out["error"] = str(result["error"])[:200]
+        else:
+            out.update(verdict=result.get("verdict"), score=posture_score(result),
+                       policy=db.describe_policy(scan.get("dmarc")))
+    except Exception as exc:  # fail safe: a broken supplier check never stops the monitor
+        log.exception("supplier check of %s failed", domain)
+        out["error"] = f"check failed: {exc.__class__.__name__}"
+    db.save_supplier_check(domain, checked_at=now, verdict=out["verdict"], score=out["score"],
+                           policy=out["policy"], error=out["error"], org_id=org_id)
+    out["risk"] = SUPPLIER_RISK.get(out["verdict"])
     return out
 
 
@@ -623,6 +662,14 @@ class Monitor:
             log.info("monitor tick: %d watches run, %d events, %d errors", len(ran), self.last_events, len(errors))
         return results
 
+    async def run_suppliers(self, now: float | None = None) -> list[dict]:
+        """Re-check suppliers not checked within FAILSAFE_SUPPLIER_INTERVAL (one by one, in the monitor pool)."""
+        now = time.time() if now is None else now
+        loop = asyncio.get_running_loop()
+        targets = await loop.run_in_executor(self.pool, db.due_supplier_targets, now, supplier_interval())
+        return [await loop.run_in_executor(self.pool, lambda o=o, d=d: check_supplier(d, self.collect_fn, org_id=o, now=now))
+                for o, d in targets]
+
     async def _loop(self) -> None:
         # Overdue watches (e.g. after downtime) are spread over the first minute instead of all firing at once
         # (over one interval if that is shorter, as in the 10 s demo).
@@ -631,6 +678,7 @@ class Monitor:
         while True:
             try:
                 await self.tick()
+                await self.run_suppliers()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # fail safe: log and keep going

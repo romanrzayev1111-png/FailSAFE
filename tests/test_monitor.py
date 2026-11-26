@@ -405,3 +405,59 @@ def test_monitor_can_be_disabled(monkeypatch):
 
     status = asyncio.run(exercise())
     assert status["monitor"]["enabled"] is False and "FAILSAFE_MONITOR=0" in status["monitor"]["reason"]
+
+
+# ---------------------------------------------------------------- supplier & partner check
+
+def test_supplier_check_stores_risk_keeps_verdict_on_failure_and_flags_downgrade(tmp_db):
+    from app.monitor import check_supplier
+    db.add_supplier("x.test", "Acme invoices", org_id=1)
+    assert db.due_supplier_targets(1000.0, 86400) == [(1, "x.test")]
+
+    out = check_supplier("x.test", lambda d: make_scan(), org_id=1, now=1000.0)
+    assert out["verdict"] == "PROTECTED_REJECT" and out["risk"] == "low" and out["error"] is None
+    assert db.due_supplier_targets(1000.0 + 3600, 86400) == []   # checked recently: not due
+    assert db.due_supplier_targets(1000.0 + 86400, 86400) == [(1, "x.test")]
+
+    # a DNS failure keeps the last good verdict (no false downgrade)
+    check_supplier("x.test", lambda d: {"error": "timeout"}, org_id=1, now=2000.0)
+    row = db.list_suppliers(org_id=1)[0]
+    assert row["verdict"] == "PROTECTED_REJECT" and row["error"] == "timeout"
+
+    # supplier drops to p=none: high invoice-spoofing risk, previous verdict kept for the downgrade badge
+    out = check_supplier("x.test", lambda d: make_scan(with_dns(dmarc_x__test="v=DMARC1; p=none; rua=mailto:d@x.test")), org_id=1, now=3000.0)
+    assert out["risk"] == "high"
+    row = db.list_suppliers(org_id=1)[0]
+    assert row["prev_verdict"] == "PROTECTED_REJECT" and row["verdict"] == "MONITORING"
+    assert row["label"] == "Acme invoices"
+
+    # suppliers are per organisation
+    assert db.list_suppliers(org_id=2) == []
+    db.remove_supplier("x.test", org_id=1)
+    assert db.list_suppliers(org_id=1) == []
+
+
+def test_supplier_api_add_check_list_remove(tmp_db, monkeypatch, make_auth_client):
+    from app import main
+    monkeypatch.setattr(main, "collect", lambda d: make_scan(with_dns(dmarc_x__test="v=DMARC1; p=none; rua=mailto:d@x.test"), domain=d))
+
+    async def run():
+        async with make_auth_client() as client:
+            r = await client.post("/api/suppliers", json={"domain": "Supplier.TEST", "label": "Bank"})
+            assert r.status_code == 200, r.text
+            assert r.json()["domain"] == "supplier.test" and r.json()["risk"] == "high"
+            r = await client.post("/api/suppliers", json={"domain": "not a domain"})
+            assert r.status_code == 400
+            r = await client.post("/api/suppliers/unknown.test/check")
+            assert r.status_code == 404
+            r = await client.post("/api/suppliers/supplier.test/check")
+            assert r.status_code == 200 and r.json()["verdict"] == "MONITORING"
+            r = await client.get("/api/suppliers")
+            assert [s["domain"] for s in r.json()["suppliers"]] == ["supplier.test"]
+            r = await client.delete("/api/suppliers/supplier.test")
+            assert r.status_code == 200
+            assert (await client.get("/api/suppliers")).json()["suppliers"] == []
+            page = await client.get("/quick-check")
+            assert "Supplier &amp; partner check" in page.text
+
+    asyncio.run(run())

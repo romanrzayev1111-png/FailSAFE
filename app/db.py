@@ -336,6 +336,7 @@ def init_db() -> bool:
             conn.executescript(LOOKALIKE_SCHEMA)
             conn.executescript(AUTH_SCHEMA)
             conn.executescript(ORG_RBAC_SCHEMA)
+            conn.executescript(SUPPLIER_SCHEMA)
             if "seeded" not in [row[1] for row in conn.execute("PRAGMA table_info(scans)")]:
                 conn.execute("ALTER TABLE scans ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0")
             for table, columns in MIGRATIONS.items():
@@ -2224,3 +2225,62 @@ def latest_reputations_for_org(org_id: int = 1) -> dict[str, dict]:
         if isinstance(parsed, dict):
             out[r["domain"]] = parsed
     return out
+
+
+# ---------------------------------------------------------------- supplier & partner check
+
+SUPPLIER_SCHEMA = """
+CREATE TABLE IF NOT EXISTS suppliers (
+    org_id        INTEGER NOT NULL,
+    domain        TEXT NOT NULL,
+    label         TEXT,
+    added_at      TEXT NOT NULL,
+    checked_at    REAL,
+    verdict       TEXT,
+    prev_verdict  TEXT,
+    score         INTEGER,
+    policy        TEXT,
+    error         TEXT,
+    PRIMARY KEY (org_id, domain)
+);
+"""
+
+
+def add_supplier(domain: str, label: str | None, *, org_id: int = 1) -> bool:
+    """Insert or relabel a supplier domain. Keeps its last check result."""
+    return _execute(
+        "INSERT INTO suppliers (org_id, domain, label, added_at) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(org_id, domain) DO UPDATE SET label = COALESCE(excluded.label, suppliers.label)",
+        (org_id, domain, label, _now()),
+    ) is not None
+
+
+def remove_supplier(domain: str, *, org_id: int = 1) -> bool:
+    return _execute("DELETE FROM suppliers WHERE org_id = ? AND domain = ?", (org_id, domain)) is not None
+
+
+def save_supplier_check(domain: str, *, checked_at: float, verdict: str | None, score: int | None,
+                        policy: str | None, error: str | None, org_id: int = 1) -> bool:
+    """Store the newest check. A failed check keeps the last good verdict so a DNS blip is not a downgrade."""
+    return _execute(
+        "UPDATE suppliers SET checked_at = ?, error = ?, "
+        "prev_verdict = CASE WHEN ? IS NULL THEN prev_verdict ELSE verdict END, "
+        "verdict = COALESCE(?, verdict), score = COALESCE(?, score), policy = COALESCE(?, policy) "
+        "WHERE org_id = ? AND domain = ?",
+        (checked_at, error, verdict, verdict, score, policy, org_id, domain),
+    ) is not None
+
+
+def list_suppliers(*, org_id: int = 1) -> list[dict]:
+    rows = _execute("SELECT * FROM suppliers WHERE org_id = ? ORDER BY domain", (org_id,), fetch="all") or []
+    return [dict(r) for r in rows]
+
+
+def due_supplier_targets(now: float, every: float, limit: int = 20) -> list[tuple[int, str]]:
+    """(org_id, domain) of suppliers never checked or last checked more than `every` seconds ago."""
+    rows = _execute(
+        "SELECT org_id, domain FROM suppliers WHERE checked_at IS NULL OR checked_at <= ? "
+        "ORDER BY checked_at IS NOT NULL, checked_at LIMIT ?",
+        (now - every, limit), fetch="all",
+    ) or []
+    return [(r["org_id"], r["domain"]) for r in rows]

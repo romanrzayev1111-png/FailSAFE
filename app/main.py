@@ -58,6 +58,7 @@ from app.lookalike import apply_marks as apply_lookalike_marks
 from app.lookalike import bucket as lookalike_bucket
 from app.lookalike import panel_counts as lookalike_panel_counts
 from app.lookalike import scan as lookalike_scan
+from app.monitor import SUPPLIER_RISK, check_supplier, supplier_interval
 from app.monitor import ALLOWED_INTERVALS, Monitor, interval_label, interval_options, monitor_enabled, monitor_interval, posture_report
 from app.pdf_report import build_pdf
 from app.reputation import RATING_LABELS as REPUTATION_LABELS
@@ -2640,6 +2641,103 @@ async def api_quick_check(request: Request):
         result["reputation"] = await run_in_threadpool(lambda: _assess_scan_reputation(domain, scan))
     await _audit(request, "quickcheck.run", target_type="domain", target_id=domain, detail={"ephemeral": True})
     return JSONResponse(result, status_code=502 if result.get("error") else 200)
+
+
+# ---------------------------------------------------------------- supplier & partner check (stored, re-checked daily)
+
+def _supplier_view(row: dict) -> dict:
+    row = dict(row)
+    row["risk"] = SUPPLIER_RISK.get(row.get("verdict"))
+    row["verdict_label"] = VERDICT_LABELS.get(row.get("verdict"), row.get("verdict"))
+    v, pv = row.get("verdict"), row.get("prev_verdict")
+    row["downgraded"] = v in VERDICTS and pv in VERDICTS and VERDICTS.index(v) < VERDICTS.index(pv)
+    return row
+
+
+def _supplier_suggestions(org_id: int, taken: set[str]) -> list[dict]:
+    """Third-party domains seen sending as us in the latest RUA inventory (SPF/DKIM domains), not yet suppliers."""
+    inv = db.latest_global_inventory(org_id=org_id) or {}
+    own = {d["name"] for d in db.list_org_domains(org_id)}
+    found: dict[str, dict] = {}
+    for s in inv.get("senders") or []:
+        for raw in (s.get("dkim_domain"), s.get("spf_domain")):
+            dom, err = normalize_domain(raw) if isinstance(raw, str) and raw.strip() else (None, "empty")
+            if err or not dom:
+                continue
+            dom = organizational_domain(dom)
+            if dom in taken or dom in own or any(dom == o or dom.endswith("." + o) for o in own):
+                continue
+            hit = found.setdefault(dom, {"domain": dom, "provider": s.get("provider"), "volume": 0})
+            hit["volume"] += int(s.get("volume") or 0)
+    return sorted(found.values(), key=lambda h: -h["volume"])[:20]
+
+
+@app.get("/api/suppliers")
+async def api_suppliers_list(request: Request):
+    denied = await _require_perm(request, "quickcheck.run")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    rows = [_supplier_view(r) for r in await run_in_threadpool(lambda: db.list_suppliers(org_id=org_id))]
+    suggestions = await run_in_threadpool(_supplier_suggestions, org_id, {r["domain"] for r in rows})
+    return {"suppliers": rows, "suggestions": suggestions, "interval_seconds": supplier_interval(), "error": None}
+
+
+@app.post("/api/suppliers")
+async def api_suppliers_add(request: Request):
+    denied = await _require_perm(request, "monitor.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        return JSONResponse({"error": 'request body must be JSON like {"domain": "supplier.com"}'}, status_code=400)
+    domain, err = _domain_input(body.get("domain"), "add")
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    label = body.get("label")
+    label = (label.strip()[:80] or None) if isinstance(label, str) else None
+    if not await run_in_threadpool(lambda: db.add_supplier(domain, label, org_id=org_id)):
+        return JSONResponse({"error": "could not save the supplier"}, status_code=500)
+    await run_in_threadpool(lambda: check_supplier(domain, collect, org_id=org_id))
+    await _audit(request, "supplier.add", target_type="domain", target_id=domain)
+    row = next((r for r in await run_in_threadpool(lambda: db.list_suppliers(org_id=org_id)) if r["domain"] == domain), None)
+    return _supplier_view(row) if row else {"domain": domain, "error": None}
+
+
+@app.post("/api/suppliers/{domain}/check")
+async def api_suppliers_check(request: Request, domain: str):
+    denied = await _require_perm(request, "quickcheck.run")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    norm, err = _domain_input(domain, "check")
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    rows = await run_in_threadpool(lambda: db.list_suppliers(org_id=org_id))
+    if norm not in {r["domain"] for r in rows}:
+        return JSONResponse({"error": f"{norm} is not on the supplier list"}, status_code=404)
+    await run_in_threadpool(lambda: check_supplier(norm, collect, org_id=org_id))
+    await _audit(request, "supplier.check", target_type="domain", target_id=norm)
+    row = next(r for r in await run_in_threadpool(lambda: db.list_suppliers(org_id=org_id)) if r["domain"] == norm)
+    return _supplier_view(row)
+
+
+@app.delete("/api/suppliers/{domain}")
+async def api_suppliers_remove(request: Request, domain: str):
+    denied = await _require_perm(request, "monitor.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    norm, err = _domain_input(domain, "remove")
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    await run_in_threadpool(lambda: db.remove_supplier(norm, org_id=org_id))
+    await _audit(request, "supplier.remove", target_type="domain", target_id=norm)
+    return {"domain": norm, "removed": True, "error": None}
 
 
 @app.get("/api/reputation/{domain:path}")
