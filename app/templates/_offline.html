@@ -3,7 +3,7 @@
 {% if ob %}
 <div class="fs-cached offline-marker">
   <b>Cached data</b>
-  <span>Offline demo mode · DNS snapshot {{ ob.captured_at or "unknown" }} · not live · {{ ob.domains|length }} cached domains · 127.0.0.1 loopback only</span>
+  <span>Offline demo mode · DNS snapshot {{ ob.captured_at or "unknown" }} · not live · {{ ob.domains|length }} cached domains</span>
   {% if ob.error %}<span class="err">{{ ob.error }}</span>{% endif %}
   {% if ob.missing_assets %}<span class="err">Local copies of {{ ob.missing_assets|join(", ") }} are missing: run scripts/cache_demo.py while online.</span>{% endif %}
 </div>

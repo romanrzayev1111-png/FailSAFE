@@ -5,50 +5,54 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in — {{ product }}</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
-  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+  <link rel="stylesheet" href="/static/failsafe.css?v=8">
 </head>
-<body class="fs-auth-body">
-  <div class="fs-auth-hero">
-    <div class="fs-auth-logo-halo">
-      <img class="fs-auth-logo" src="/static/brand/FAILSAFE_logo.png" alt="FailSafe">
-    </div>
-    <img class="fs-auth-word" src="/static/brand/FAILSAFE_wordmark.png" alt="FailSafe">
-    <span class="fs-auth-sub">Email authentication and spoofing audit</span>
-  </div>
-
-  <main class="fs-auth-wrap">
-    <section class="fs-login-card" aria-label="Sign in">
-      <div>
-        <h1 class="fs-login-title">Sign in</h1>
-        <p class="fs-login-sub">Enter your local operator credentials.</p>
+<body class="fs-auth-body fs-login-page">
+  <div class="fs-login-split">
+    <section class="fs-login-intro" aria-label="About FailSafe">
+      <div class="fs-login-brand">
+        <img class="fs-login-mark" src="/static/brand/FAILSAFE_logo.png" alt="">
+        <img class="fs-auth-word" src="/static/brand/FAILSAFE_wordmark.png" alt="FailSafe">
       </div>
-
-      {% if error %}
-      <div class="fs-error" role="alert">{{ error }}</div>
-      {% endif %}
-
-      <form method="post" action="/login" class="fs-auth-form" autocomplete="on">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="next" value="{{ next }}">
-
-        <div class="fs-field">
-          <label for="username">Email or username</label>
-          <input id="username" name="username" type="text" class="fs-in" value="{{ username or '' }}" placeholder="owner@demo.failsafe.example" required maxlength="160" autocomplete="username" autofocus>
-        </div>
-
-        <div class="fs-field">
-          <label for="password">Password</label>
-          <input id="password" name="password" type="password" class="fs-in" required maxlength="256" autocomplete="current-password">
-        </div>
-
-        <button type="submit" class="btn primary" style="width:100%;height:36px;margin-top:2px">Sign in</button>
-      </form>
-
-      <div class="fs-auth-foot">
-        <span>127.0.0.1 loopback</span>
-        <span>Local operator console</span>
-      </div>
+      <h2 class="fs-login-head">Know who can send email as your domain.</h2>
+      <ul class="fs-login-points">
+        <li><span class="dot sage"></span>SPF, DKIM and DMARC posture in one clear verdict</li>
+        <li><span class="dot mustard"></span>Find unknown senders before you move to <span class="mono">p=reject</span></li>
+        <li><span class="dot coral"></span>Daily watch on drift, suppliers and lookalike domains</li>
+      </ul>
     </section>
-  </main>
+
+    <main class="fs-auth-wrap">
+      <section class="fs-login-card" aria-label="Sign in">
+        <div>
+          <h1 class="fs-login-title">Sign in</h1>
+          <p class="fs-login-sub">Welcome back. Use your FailSafe account.</p>
+        </div>
+
+        {% if error %}
+        <div class="fs-error" role="alert">{{ error }}</div>
+        {% endif %}
+
+        <form method="post" action="/login" class="fs-auth-form" autocomplete="on">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="next" value="{{ next }}">
+
+          <div class="fs-field">
+            <label for="username">Email or username</label>
+            <input id="username" name="username" type="text" class="fs-in" value="{{ username or '' }}" placeholder="you@company.com" required maxlength="160" autocomplete="username" autofocus>
+          </div>
+
+          <div class="fs-field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" class="fs-in" required maxlength="256" autocomplete="current-password">
+          </div>
+
+          <button type="submit" class="btn primary fs-login-btn">Sign in</button>
+        </form>
+
+        <p class="fs-login-help">No account or forgot your password? Ask your organisation admin.</p>
+      </section>
+    </main>
+  </div>
 </body>
 </html>

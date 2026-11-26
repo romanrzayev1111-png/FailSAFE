@@ -2284,3 +2284,28 @@ def due_supplier_targets(now: float, every: float, limit: int = 20) -> list[tupl
         (now - every, limit), fetch="all",
     ) or []
     return [(r["org_id"], r["domain"]) for r in rows]
+
+
+def update_supplier(domain: str, *, new_domain: str | None = None, label: str | None = None,
+                    org_id: int = 1) -> str | None:
+    """Relabel and/or rename a supplier. A new domain drops the old check result (it described another domain).
+    Returns None on success, else "not_found", "exists" or "db_error"."""
+    try:
+        with closing(_connect()) as conn:
+            if not conn.execute("SELECT 1 FROM suppliers WHERE org_id = ? AND domain = ?", (org_id, domain)).fetchone():
+                return "not_found"
+            if new_domain and new_domain != domain:
+                if conn.execute("SELECT 1 FROM suppliers WHERE org_id = ? AND domain = ?", (org_id, new_domain)).fetchone():
+                    return "exists"
+                conn.execute(
+                    "UPDATE suppliers SET domain = ?, checked_at = NULL, verdict = NULL, prev_verdict = NULL, "
+                    "score = NULL, policy = NULL, error = NULL WHERE org_id = ? AND domain = ?",
+                    (new_domain, org_id, domain),
+                )
+                domain = new_domain
+            conn.execute("UPDATE suppliers SET label = ? WHERE org_id = ? AND domain = ?", (label, org_id, domain))
+            conn.commit()
+        return None
+    except sqlite3.Error as exc:
+        log.error("db error: %s", exc)
+        return "db_error"

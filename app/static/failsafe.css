@@ -1376,3 +1376,104 @@ details.fs-details[open] > summary::before { content: "− "; }
   .fs-page, .fs-shell, .tpl-reading, .tpl-reading.has-tables { padding: 0 !important; max-width: none !important; }
   .tpl-reading-grid, .tpl-reading.has-tables .tpl-reading-grid { display: block !important; }
 }
+
+/* ---------------------------------------------------------------- supplier & partner check table */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.sup-wrap { container-type: inline-size; }
+/* Columns size to their content, so a horizontal scroll never leaves an unstyled gap at the right. */
+table.qtbl.sup-table { table-layout: auto; width: 100%; }
+table.qtbl.sup-table thead th, table.qtbl.sup-table tbody td { white-space: nowrap; }
+table.qtbl.sup-table tbody td { height: auto; padding-top: 8px; padding-bottom: 8px; }
+.sup-table .sup-dom { overflow-wrap: anywhere; white-space: normal; }
+.sup-table .sup-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.sup-table .sup-times { display: flex; flex-direction: column; gap: 2px; }
+table.qtbl.sup-table td.sup-actions { text-align: right; }
+.sup-table td.sup-actions .btn + .btn { margin-left: 4px; }
+table.qtbl.sup-table td.sup-edit { white-space: normal; }
+.sup-table td.sup-edit .fs-in { width: 220px; max-width: 100%; margin: 0 8px 6px 0; }
+.sup-table td.sup-edit .cap-12 { display: block; }
+
+/* Narrow panel: each supplier becomes a card with labelled lines instead of a squeezed table. */
+@container (max-width: 900px) {
+  table.qtbl.sup-table thead { display: none; }
+  table.qtbl.sup-table, table.qtbl.sup-table tbody, table.qtbl.sup-table tr { display: block; width: 100%; }
+  table.qtbl.sup-table tbody tr { padding: 6px 0; border-bottom: 1px solid var(--divider); }
+  table.qtbl.sup-table tbody td {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; width: 100%;
+    height: auto; padding: 5px 10px; border-bottom: 0; white-space: normal; text-align: right;
+  }
+  table.qtbl.sup-table tbody td[data-label]:not([data-label=""])::before {
+    content: attr(data-label); color: var(--tx-2); font-size: 12px; text-align: left; flex: none;
+  }
+  table.qtbl.sup-table tbody td[data-label="Domain"] { display: block; text-align: left; }
+  table.qtbl.sup-table tbody td[data-label="Domain"]::before { display: block; margin-bottom: 2px; }
+  .sup-table .sup-badges { justify-content: flex-end; }
+  .sup-table .sup-times { align-items: flex-end; }
+  table.qtbl.sup-table td.sup-actions { justify-content: flex-start; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+  .sup-table td.sup-actions .btn + .btn { margin-left: 0; }
+  table.qtbl.sup-table td.sup-edit { display: block; text-align: left; }
+  .sup-table td.sup-edit .fs-in { width: 100%; margin-right: 0; }
+}
+
+/* ---------------------------------------------------------------- phones and narrow windows */
+@media (max-width: 760px) {
+  .fs-layout { --sidebar-w: 58px; }
+  .fs-layout .fs-brand-word, .fs-layout .fs-sb-bell, .fs-layout .fs-sb-head, .fs-layout .fs-nav-lbl,
+  .fs-layout .fs-nav-cnt, .fs-layout .fs-quick-group, .fs-layout .fs-sb-user { display: none; }
+  .fs-layout .fs-nav-item { justify-content: center; padding: 0; }
+  #fs-sidebar-toggle { display: none; }
+  .fs-top { padding: 0 10px; gap: 8px; }
+  .fs-top-right { flex-shrink: 1; min-width: 0; }
+  .fs-top-right .fs-global-search, .fs-top-right > .badge, .fs-top-right > a.btn { display: none; }
+  .fs-page, .fs-shell { padding: 12px 10px 24px; }
+  .page-bar { flex-wrap: wrap; }
+}
+@media (max-width: 1000px) {
+  .fs-top-right > .badge { display: none; }
+}
+
+/* ---------------------------------------------------------------- sign-in page: blurred brand glow + intro */
+.fs-auth-body { position: relative; overflow-x: hidden; isolation: isolate; }
+.fs-auth-body::before {           /* the FailSafe mark, blurred into a soft red/green glow */
+  content: ""; position: fixed; z-index: -1; pointer-events: none;
+  width: min(900px, 120vw); aspect-ratio: 1; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  background: url("/static/brand/FAILSAFE_logo.png") center / contain no-repeat;
+  filter: blur(70px) saturate(1.4); opacity: .5;
+}
+.fs-auth-body::after {            /* faint dot grid */
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, .05) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
+}
+.fs-login-split {
+  width: 100%; max-width: 980px; display: grid; grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 64px; align-items: center;
+}
+.fs-login-intro { display: flex; flex-direction: column; gap: 22px; }
+.fs-login-brand { display: flex; align-items: center; gap: 14px; }
+.fs-login-mark { width: 52px; height: 52px; object-fit: contain; filter: drop-shadow(0 0 18px rgba(46, 204, 138, .25)); }
+.fs-login-head { margin: 0; font-size: 30px; line-height: 1.2; font-weight: 600; color: var(--tx); max-width: 440px; letter-spacing: -.01em; }
+.fs-login-points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.fs-login-points li { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--tx-2); }
+.fs-login-points .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.fs-login-points .dot.sage { background: var(--sage); }
+.fs-login-points .dot.mustard { background: var(--mustard); }
+.fs-login-points .dot.coral { background: var(--coral); }
+.fs-login-page .fs-login-card {
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-radius: 10px; padding: 28px 28px 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
+}
+.fs-login-btn { width: 100%; height: 38px; margin-top: 4px; }
+.fs-login-help { margin: 0; padding-top: 12px; border-top: 1px solid var(--divider); font-size: 12px; color: var(--tx-3); text-align: center; }
+@media (max-width: 880px) {
+  .fs-login-split { grid-template-columns: minmax(0, 1fr); gap: 26px; max-width: 400px; }
+  .fs-login-intro { align-items: center; text-align: center; gap: 14px; }
+  .fs-login-head { font-size: 21px; }
+  .fs-login-points { display: none; }
+}

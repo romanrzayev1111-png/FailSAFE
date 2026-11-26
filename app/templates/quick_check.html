@@ -6,7 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>Quick check — {{ product }}</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
-  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+  <link rel="stylesheet" href="/static/failsafe.css?v=8">
 </head>
 <body>
 {% set active = 'quick-check' %}
@@ -105,9 +105,9 @@
         </form>
         {% endif %}
         <div id="sup-err" class="fs-error hidden" role="alert"></div>
-        <div class="table-wrap">
-          <table class="qtbl">
-            <thead><tr><th>Domain</th><th>Protection</th><th>Score</th><th>DMARC</th><th>Invoice spoofing risk</th><th>Last check</th><th></th></tr></thead>
+        <div class="table-wrap sup-wrap">
+          <table class="qtbl sup-table">
+            <thead><tr><th>Domain</th><th>Protection</th><th>Score</th><th>DMARC</th><th>Invoice risk</th><th>Checked / next</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody id="sup-rows"><tr><td colspan="7" class="tx-2">Loading…</td></tr></tbody>
           </table>
         </div>
@@ -294,40 +294,96 @@
     return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
   };
 
+  // Server clock minus browser clock, so the countdown is right even if the PC clock is off.
+  let clockSkew = 0;
+  let autoCheck = true;
+  const until = (ts) => {
+    if (!autoCheck) return "auto-check off";
+    if (!ts) return "next: due now";
+    const m = Math.ceil((ts - (Date.now() / 1000 + clockSkew)) / 60);
+    if (m <= 0) return "next: due now";
+    return m < 60 ? `next in ${m} min` : `next in ${Math.floor(m / 60)} h ${m % 60} min`;
+  };
+  const cell = (label, cls, text) => { const td = el("td", cls, text); td.dataset.label = label; return td; };
+  setInterval(() => document.querySelectorAll("#sup-rows [data-next]").forEach((n) => {
+    n.textContent = until(Number(n.dataset.next) || null);
+  }), 30000);
+
+  function editRow(tr, s) {
+    const dIn = el("input", "fs-in mono");
+    dIn.value = s.domain; dIn.maxLength = 300; dIn.spellcheck = false; dIn.setAttribute("aria-label", "Supplier domain");
+    const lIn = el("input", "fs-in");
+    lIn.value = s.label || ""; lIn.maxLength = 80; lIn.placeholder = "Label (optional)"; lIn.setAttribute("aria-label", "Label");
+    const box = cell("Domain", "sup-edit");
+    box.colSpan = 6;
+    box.append(dIn, lIn);
+    box.append(el("span", "cap-12", "Changing the domain clears its old result and checks it again."));
+    const save = el("button", "btn primary", "Save");
+    const cancel = el("button", "btn", "Cancel");
+    save.type = cancel.type = "button";
+    save.onclick = async () => {
+      save.disabled = true;
+      try {
+        await api("PATCH", `/api/suppliers/${encodeURIComponent(s.domain)}`, { domain: dIn.value.trim(), label: lIn.value.trim() });
+        supErr();
+        loadSuppliers();
+      } catch (e) { supErr(e.message); save.disabled = false; }
+    };
+    cancel.onclick = () => loadSuppliers();
+    const act = cell("", "sup-actions");
+    act.append(save, cancel);
+    tr.replaceChildren(box, act);
+    dIn.focus();
+  }
+
   async function loadSuppliers() {
     let data;
     try { data = await api("GET", "/api/suppliers"); } catch (e) { supErr(e.message); return; }
+    clockSkew = (data.now || Date.now() / 1000) - Date.now() / 1000;
+    autoCheck = data.auto_check !== false;
     const h = Math.round((data.interval_seconds || 86400) / 3600);
-    $("sup-every").textContent = `Saved · re-checked every ${h} h`;
+    $("sup-every").textContent = autoCheck ? `Saved · re-checked every ${h} h` : "Saved · auto-check is off on this server";
     const rows = data.suppliers || [];
     $("sup-rows").replaceChildren(...(rows.length ? rows.map((s) => {
       const tr = el("tr");
-      const dom = el("td");
-      dom.append(el("div", "mono", s.domain));
+      const dom = cell("Domain");
+      dom.append(el("div", "mono sup-dom", s.domain));
       if (s.label) dom.append(el("div", "cap-12", s.label));
-      const prot = el("td");
+      const prot = cell("Protection");
+      const badges = el("div", "sup-badges");
+      prot.append(badges);
       if (s.verdict) {
         const b = el("span", "badge " + (TONES[s.verdict] || "neutral"));
         b.append(el("span", "dot"), document.createTextNode(s.verdict_label || s.verdict));
-        prot.append(b);
-      } else prot.append(el("span", "tx-2", "—"));
-      if (s.downgraded) prot.append(el("span", "badge coral", "Weaker than last check"));
+        badges.append(b);
+      } else badges.append(el("span", "tx-2", "—"));
+      if (s.downgraded) badges.append(el("span", "badge coral", "Weaker than last check"));
       const [rTone, rText] = RISK[s.risk] || ["neutral", "—"];
-      const risk = el("td");
+      const risk = cell("Invoice risk");
       risk.append(el("span", "badge " + rTone, rText));
-      const last = el("td", "cap-12", ago(s.checked_at));
-      if (s.error) last.append(el("div", "tx-2", s.error));
-      const act = el("td");
-      act.style.whiteSpace = "nowrap";
-      const re = el("button", "btn", "Re-check");
+      const last = cell("Checked / next", "cap-12");
+      const times = el("div", "sup-times");
+      const next = el("div", "tx-2");
+      next.dataset.next = s.next_check_at || "";
+      next.textContent = until(s.next_check_at);
+      next.title = "Next automatic check";
+      times.append(el("div", "", ago(s.checked_at)), next);
+      if (s.error) times.append(el("div", "tx-2", s.error));
+      last.append(times);
+      const act = cell("", "sup-actions");
+      const ed = el("button", "btn sm", "Edit");
+      ed.type = "button";
+      ed.onclick = () => editRow(tr, s);
+      const re = el("button", "btn sm", "Re-check");
       re.type = "button";
       re.onclick = async () => { re.disabled = true; try { await api("POST", `/api/suppliers/${encodeURIComponent(s.domain)}/check`); supErr(); } catch (e) { supErr(e.message); } loadSuppliers(); };
-      const rm = el("button", "btn", "Remove");
+      const rm = el("button", "btn sm", "Remove");
       rm.type = "button";
       rm.onclick = async () => { try { await api("DELETE", `/api/suppliers/${encodeURIComponent(s.domain)}`); supErr(); } catch (e) { supErr(e.message); } loadSuppliers(); };
+      if (CAN_MANAGE) act.append(ed);
       act.append(re);
-      if (CAN_MANAGE) act.append(document.createTextNode(" "), rm);
-      tr.append(dom, prot, el("td", "mono", s.score ?? "—"), el("td", "mono", s.policy || "—"), risk, last, act);
+      if (CAN_MANAGE) act.append(rm);
+      tr.append(dom, prot, cell("Score", "mono", s.score ?? "—"), cell("DMARC", "mono", s.policy || "—"), risk, last, act);
       return tr;
     }) : [(() => { const tr = el("tr"); const td = el("td", "tx-2", CAN_MANAGE ? "No suppliers yet. Add one above or from a quick check result." : "No suppliers yet."); td.colSpan = 7; tr.append(td); return tr; })()]));
     if (!CAN_MANAGE) return;

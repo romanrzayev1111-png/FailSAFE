@@ -2651,6 +2651,8 @@ def _supplier_view(row: dict) -> dict:
     row["verdict_label"] = VERDICT_LABELS.get(row.get("verdict"), row.get("verdict"))
     v, pv = row.get("verdict"), row.get("prev_verdict")
     row["downgraded"] = v in VERDICTS and pv in VERDICTS and VERDICTS.index(v) < VERDICTS.index(pv)
+    # Approximate: the monitor picks a due supplier on its next tick (every FAILSAFE_MONITOR_TICK seconds).
+    row["next_check_at"] = (row["checked_at"] + supplier_interval()) if row.get("checked_at") else None
     return row
 
 
@@ -2680,7 +2682,8 @@ async def api_suppliers_list(request: Request):
     org_id, _, _ = _actor(request)
     rows = [_supplier_view(r) for r in await run_in_threadpool(lambda: db.list_suppliers(org_id=org_id))]
     suggestions = await run_in_threadpool(_supplier_suggestions, org_id, {r["domain"] for r in rows})
-    return {"suppliers": rows, "suggestions": suggestions, "interval_seconds": supplier_interval(), "error": None}
+    return {"suppliers": rows, "suggestions": suggestions, "interval_seconds": supplier_interval(),
+            "auto_check": monitor is not None, "now": time.time(), "error": None}
 
 
 @app.post("/api/suppliers")
@@ -2723,6 +2726,45 @@ async def api_suppliers_check(request: Request, domain: str):
     await run_in_threadpool(lambda: check_supplier(norm, collect, org_id=org_id))
     await _audit(request, "supplier.check", target_type="domain", target_id=norm)
     row = next(r for r in await run_in_threadpool(lambda: db.list_suppliers(org_id=org_id)) if r["domain"] == norm)
+    return _supplier_view(row)
+
+
+@app.patch("/api/suppliers/{domain}")
+async def api_suppliers_edit(request: Request, domain: str):
+    """Change a supplier's label and/or domain without removing it. A changed domain is checked again at once."""
+    denied = await _require_perm(request, "monitor.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    norm, err = _domain_input(domain, "edit")
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        return JSONResponse({"error": 'request body must be JSON like {"domain": "supplier.com", "label": "Bank"}'},
+                            status_code=400)
+    new_domain = norm
+    if body.get("domain") is not None:
+        new_domain, err = _domain_input(body.get("domain"), "save")
+        if err:
+            return JSONResponse({"error": err}, status_code=400)
+    label = body.get("label")
+    label = (label.strip()[:80] or None) if isinstance(label, str) else None
+    status = await run_in_threadpool(lambda: db.update_supplier(norm, new_domain=new_domain, label=label, org_id=org_id))
+    if status == "not_found":
+        return JSONResponse({"error": f"{norm} is not on the supplier list"}, status_code=404)
+    if status == "exists":
+        return JSONResponse({"error": f"{new_domain} is already on the supplier list"}, status_code=409)
+    if status:
+        return JSONResponse({"error": "could not save the supplier"}, status_code=500)
+    if new_domain != norm:
+        await run_in_threadpool(lambda: check_supplier(new_domain, collect, org_id=org_id))
+    await _audit(request, "supplier.edit", target_type="domain", target_id=new_domain,
+                 detail={"from": norm} if new_domain != norm else None)
+    row = next(r for r in await run_in_threadpool(lambda: db.list_suppliers(org_id=org_id)) if r["domain"] == new_domain)
     return _supplier_view(row)
 
 

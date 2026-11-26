@@ -54,7 +54,7 @@
     {% if 'rua.upload' in uperms %}
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button type="button" id="empty-upload-btn" class="btn primary">Choose RUA files</button>
-      <button type="button" id="load-demo-rua-btn" class="btn">Load sample northwind.example reports</button>
+      {% if offline_banner() %}<button type="button" id="load-demo-rua-btn" class="btn">Load sample northwind.example reports</button>{% endif %}
     </div>
     {% else %}
     <p class="cap-12" style="margin:0">Uploading aggregate reports requires the <span class="mono">rua.upload</span> permission.</p>
@@ -581,7 +581,7 @@
     if (ev.dataTransfer && ev.dataTransfer.files.length) uploadFiles(ev.dataTransfer.files);
   });
 
-  $("load-demo-rua-btn").addEventListener("click", async () => {
+  if ($("load-demo-rua-btn")) $("load-demo-rua-btn").addEventListener("click", async () => {
     $("load-demo-rua-btn").disabled = true;
     const r = await fetch("/api/rua/demo", { method: "POST", headers: { "X-CSRF-Token": csrf() } });
     const d = await r.json().catch(() => null);

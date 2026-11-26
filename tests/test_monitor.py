@@ -461,3 +461,29 @@ def test_supplier_api_add_check_list_remove(tmp_db, monkeypatch, make_auth_clien
             assert "Supplier &amp; partner check" in page.text
 
     asyncio.run(run())
+
+
+def test_supplier_edit_label_and_domain_and_next_check(tmp_db, monkeypatch, make_auth_client):
+    from app import main
+    monkeypatch.setattr(main, "collect", lambda d: make_scan(domain=d))
+
+    async def run():
+        async with make_auth_client() as client:
+            await client.post("/api/suppliers", json={"domain": "a.test"})
+            await client.post("/api/suppliers", json={"domain": "b.test"})
+            r = await client.patch("/api/suppliers/a.test", json={"domain": "a.test", "label": "Payroll"})
+            assert r.status_code == 200 and r.json()["label"] == "Payroll"
+            r = await client.patch("/api/suppliers/a.test", json={"domain": "b.test", "label": "x"})
+            assert r.status_code == 409                                   # target already listed
+            r = await client.patch("/api/suppliers/missing.test", json={"label": "x"})
+            assert r.status_code == 404
+            r = await client.patch("/api/suppliers/a.test", json={"domain": "c.test", "label": "Payroll"})
+            assert r.status_code == 200 and r.json()["domain"] == "c.test"
+            assert r.json()["verdict"] == "PROTECTED_REJECT"              # renamed domain checked again
+            body = (await client.get("/api/suppliers")).json()
+            row = next(s for s in body["suppliers"] if s["domain"] == "c.test")
+            assert row["label"] == "Payroll"
+            assert row["next_check_at"] == row["checked_at"] + body["interval_seconds"]
+            assert "Checked / next" in (await client.get("/quick-check")).text
+
+    asyncio.run(run())

@@ -558,5 +558,7 @@ def test_supplier_controls_hidden_without_monitor_manage():
             assert 'id="sup-sugg"' not in page and "const CAN_MANAGE = false" in page
             r = await analyst_c.post("/api/suppliers", json={"domain": "x.example"})
             assert r.status_code == 403                               # server still enforces it
+            r = await analyst_c.patch("/api/suppliers/x.example", json={"label": "y"})
+            assert r.status_code == 403
 
     _run(go())

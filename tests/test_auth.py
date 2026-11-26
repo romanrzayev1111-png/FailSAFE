@@ -606,3 +606,14 @@ def test_sync_auth_from_propagates_newest_credentials_across_demo_dbs(tmp_path, 
     _u, _p, pres_back = auth.ensure_demo_user("admin", None, fallback_dbs=(str(db_b),))
     assert pres_back is True
     assert auth.authenticate_user("admin", pw_v2) is not None
+
+
+def test_login_page_has_no_internal_or_demo_details():
+    async def go():
+        async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://127.0.0.1:8765") as c:
+            page = (await c.get("/login")).text
+            for leaked in ("127.0.0.1", "loopback", "operator", "demo.failsafe.example"):
+                assert leaked not in page, leaked
+            assert 'action="/login"' in page and "FAILSAFE_logo.png" in page
+
+    asyncio.run(go())
