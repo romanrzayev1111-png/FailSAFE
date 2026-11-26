@@ -586,3 +586,21 @@ def test_user_rename_and_role_descriptions_respect_rbac():
             assert 'id="add-user-dlg"' not in page and 'id="role-dlg"' not in page
 
     _run(go())
+
+
+def test_my_account_and_team_pages_are_split_by_permission():
+    org, users = _seed_org_with_six_roles("Split Org", "split-org", "split.example")
+
+    async def go():
+        async with _client_for_user(users["org_owner"]["id"])[0] as owner_c:
+            acct = (await owner_c.get("/account")).text
+            assert "<h1 class=\"page-title\">My account</h1>" in acct and 'id="stab-users"' not in acct
+            assert 'href="/team"' in acct                                  # admin sees the Team & access entry
+            team = (await owner_c.get("/team")).text
+            assert "Team &amp; access</h1>" in team and 'id="stab-users"' in team and 'id="stab-account"' not in team
+        async with _client_for_user(users["soc_analyst"]["id"])[0] as analyst_c:
+            acct = (await analyst_c.get("/account")).text
+            assert 'href="/team"' not in acct                              # no admin permission: no entry
+            assert (await analyst_c.get("/team?tab=users")).status_code == 403
+
+    _run(go())

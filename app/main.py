@@ -1877,6 +1877,21 @@ async def settings_page(request: Request, first_login: str = "", saved: str = ""
     return await account_page(request, first_login=first_login, saved=saved, tab=tab)
 
 
+@app.get("/team", response_class=HTMLResponse)
+async def team_page(request: Request, tab: str = ""):
+    """Team & access: organisation, users, roles and activity log (the admin half of the old Settings page)."""
+    _, _, perms = _actor(request)
+    if tab not in {"org", "users", "roles", "audit"}:
+        tab = next((t for t, p in (("users", "user.manage"), ("roles", "role.manage"), ("audit", "audit.view"))
+                    if p in perms), "org")
+    if tab == "org":
+        denied = await _require_perm(request, "domain.view")
+        if denied:
+            return denied
+        return await _render_account(request, active_tab="org")
+    return await account_page(request, tab=tab)
+
+
 @app.get("/settings/org", response_class=HTMLResponse)
 async def settings_org_page(request: Request):
     denied = await _require_perm(request, "domain.view")

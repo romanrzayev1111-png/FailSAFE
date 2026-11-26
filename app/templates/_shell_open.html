@@ -55,6 +55,12 @@
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         <span class="fs-nav-lbl">How verdicts work</span>
       </a>
+      {% if uperms and ('user.manage' in uperms or 'role.manage' in uperms or 'audit.view' in uperms or 'settings.manage' in uperms) %}
+      <a href="/team" class="fs-nav-item{{ ' on' if active == 'team' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span class="fs-nav-lbl">Team &amp; access</span>
+      </a>
+      {% endif %}
     </nav>
 
     {% if quick_doms %}
@@ -103,9 +109,9 @@
     </nav>
 
     <div class="fs-sb-foot">
-      <a href="/settings" class="fs-nav-item{{ ' on' if active == 'settings' or active == 'account' }}">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
-        <span class="fs-nav-lbl">Settings</span>
+      <a href="/account" class="fs-nav-item{{ ' on' if active == 'account' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>
+        <span class="fs-nav-lbl">My account</span>
       </a>
       <div class="fs-sb-user">
         <span class="trunc" title="{{ current_user.org_name if current_user else '' }}">{{ current_user.org_name if current_user else "FailSafe" }}</span>
@@ -141,7 +147,7 @@
 
         {% if current_user %}
         <span class="badge neutral" title="Organisation: {{ current_user.org_name }} · Role: {{ current_user.role_name }}">{{ current_user.org_name }} · {{ current_user.role_name }}</span>
-        <a href="/settings" class="btn sm trunc" style="max-width:210px" title="{{ current_user.email or current_user.username }} · {{ current_user.org_name }}">{{ current_user.email or current_user.username }}</a>
+        <a href="/account" class="btn sm trunc" style="max-width:210px" title="{{ current_user.email or current_user.username }} · {{ current_user.org_name }}">{{ current_user.email or current_user.username }}</a>
         <form method="post" action="/logout" class="fs-logout-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button type="submit" class="btn sm">Sign out</button>

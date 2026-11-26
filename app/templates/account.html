@@ -4,14 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token }}">
-  <title>Settings — {{ product }}</title>
+  <title>{{ 'My account' if (first_login or (active_settings_tab|default('account')) == 'account') else 'Team & access' }} — {{ product }}</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
   <link rel="stylesheet" href="/static/failsafe.css?v=9">
 </head>
 <body>
-{% set active = 'settings' %}
-{% set crumb = 'Settings' %}
 {% set st_tab = active_settings_tab|default('account') %}
+{% set st_view = 'account' if (first_login or st_tab == 'account') else 'team' %}
+{% set active = st_view %}
+{% set crumb = 'My account' if st_view == 'account' else 'Team & access' %}
 {% include "_shell_open.html" %}
 
 <main class="fs-page tpl-reading has-tables" data-initial-tab="{{ st_tab }}"
@@ -24,7 +25,7 @@
     <div class="tpl-reading-main">
       <div class="page-bar">
         <div class="page-bar-left">
-          <h1 class="page-title">Settings &amp; Administration</h1>
+          <h1 class="page-title">{{ 'My account' if st_view == 'account' else 'Team &amp; access'|safe }}</h1>
           {% if org %}
           <span class="badge neutral"><span class="dot"></span>{{ org.name }}</span>
           {% endif %}
@@ -38,9 +39,8 @@
           You signed in with an initial or reset password. Choose a new password (at least {{ min_password_length }} characters) to unlock the workspace.
         </p>
       </div>
-      {% else %}
-      <nav class="subtabs" aria-label="Settings sections" role="tablist">
-        <button type="button" class="subtab{{ ' active' if st_tab == 'account' }}" data-stab="account" role="tab">Profile &amp; Password</button>
+      {% elif st_view == 'team' %}
+      <nav class="subtabs" aria-label="Team and access sections" role="tablist">
         <button type="button" class="subtab{{ ' active' if st_tab == 'org' }}" data-stab="org" role="tab">Organisation</button>
         {% if can_manage_users %}
         <button type="button" class="subtab{{ ' active' if st_tab == 'users' }}" data-stab="users" role="tab">Users</button>
@@ -60,7 +60,8 @@
       </div>
 
       <!-- ============================================================== TAB 1: PROFILE & PASSWORD -->
-      <div id="stab-account" class="stab-pane{{ ' hidden' if (not first_login and st_tab != 'account') }}" style="display:flex;flex-direction:column;gap:14px">
+      {% if st_view == 'account' %}
+      <div id="stab-account" class="stab-pane" style="display:flex;flex-direction:column;gap:14px">
         <section id="sec-password" class="panel panel-pad">
           <div class="panel-head">
             <h2 class="panel-title">Change password</h2>
@@ -116,7 +117,9 @@
         </section>
       </div>
 
-      {% if not first_login %}
+      {% endif %}
+
+      {% if st_view == 'team' %}
       <!-- ============================================================== TAB 2: ORGANISATION -->
       <div id="stab-org" class="stab-pane{{ ' hidden' if st_tab != 'org' }}" style="display:flex;flex-direction:column;gap:14px">
         <section class="panel panel-pad" style="display:flex;flex-direction:column;gap:12px">
@@ -474,7 +477,7 @@
     document.querySelectorAll(".stab-pane").forEach((p) => p.classList.toggle("hidden", p.id !== "stab-" + tab));
     updateToc(tab);
     const url = new URL(window.location.href);
-    url.pathname = "/settings";
+    url.pathname = "/team";
     url.searchParams.set("tab", tab);
     window.history.replaceState({}, "", url.toString());
     if (tab === "users" && root.dataset.canUsers === "1") loadUsers();
