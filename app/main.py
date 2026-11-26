@@ -2645,6 +2645,10 @@ async def api_quick_check(request: Request):
 
 # ---------------------------------------------------------------- supplier & partner check (stored, re-checked daily)
 
+MAX_SUPPLIERS_PER_ORG = 200     # bounds the daily DNS work one organisation can queue
+SUPPLIER_RECHECK_MIN_SECONDS = 30  # a manual re-check sooner than this returns the stored result
+
+
 def _supplier_view(row: dict) -> dict:
     row = dict(row)
     row["risk"] = SUPPLIER_RISK.get(row.get("verdict"))
@@ -2679,9 +2683,11 @@ async def api_suppliers_list(request: Request):
     denied = await _require_perm(request, "quickcheck.run")
     if denied:
         return denied
-    org_id, _, _ = _actor(request)
+    org_id, _, perms = _actor(request)
     rows = [_supplier_view(r) for r in await run_in_threadpool(lambda: db.list_suppliers(org_id=org_id))]
-    suggestions = await run_in_threadpool(_supplier_suggestions, org_id, {r["domain"] for r in rows})
+    # Suggestions come from the RUA sender inventory: only for users who may see senders and add suppliers.
+    suggestions = (await run_in_threadpool(_supplier_suggestions, org_id, {r["domain"] for r in rows})
+                   if {"domain.view", "monitor.manage"} <= perms else [])
     return {"suppliers": rows, "suggestions": suggestions, "interval_seconds": supplier_interval(),
             "auto_check": monitor is not None, "now": time.time(), "error": None}
 
@@ -2703,9 +2709,15 @@ async def api_suppliers_add(request: Request):
         return JSONResponse({"error": err}, status_code=400)
     label = body.get("label")
     label = (label.strip()[:80] or None) if isinstance(label, str) else None
+    existing = {r["domain"]: r for r in await run_in_threadpool(lambda: db.list_suppliers(org_id=org_id))}
+    if domain not in existing and len(existing) >= MAX_SUPPLIERS_PER_ORG:
+        return JSONResponse({"error": f"supplier list is full ({MAX_SUPPLIERS_PER_ORG}); remove one first"},
+                            status_code=409)
     if not await run_in_threadpool(lambda: db.add_supplier(domain, label, org_id=org_id)):
         return JSONResponse({"error": "could not save the supplier"}, status_code=500)
-    await run_in_threadpool(lambda: check_supplier(domain, collect, org_id=org_id))
+    last = (existing.get(domain) or {}).get("checked_at")
+    if not last or time.time() - last >= SUPPLIER_RECHECK_MIN_SECONDS:
+        await run_in_threadpool(lambda: check_supplier(domain, collect, org_id=org_id))
     await _audit(request, "supplier.add", target_type="domain", target_id=domain)
     row = next((r for r in await run_in_threadpool(lambda: db.list_suppliers(org_id=org_id)) if r["domain"] == domain), None)
     return _supplier_view(row) if row else {"domain": domain, "error": None}
@@ -2721,8 +2733,11 @@ async def api_suppliers_check(request: Request, domain: str):
     if err:
         return JSONResponse({"error": err}, status_code=400)
     rows = await run_in_threadpool(lambda: db.list_suppliers(org_id=org_id))
-    if norm not in {r["domain"] for r in rows}:
+    current = next((r for r in rows if r["domain"] == norm), None)
+    if current is None:
         return JSONResponse({"error": f"{norm} is not on the supplier list"}, status_code=404)
+    if current.get("checked_at") and time.time() - current["checked_at"] < SUPPLIER_RECHECK_MIN_SECONDS:
+        return _supplier_view(current)   # just checked: no new DNS lookups
     await run_in_threadpool(lambda: check_supplier(norm, collect, org_id=org_id))
     await _audit(request, "supplier.check", target_type="domain", target_id=norm)
     row = next(r for r in await run_in_threadpool(lambda: db.list_suppliers(org_id=org_id)) if r["domain"] == norm)

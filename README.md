@@ -363,6 +363,7 @@ systemd `EnvironmentFile`).
 | `FAILSAFE_MONITOR_INTERVAL` | `3600` | Seconds between re-scans of a watch that has no interval of its own. |
 | `FAILSAFE_MONITOR_TICK` | `15` | Seconds between scheduler ticks. |
 | `FAILSAFE_LOOKALIKE_INTERVAL` | `86400` | Minimum seconds between scheduled lookalike scans of a watch. |
+| `FAILSAFE_SUPPLIER_INTERVAL` | `86400` | Seconds between automatic re-checks of each saved supplier domain. |
 | `FAILSAFE_SECRET_KEY` | random key stored in the database | HMAC signing secret for sessions, invites and login CSRF tokens. Set it on a server so the key is not stored next to the data. |
 | `FAILSAFE_SESSION_MAX_AGE` | `28800` | Authenticated session lifetime in seconds (default 8 hours). |
 | `FAILSAFE_LOGIN_MAX_ATTEMPTS` | `5` | Consecutive failed logins before temporary lockout. |
@@ -554,7 +555,10 @@ instead of the current one-off look.
 per organisation, rates the invoice-spoofing risk (high for no enforcing DMARC policy), flags a supplier
 whose protection got weaker since the last check, suggests third-party sending services found in the
 latest RUA inventory, and re-checks every supplier daily from the monitor
-(`FAILSAFE_SUPPLIER_INTERVAL`, seconds, default 86400).
+(`FAILSAFE_SUPPLIER_INTERVAL`, seconds, default 86400). Each row shows when the next automatic check
+runs. Adding, editing (label or domain) and removing suppliers need `monitor.manage`; users without it
+see the list read-only. An organisation can keep up to 200 suppliers, and a manual re-check within 30 s
+of the last one returns the stored result instead of querying DNS again.
 
 ### 8. Deployment and secure CI/CD
 

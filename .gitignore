@@ -19,3 +19,6 @@ __pycache__/
 demo.db*
 # pre-rendered demo report (scripts/render_report.ps1)
 demo-out/
+
+# local credentials note
+credentials.txt

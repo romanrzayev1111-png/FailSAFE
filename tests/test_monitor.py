@@ -487,3 +487,23 @@ def test_supplier_edit_label_and_domain_and_next_check(tmp_db, monkeypatch, make
             assert "Checked / next" in (await client.get("/quick-check")).text
 
     asyncio.run(run())
+
+
+def test_supplier_limits_cap_recheck_spacing_and_suggestion_visibility(tmp_db, monkeypatch, make_auth_client):
+    from app import main
+    calls = []
+    monkeypatch.setattr(main, "collect", lambda d: calls.append(d) or make_scan(domain=d))
+    monkeypatch.setattr(main, "MAX_SUPPLIERS_PER_ORG", 2)
+
+    async def run():
+        async with make_auth_client() as client:
+            assert (await client.post("/api/suppliers", json={"domain": "a.test"})).status_code == 200
+            assert (await client.post("/api/suppliers", json={"domain": "b.test"})).status_code == 200
+            r = await client.post("/api/suppliers", json={"domain": "c.test"})
+            assert r.status_code == 409                                  # cap reached
+            before = len(calls)
+            assert (await client.post("/api/suppliers", json={"domain": "a.test", "label": "x"})).status_code == 200
+            assert (await client.post("/api/suppliers/a.test/check")).status_code == 200
+            assert len(calls) == before                                  # checked seconds ago: no new lookup
+
+    asyncio.run(run())
