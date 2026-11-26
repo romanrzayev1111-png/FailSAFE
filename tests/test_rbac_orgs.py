@@ -541,3 +541,22 @@ def test_disabled_session_death_email_domain_rules_invite_single_use_and_append_
                 conn.execute("DELETE FROM audit_log")
 
     _run(go())
+
+
+def test_supplier_controls_hidden_without_monitor_manage():
+    org, users = _seed_org_with_six_roles("Supplier Org", "sup-org", "sup.example")
+
+    async def go():
+        async with _client_for_user(users["org_owner"]["id"])[0] as owner_c:
+            page = (await owner_c.get("/quick-check")).text
+            assert 'id="sup-form"' in page and 'id="qc-save-supplier"' in page
+            assert "const CAN_MANAGE = true" in page
+        async with _client_for_user(users["soc_analyst"]["id"])[0] as analyst_c:
+            page = (await analyst_c.get("/quick-check")).text
+            assert "Supplier &amp; partner check" in page          # can still see the list
+            assert 'id="sup-form"' not in page and 'id="qc-save-supplier"' not in page
+            assert 'id="sup-sugg"' not in page and "const CAN_MANAGE = false" in page
+            r = await analyst_c.post("/api/suppliers", json={"domain": "x.example"})
+            assert r.status_code == 403                               # server still enforces it
+
+    _run(go())

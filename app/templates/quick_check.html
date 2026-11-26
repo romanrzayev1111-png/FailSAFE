@@ -10,6 +10,7 @@
 </head>
 <body>
 {% set active = 'quick-check' %}
+{% set can_sup = 'monitor.manage' in (user_permissions or []) %}
 {% set crumb = 'Quick check' %}
 {% include "_shell_open.html" %}
 
@@ -47,7 +48,7 @@
             <span id="qc-verdict-badge" class="badge neutral"></span>
             <span id="qc-score-sq" class="score-sq neutral">—</span>
             <span class="badge neutral">Not saved</span>
-            <button type="button" id="qc-save-supplier" class="btn" style="margin-left:auto">Add to supplier list</button>
+            {% if can_sup %}<button type="button" id="qc-save-supplier" class="btn" style="margin-left:auto">Add to supplier list</button>{% endif %}
           </div>
           <div>
             <h2 id="qc-headline" style="font-size:16px;font-weight:600;margin:0"></h2>
@@ -96,11 +97,13 @@
           Domains your company receives mail from: suppliers, banks, payroll providers. A supplier without an enforcing
           DMARC policy can be impersonated in invoices sent to you (business email compromise).
         </p>
+        {% if can_sup %}
         <form id="sup-form" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" autocomplete="off">
           <input id="sup-domain" type="text" class="fs-in mono" style="flex:1;min-width:180px;max-width:280px" placeholder="supplier.com" spellcheck="false" maxlength="300" required>
           <input id="sup-label" type="text" class="fs-in" style="flex:1;min-width:140px;max-width:220px" placeholder="Label (optional)" maxlength="80">
           <button type="submit" id="sup-add" class="btn primary">Add supplier</button>
         </form>
+        {% endif %}
         <div id="sup-err" class="fs-error hidden" role="alert"></div>
         <div class="table-wrap">
           <table class="qtbl">
@@ -108,10 +111,12 @@
             <tbody id="sup-rows"><tr><td colspan="7" class="tx-2">Loading…</td></tr></tbody>
           </table>
         </div>
+        {% if can_sup %}
         <div id="sup-sugg-wrap" class="hidden" style="display:flex;flex-direction:column;gap:6px">
           <span class="cap-12">Suggested from your DMARC reports (services that send mail as your domain)</span>
           <div id="sup-sugg" style="display:flex;gap:6px;flex-wrap:wrap"></div>
         </div>
+        {% endif %}
       </section>
     </div>
 
@@ -271,6 +276,7 @@
   }
 
   // ------------------------------------------------ supplier & partner check
+  const CAN_MANAGE = {{ 'true' if can_sup else 'false' }};
   const RISK = { high: ["coral", "High"], medium: ["mustard", "Medium"], low: ["sage", "Low"] };
   const api = async (method, url, body) => {
     const resp = await fetch(url, {
@@ -319,10 +325,12 @@
       const rm = el("button", "btn", "Remove");
       rm.type = "button";
       rm.onclick = async () => { try { await api("DELETE", `/api/suppliers/${encodeURIComponent(s.domain)}`); supErr(); } catch (e) { supErr(e.message); } loadSuppliers(); };
-      act.append(re, document.createTextNode(" "), rm);
+      act.append(re);
+      if (CAN_MANAGE) act.append(document.createTextNode(" "), rm);
       tr.append(dom, prot, el("td", "mono", s.score ?? "—"), el("td", "mono", s.policy || "—"), risk, last, act);
       return tr;
-    }) : [(() => { const tr = el("tr"); const td = el("td", "tx-2", "No suppliers yet. Add one above or from a quick check result."); td.colSpan = 7; tr.append(td); return tr; })()]));
+    }) : [(() => { const tr = el("tr"); const td = el("td", "tx-2", CAN_MANAGE ? "No suppliers yet. Add one above or from a quick check result." : "No suppliers yet."); td.colSpan = 7; tr.append(td); return tr; })()]));
+    if (!CAN_MANAGE) return;
     const sugg = data.suggestions || [];
     $("sup-sugg-wrap").classList.toggle("hidden", !sugg.length);
     $("sup-sugg").replaceChildren(...sugg.map((g) => {
@@ -341,12 +349,12 @@
     loadSuppliers();
   }
 
-  $("sup-form").addEventListener("submit", (ev) => {
+  if (CAN_MANAGE) $("sup-form").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const dom = $("sup-domain").value.trim();
     if (dom) addSupplier(dom, $("sup-label").value.trim());
   });
-  $("qc-save-supplier").addEventListener("click", () => {
+  if (CAN_MANAGE) $("qc-save-supplier").addEventListener("click", () => {
     const dom = $("qc-dom-lbl").textContent.trim();
     if (dom) addSupplier(dom).then(() => $("sup-panel").scrollIntoView({ behavior: "smooth" }));
   });
