@@ -6,7 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>Settings — {{ product }}</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
-  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+  <link rel="stylesheet" href="/static/failsafe.css?v=9">
 </head>
 <body>
 {% set active = 'settings' %}
@@ -49,13 +49,15 @@
         <button type="button" class="subtab{{ ' active' if st_tab == 'roles' }}" data-stab="roles" role="tab">Roles &amp; Permissions</button>
         {% endif %}
         {% if can_view_audit %}
-        <button type="button" class="subtab{{ ' active' if st_tab == 'audit' }}" data-stab="audit" role="tab">Audit log</button>
+        <button type="button" class="subtab{{ ' active' if st_tab == 'audit' }}" data-stab="audit" role="tab">Activity log</button>
         {% endif %}
       </nav>
       {% endif %}
 
-      <div id="set-flash-ok" class="fs-ok{{ ' hidden' if not success }}" role="status">{{ success or '' }}</div>
-      <div id="set-flash-err" class="fs-error{{ ' hidden' if not error }}" role="alert">{{ error or '' }}</div>
+      <div class="st-toasts">
+        <div id="set-flash-ok" class="fs-ok st-toast{{ ' hidden' if not success }}" role="status">{{ success or '' }}</div>
+        <div id="set-flash-err" class="fs-error st-toast{{ ' hidden' if not error }}" role="alert">{{ error or '' }}</div>
+      </div>
 
       <!-- ============================================================== TAB 1: PROFILE & PASSWORD -->
       <div id="stab-account" class="stab-pane{{ ' hidden' if (not first_login and st_tab != 'account') }}" style="display:flex;flex-direction:column;gap:14px">
@@ -81,6 +83,8 @@
               <label for="confirm_password">Confirm new password</label>
               <input id="confirm_password" name="confirm_password" type="password" class="fs-in" required minlength="{{ min_password_length }}" maxlength="256" placeholder="Repeat new password" autocomplete="new-password">
             </div>
+            <label class="fs-check" style="gap:7px"><input type="checkbox" id="pw-show"> Show passwords</label>
+            <span id="pw-match" class="cap-12" aria-live="polite"></span>
             <div>
               <button type="submit" class="btn primary">Update password</button>
             </div>
@@ -156,69 +160,25 @@
       <!-- ============================================================== TAB 3: USERS -->
       {% if can_manage_users %}
       <div id="stab-users" class="stab-pane{{ ' hidden' if st_tab != 'users' }}" style="display:flex;flex-direction:column;gap:14px">
-        <!-- One-time credential banner shown ONCE after user creation or password reset -->
-        <section id="cred-reveal-box" class="panel panel-pad hidden" style="border-left:3px solid var(--sage);display:flex;flex-direction:column;gap:8px">
-          <div class="panel-head" style="margin-bottom:0">
-            <h2 class="panel-title" id="cred-reveal-title">One-time user credentials (shown once)</h2>
-            <button type="button" id="cred-reveal-close" class="btn sm">Dismiss</button>
-          </div>
-          <p class="cap-12" style="margin:0">Copy and share securely now. The password and single-use 24-hour invite token are never stored in plaintext.</p>
-          <div class="rec-box">
-            <code id="cred-reveal-pw"></code>
-            <button type="button" id="cred-copy-pw" class="btn sm">Copy password</button>
-          </div>
-          <div id="cred-invite-wrap" class="rec-box hidden">
-            <code id="cred-reveal-inv"></code>
-            <button type="button" id="cred-copy-inv" class="btn sm">Copy invite URL</button>
-          </div>
-        </section>
-
-        <section class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
-          <div class="panel-head" style="margin-bottom:0">
-            <h2 class="panel-title">Create organisation user</h2>
-            <span class="cap-12">Email must belong to a verified organisation domain · defaults to Read-only / Auditor</span>
-          </div>
-          <form id="create-user-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end" autocomplete="off">
-            <div class="fs-field">
-              <label for="cu-email">Work email</label>
-              <input id="cu-email" type="email" class="fs-in mono" placeholder="{{ 'user@' ~ verified_identity_domains[0] if verified_identity_domains else 'user@verified-domain.example' }}" required maxlength="160">
+        <section class="panel panel-pad st-section">
+          <div class="st-head">
+            <div>
+              <h2 class="panel-title">Team members <span class="count-pill" id="users-count-pill">0</span></h2>
+              <p class="cap-12 st-lead">People who can sign in to {{ org.name if org else 'your organisation' }}. A person's role decides what they can see and change.</p>
             </div>
-            <div class="fs-field">
-              <label for="cu-name">Display name</label>
-              <input id="cu-name" type="text" class="fs-in" placeholder="Analyst Name" maxlength="80">
-            </div>
-            <div class="fs-field">
-              <label for="cu-role">Initial role (within your permissions)</label>
-              <select id="cu-role" class="ctrl" style="width:100%;height:34px"></select>
-            </div>
-            <div style="display:flex;gap:8px;align-items:center">
-              <button type="submit" id="cu-submit" class="btn primary">Create user</button>
-            </div>
-          </form>
-        </section>
-
-        <section class="panel panel-pad" style="padding-bottom:8px">
-          <div class="panel-head" style="margin-bottom:8px">
-            <div style="display:flex;align-items:center;gap:8px">
-              <h2 class="panel-title">Organisation users</h2>
-              <span class="count-pill" id="users-count-pill">0</span>
-            </div>
-            <button type="button" id="users-refresh-btn" class="btn sm">Refresh</button>
+            <button type="button" id="add-user-btn" class="btn primary">+ Add user</button>
           </div>
-          <div class="table-wrap" style="border-bottom:0">
-            <table class="qtbl">
-              <colgroup>
-                <col style="width:28%">
-                <col style="width:24%">
-                <col style="width:16%">
-                <col style="width:32%">
-              </colgroup>
-              <thead>
-                <tr><th>Email</th><th>Role</th><th>Status</th><th class="r">Actions</th></tr>
-              </thead>
-              <tbody id="users-tbody"></tbody>
-            </table>
+          <div class="st-toolbar">
+            <input id="users-search" type="search" class="fs-in" placeholder="Search name or email" aria-label="Search users">
+            <select id="users-role-filter" class="ctrl" aria-label="Filter by role"><option value="">All roles</option></select>
+            <select id="users-status-filter" class="ctrl" aria-label="Filter by status">
+              <option value="">Any status</option>
+              <option value="active">Active</option>
+              <option value="pending">Needs to set password</option>
+              <option value="disabled">Disabled</option>
+            </select>
           </div>
+          <div class="st-list" id="users-list" aria-live="polite"></div>
         </section>
       </div>
       {% endif %}
@@ -226,54 +186,15 @@
       <!-- ============================================================== TAB 4: ROLES & PERMISSIONS -->
       {% if can_manage_roles %}
       <div id="stab-roles" class="stab-pane{{ ' hidden' if st_tab != 'roles' }}" style="display:flex;flex-direction:column;gap:14px">
-        <section class="panel panel-pad" style="padding-bottom:8px">
-          <div class="panel-head" style="margin-bottom:8px">
-            <div style="display:flex;align-items:center;gap:8px">
-              <h2 class="panel-title">Roles</h2>
-              <span class="count-pill" id="roles-count-pill">0</span>
+        <section class="panel panel-pad st-section">
+          <div class="st-head">
+            <div>
+              <h2 class="panel-title">Roles <span class="count-pill" id="roles-count-pill">0</span></h2>
+              <p class="cap-12 st-lead">A role is a named set of permissions. Built-in roles cover common jobs; create a custom role when none fits. You can only give permissions you have yourself.</p>
             </div>
-            <button type="button" id="new-role-btn" class="btn primary sm">New custom role</button>
+            <button type="button" id="new-role-btn" class="btn primary">+ New role</button>
           </div>
-          <div class="table-wrap" style="border-bottom:0">
-            <table class="qtbl">
-              <colgroup>
-                <col style="width:26%">
-                <col style="width:42%">
-                <col style="width:12%">
-                <col style="width:20%">
-              </colgroup>
-              <thead>
-                <tr><th>Role</th><th>Description</th><th>Users</th><th class="r">Permissions</th></tr>
-              </thead>
-              <tbody id="roles-tbody"></tbody>
-            </table>
-          </div>
-        </section>
-
-        <section id="role-editor-panel" class="panel panel-pad" style="display:flex;flex-direction:column;gap:12px">
-          <div class="panel-head" style="margin-bottom:0">
-            <h2 class="panel-title" id="role-ed-title">Create custom role</h2>
-            <span class="cap-12">Grant ceiling enforced: you may only grant permissions you hold</span>
-          </div>
-          <form id="role-editor-form" style="display:flex;flex-direction:column;gap:12px" autocomplete="off">
-            <input type="hidden" id="role-ed-id" value="">
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
-              <div class="fs-field">
-                <label for="role-ed-name">Role name</label>
-                <input id="role-ed-name" type="text" class="fs-in" placeholder="Incident Responder" required minlength="2" maxlength="48">
-              </div>
-              <div class="fs-field">
-                <label for="role-ed-desc">Description</label>
-                <input id="role-ed-desc" type="text" class="fs-in" placeholder="Triage drift and export reports" maxlength="300">
-              </div>
-            </div>
-            <div id="role-perm-groups" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px"></div>
-            <div style="display:flex;gap:8px;align-items:center">
-              <button type="submit" id="role-save-btn" class="btn primary">Save role</button>
-              <button type="button" id="role-delete-btn" class="btn hidden">Delete custom role</button>
-              <button type="button" id="role-reset-btn" class="btn">Reset to new role</button>
-            </div>
-          </form>
+          <div class="st-role-grid" id="roles-grid"></div>
         </section>
       </div>
       {% endif %}
@@ -281,33 +202,26 @@
       <!-- ============================================================== TAB 5: AUDIT LOG -->
       {% if can_view_audit %}
       <div id="stab-audit" class="stab-pane{{ ' hidden' if st_tab != 'audit' }}" style="display:flex;flex-direction:column;gap:14px">
-        <section class="panel panel-pad" style="padding-bottom:8px">
-          <div class="panel-head" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
-            <div style="display:flex;align-items:center;gap:8px">
-              <h2 class="panel-title">Append-only security audit log</h2>
-              <span class="count-pill" id="audit-count-pill">0</span>
+        <section class="panel panel-pad st-section">
+          <div class="st-head">
+            <div>
+              <h2 class="panel-title">Activity log <span class="count-pill" id="audit-count-pill">0</span></h2>
+              <p class="cap-12 st-lead">Every sign-in and change in this organisation, newest first. Entries can't be edited or deleted.</p>
             </div>
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-              <input id="aud-action" type="text" class="fs-in mono" style="width:155px;height:28px" placeholder="action (e.g. user.create)">
-              <input id="aud-actor" type="text" class="fs-in mono" style="width:175px;height:28px" placeholder="actor email">
-              <button type="button" id="aud-filter-btn" class="btn sm">Filter</button>
-            </div>
+            <button type="button" id="aud-refresh-btn" class="btn sm">Refresh</button>
           </div>
-          <div class="table-wrap" style="border-bottom:0">
-            <table class="qtbl">
-              <colgroup>
-                <col style="width:18%">
-                <col style="width:24%">
-                <col style="width:22%">
-                <col style="width:18%">
-                <col style="width:18%">
-              </colgroup>
-              <thead>
-                <tr><th>Time (UTC)</th><th>Action</th><th>Actor</th><th>Target</th><th>Detail</th></tr>
-              </thead>
-              <tbody id="audit-tbody"></tbody>
-            </table>
+          <div class="st-toolbar">
+            <select id="aud-cat" class="ctrl" aria-label="Filter by type">
+              <option value="">All activity</option>
+              <option value="signin">Sign-ins</option>
+              <option value="people">People &amp; roles</option>
+              <option value="domains">Domains</option>
+              <option value="checks">Checks &amp; monitoring</option>
+              <option value="blocked">Blocked actions</option>
+            </select>
+            <input id="aud-q" type="search" class="fs-in" placeholder="Search person, domain or action" aria-label="Search activity">
           </div>
+          <div class="st-list" id="audit-list" aria-live="polite"></div>
         </section>
       </div>
       {% endif %}
@@ -357,6 +271,107 @@
   </div>
 </main>
 
+
+{% if not first_login %}
+<dialog id="st-confirm" class="st-dialog">
+  <form method="dialog" class="st-dlg-body">
+    <h2 id="stc-title" class="st-dlg-title"></h2>
+    <div id="stc-text" class="body-14 tx-2"></div>
+    <div class="st-dlg-foot">
+      <button value="cancel" class="btn">Cancel</button>
+      <button value="ok" id="stc-ok" class="btn primary">Confirm</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="st-prompt" class="st-dialog">
+  <form method="dialog" class="st-dlg-body">
+    <h2 id="stp-title" class="st-dlg-title"></h2>
+    <div class="fs-field"><label id="stp-label" for="stp-input"></label><input id="stp-input" class="fs-in" maxlength="80"></div>
+    <div class="st-dlg-foot">
+      <button value="cancel" class="btn" formnovalidate>Cancel</button>
+      <button value="ok" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+{% if can_manage_users %}
+<dialog id="add-user-dlg" class="st-dialog">
+  <form id="create-user-form" class="st-dlg-body" autocomplete="off">
+    <h2 class="st-dlg-title">Add a user</h2>
+    <p class="body-14 tx-2" style="margin:0">They get a one-time password and an invite link. On first sign-in they choose their own password.</p>
+    <div class="fs-field">
+      <label for="cu-email">Work email</label>
+      <input id="cu-email" type="email" class="fs-in" placeholder="{{ 'name@' ~ verified_identity_domains[0] if verified_identity_domains else 'name@your-company.com' }}" required maxlength="160">
+      {% if verified_identity_domains %}
+      <span class="cap-12">Must end with {% for vid in verified_identity_domains %}<span class="mono">@{{ vid }}</span>{{ ', ' if not loop.last }}{% endfor %}.</span>
+      {% else %}
+      <span class="st-warn">You need a verified domain first. Add and verify your company domain on <a href="/domains#add" class="link">Domains</a>; user emails must use it.</span>
+      {% endif %}
+    </div>
+    <div class="fs-field">
+      <label for="cu-name">Name <span class="cap-12">(optional)</span></label>
+      <input id="cu-name" type="text" class="fs-in" placeholder="Aysel Mammadova" maxlength="80">
+    </div>
+    <div class="fs-field">
+      <label for="cu-role">Role</label>
+      <select id="cu-role" class="ctrl st-select"></select>
+      <span id="cu-role-desc" class="cap-12"></span>
+    </div>
+    <div id="cu-err" class="fs-error hidden" role="alert"></div>
+    <div class="st-dlg-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" id="cu-submit" class="btn primary">Create user</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="cred-dlg" class="st-dialog">
+  <form method="dialog" class="st-dlg-body">
+    <h2 id="cred-title" class="st-dlg-title">Share sign-in details</h2>
+    <p class="body-14 tx-2" style="margin:0">Send these to the person privately. <strong>They are shown only once</strong>: FailSafe does not keep the password, so copy them now.</p>
+    <div class="st-cred">
+      <div class="st-cred-row"><span class="st-cred-k">Email</span><code id="cred-email"></code><button type="button" class="btn sm" data-copy="cred-email">Copy</button></div>
+      <div class="st-cred-row"><span class="st-cred-k">One-time password</span><code id="cred-pw"></code><button type="button" class="btn sm" data-copy="cred-pw">Copy</button></div>
+      <div class="st-cred-row" id="cred-inv-row"><span class="st-cred-k">Invite link <span class="cap-12">(valid 24 h)</span></span><code id="cred-inv"></code><button type="button" class="btn sm" data-copy="cred-inv">Copy</button></div>
+    </div>
+    <div class="st-dlg-foot"><button value="ok" class="btn primary">Done</button></div>
+  </form>
+</dialog>
+{% endif %}
+
+{% if can_manage_roles %}
+<dialog id="role-dlg" class="st-dialog wide">
+  <form id="role-editor-form" class="st-dlg-body" autocomplete="off">
+    <input type="hidden" id="role-ed-id" value="">
+    <h2 class="st-dlg-title" id="role-ed-title">New role</h2>
+    <p id="role-ed-note" class="cap-12" style="margin:0"></p>
+    <div class="st-two">
+      <div class="fs-field">
+        <label for="role-ed-name">Role name</label>
+        <input id="role-ed-name" type="text" class="fs-in" placeholder="Incident responder" required minlength="2" maxlength="48">
+      </div>
+      <div class="fs-field">
+        <label for="role-ed-desc">What is this role for?</label>
+        <input id="role-ed-desc" type="text" class="fs-in" placeholder="Triages drift alerts and exports reports" maxlength="300">
+      </div>
+    </div>
+    <div class="st-perm-head">
+      <span class="panel-title">Permissions</span>
+      <span id="role-perm-count" class="cap-12"></span>
+    </div>
+    <div id="role-perm-groups" class="st-perm-groups"></div>
+    <div id="role-err" class="fs-error hidden" role="alert"></div>
+    <div class="st-dlg-foot">
+      <button type="button" id="role-delete-btn" class="btn st-danger hidden" style="margin-right:auto">Delete role</button>
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" id="role-save-btn" class="btn primary">Save role</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endif %}
+
 {% include "_shell_close.html" %}
 {% if not first_login %}
 <script>
@@ -371,39 +386,89 @@
     if (text !== undefined && text !== null) n.textContent = String(text);
     return n;
   };
+  const btn = (label, cls = "btn sm") => { const b = el("button", cls, label); b.type = "button"; return b; };
 
+  async function api(method, url, body) {
+    const opts = { method, headers: { "X-CSRF-Token": csrf() } };
+    if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    const r = await fetch(url, opts);
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || j.error) throw new Error((j && j.error) || `Request failed (HTTP ${r.status})`);
+    return j;
+  }
+
+  // ------------------------------------------------ toasts
+  let toastTimer = null;
   function flash(msg, isErr = false) {
     const ok = $("set-flash-ok"), err = $("set-flash-err");
     ok.classList.toggle("hidden", isErr || !msg);
     err.classList.toggle("hidden", !isErr || !msg);
     if (msg) (isErr ? err : ok).textContent = msg;
+    clearTimeout(toastTimer);
+    if (msg) toastTimer = setTimeout(() => { ok.classList.add("hidden"); err.classList.add("hidden"); }, isErr ? 9000 : 5000);
+  }
+  document.querySelectorAll(".st-toast").forEach((t) => t.addEventListener("click", () => t.classList.add("hidden")));
+  if (!$("set-flash-ok").classList.contains("hidden") || !$("set-flash-err").classList.contains("hidden")) {
+    toastTimer = setTimeout(() => document.querySelectorAll(".st-toast").forEach((t) => t.classList.add("hidden")), 7000);
   }
 
-  let rolesCache = [];
-  let permGroupsCache = [];
-  let actorPerms = new Set();
+  // ------------------------------------------------ dialogs (native <dialog>)
+  document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+  function confirmDialog(title, text, okLabel = "Confirm", danger = false) {
+    const d = $("st-confirm");
+    $("stc-title").textContent = title;
+    $("stc-text").replaceChildren(...(Array.isArray(text) ? text : [text]).map((t) => el("p", "", t)));
+    $("stc-ok").textContent = okLabel;
+    $("stc-ok").className = "btn " + (danger ? "st-danger-solid" : "primary");
+    d.returnValue = "";
+    d.showModal();
+    return new Promise((res) => d.addEventListener("close", () => res(d.returnValue === "ok"), { once: true }));
+  }
+  function promptDialog(title, label, value) {
+    const d = $("st-prompt");
+    $("stp-title").textContent = title;
+    $("stp-label").textContent = label;
+    $("stp-input").value = value || "";
+    d.returnValue = "";
+    d.showModal();
+    $("stp-input").select();
+    return new Promise((res) => d.addEventListener("close", () => res(d.returnValue === "ok" ? $("stp-input").value.trim() : null), { once: true }));
+  }
 
+  // ------------------------------------------------ time helpers
+  const parseTs = (v) => {
+    if (v === null || v === undefined || v === "") return null;
+    if (typeof v === "number") return new Date(v * 1000);
+    const d = new Date(String(v).includes("T") && !/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v + "Z" : v);
+    return isNaN(d) ? null : d;
+  };
+  function ago(v) {
+    const d = parseTs(v);
+    if (!d) return "Never";
+    const s = Math.round((Date.now() - d.getTime()) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+    if (s < 86400 * 30) return `${Math.floor(s / 86400)} d ago`;
+    return d.toLocaleDateString();
+  }
+  const exact = (v) => { const d = parseTs(v); return d ? d.toLocaleString() : ""; };
+
+  // ------------------------------------------------ tabs
   const TOC_MAP = {
     account: [["#sec-password", "Change password"], ["#sec-username", "Change username"]],
-    org: [["#stab-org", "Organisation profile"], ["#stab-org", "SSO & MFA extension points"]],
-    users: [["#stab-users", "Create organisation user"], ["#users-tbody", "Organisation users"]],
-    roles: [["#roles-tbody", "Roles"], ["#role-editor-panel", "Role & permission editor"]],
-    audit: [["#stab-audit", "Security audit log"]],
+    org: [["#stab-org", "Organisation profile"]],
+    users: [["#stab-users", "Team members"]],
+    roles: [["#stab-roles", "Roles"]],
+    audit: [["#stab-audit", "Activity log"]],
   };
-
   function updateToc(tab) {
     const ul = $("settings-toc");
     if (!ul) return;
-    const items = TOC_MAP[tab] || TOC_MAP.account;
-    ul.replaceChildren(...items.map(([href, lbl]) => {
-      const li = el("li");
-      const a = el("a", "", lbl);
-      a.href = href;
-      li.append(a);
-      return li;
+    ul.replaceChildren(...(TOC_MAP[tab] || TOC_MAP.account).map(([href, lbl]) => {
+      const li = el("li"); const a = el("a", "", lbl); a.href = href; li.append(a); return li;
     }));
   }
-
   function activateTab(tab) {
     document.querySelectorAll(".subtab[data-stab]").forEach((b) => b.classList.toggle("active", b.dataset.stab === tab));
     document.querySelectorAll(".stab-pane").forEach((p) => p.classList.toggle("hidden", p.id !== "stab-" + tab));
@@ -416,325 +481,444 @@
     if (tab === "roles" && root.dataset.canRoles === "1") loadRoles();
     if (tab === "audit" && root.dataset.canAudit === "1") loadAudit();
   }
+  document.querySelectorAll(".subtab[data-stab]").forEach((b) => b.addEventListener("click", () => activateTab(b.dataset.stab)));
 
-  document.querySelectorAll(".subtab[data-stab]").forEach((b) => {
-    b.addEventListener("click", () => activateTab(b.dataset.stab));
+  // ------------------------------------------------ profile: show passwords + match hint
+  $("pw-show")?.addEventListener("change", (ev) => {
+    ["current_password", "new_password", "confirm_password"].forEach((id) => { if ($(id)) $(id).type = ev.target.checked ? "text" : "password"; });
   });
+  const pwHint = () => {
+    const a = $("new_password")?.value || "", b = $("confirm_password")?.value || "";
+    const min = Number($("new_password")?.minLength || 0);
+    const hint = $("pw-match");
+    if (!hint) return;
+    if (!a && !b) { hint.textContent = ""; return; }
+    if (a.length < min) { hint.textContent = `${min - a.length} more character(s) needed.`; hint.style.color = "var(--mustard-tx)"; return; }
+    if (b && a !== b) { hint.textContent = "The two new passwords don't match yet."; hint.style.color = "var(--coral-tx)"; return; }
+    hint.textContent = b ? "Passwords match." : ""; hint.style.color = "var(--sage-tx)";
+  };
+  $("new_password")?.addEventListener("input", pwHint);
+  $("confirm_password")?.addEventListener("input", pwHint);
 
-  // Organisation rename
+  // ------------------------------------------------ organisation rename
   $("org-form")?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const name = $("org-name-input").value.trim();
-    const r = await fetch("/api/org", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
-      body: JSON.stringify({ name }),
-    });
-    const j = await r.json().catch(() => null);
-    if (!r.ok || !j || j.error) flash((j && j.error) || "Could not update organisation", true);
-    else flash(`Organisation renamed to "${j.org.name}".`, false);
+    try {
+      const j = await api("PATCH", "/api/org", { name: $("org-name-input").value.trim() });
+      flash(`Organisation renamed to "${j.org.name}".`);
+    } catch (e) { flash(e.message, true); }
   });
 
-  // Users management
-  function showOneTimeCred(email, pw, invUrl) {
-    $("cred-reveal-title").textContent = `Credentials for ${email} (shown once)`;
-    $("cred-reveal-pw").textContent = `One-time password: ${pw}`;
-    $("cred-copy-pw").onclick = async () => { try { await navigator.clipboard.writeText(pw); } catch (_) {} };
-    if (invUrl) {
-      const fullInv = window.location.origin + invUrl;
-      $("cred-reveal-inv").textContent = `24h invite URL: ${fullInv}`;
-      $("cred-copy-inv").onclick = async () => { try { await navigator.clipboard.writeText(fullInv); } catch (_) {} };
-      $("cred-invite-wrap").classList.remove("hidden");
-    } else {
-      $("cred-invite-wrap").classList.add("hidden");
-    }
-    $("cred-reveal-box").classList.remove("hidden");
+  // ------------------------------------------------ users
+  let usersCache = [];
+  let assignable = [];
+
+  const initials = (u) => {
+    const src = (u.display_name || u.email || "?").replace(/@.*/, "");
+    const parts = src.split(/[\s._-]+/).filter(Boolean);
+    return ((parts[0] || "?")[0] + (parts[1] ? parts[1][0] : "")).toUpperCase();
+  };
+  const hue = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  const userStatus = (u) => u.disabled ? ["disabled", "coral", "Disabled"]
+    : u.must_change_password ? ["pending", "mustard", "Needs to set password"] : ["active", "sage", "Active"];
+  const userLabel = (u) => u.display_name ? `${u.display_name} (${u.email})` : u.email;
+
+  function showCredentials(email, pw, invUrl) {
+    $("cred-title").textContent = `Sign-in details for ${email}`;
+    $("cred-email").textContent = email;
+    $("cred-pw").textContent = pw;
+    $("cred-inv-row").classList.toggle("hidden", !invUrl);
+    $("cred-inv").textContent = invUrl ? window.location.origin + invUrl : "";
+    $("cred-dlg").showModal();
   }
-  $("cred-reveal-close")?.addEventListener("click", () => $("cred-reveal-box").classList.add("hidden"));
+  document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($(b.dataset.copy).textContent);
+      b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500);
+    } catch (_) { b.textContent = "Select and copy"; }
+  }));
 
-  async function loadUsers() {
-    if (!$("users-tbody")) return;
-    const r = await fetch("/api/org/users");
-    const data = await r.json().catch(() => null);
-    if (!r.ok || !data) return;
-    const assignable = data.assignable_roles || [];
-    const cuSel = $("cu-role");
-    if (cuSel) {
-      cuSel.replaceChildren(...assignable.map((rl) => {
-        const o = el("option", "", rl.name);
-        o.value = String(rl.id);
-        if (rl.slug === "read_only") o.selected = true;
-        return o;
-      }));
+  function roleDesc(id) { return (assignable.find((r) => r.id === id) || {}).description || ""; }
+
+  function renderUsers() {
+    const list = $("users-list");
+    if (!list) return;
+    const q = ($("users-search")?.value || "").trim().toLowerCase();
+    const rf = $("users-role-filter")?.value || "";
+    const sf = $("users-status-filter")?.value || "";
+    const assignableIds = new Set(assignable.map((r) => r.id));
+    const shown = usersCache.filter((u) =>
+      (!q || (u.email || "").toLowerCase().includes(q) || (u.display_name || "").toLowerCase().includes(q)) &&
+      (!rf || String(u.role_id) === rf) && (!sf || userStatus(u)[0] === sf));
+    $("users-count-pill").textContent = String(usersCache.length);
+    if (!shown.length) {
+      list.replaceChildren(el("div", "st-empty", usersCache.length ? "No one matches these filters." : "No users yet. Add the first one."));
+      return;
     }
-    const users = data.users || [];
-    $("users-count-pill").textContent = String(users.length);
-    const assignableIds = new Set(assignable.map((rl) => rl.id));
+    list.replaceChildren(...shown.map((u) => {
+      const row = el("div", "st-row st-user");
+      const manageable = assignableIds.has(u.role_id);
+      const isSelf = u.id === selfId;
 
-    $("users-tbody").replaceChildren(...users.map((u) => {
-      const tr = el("tr");
-      const tdEm = el("td");
-      tdEm.append(el("div", "mono trunc", u.email));
-      if (u.display_name) tdEm.append(el("div", "cap-12 trunc", u.display_name));
+      const who = el("div", "st-person");
+      const av = el("span", "st-avatar", initials(u));
+      av.style.background = `hsl(${hue(u.email)} 35% 30%)`;
+      const names = el("div", "st-names");
+      const top = el("div", "st-name", u.display_name || u.email);
+      if (isSelf) top.append(el("span", "badge neutral st-you", "You"));
+      names.append(top);
+      if (u.display_name) { const em = el("div", "st-sub", u.email); em.title = u.email; names.append(em); }
+      who.append(av, names);
 
-      const tdRl = el("td");
-      if (u.id !== selfId && assignableIds.has(u.role_id)) {
-        const sel = el("select", "ctrl");
-        sel.style.cssText = "height:26px;font-size:12px;width:100%;max-width:190px";
-        assignable.forEach((rl) => {
-          const o = el("option", "", rl.name);
-          o.value = String(rl.id);
-          if (rl.id === u.role_id) o.selected = true;
-          sel.append(o);
-        });
+      const roleCell = el("div", "st-cell");
+      roleCell.dataset.label = "Role";
+      if (manageable && !isSelf) {
+        const sel = el("select", "ctrl st-select");
+        sel.style.maxWidth = "170px";
+        sel.setAttribute("aria-label", `Role of ${u.email}`);
+        assignable.forEach((r) => { const o = el("option", "", r.name); o.value = String(r.id); o.selected = r.id === u.role_id; sel.append(o); });
         sel.addEventListener("change", async () => {
-          const pr = await fetch(`/api/org/users/${u.id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
-            body: JSON.stringify({ role_id: Number(sel.value) }),
-          });
-          const pj = await pr.json().catch(() => null);
-          if (!pr.ok) flash((pj && pj.error) || "Role update denied", true);
-          else flash(`Updated role for ${u.email}.`, false);
-          await loadUsers();
+          const to = assignable.find((r) => String(r.id) === sel.value);
+          const ok = await confirmDialog(`Change role of ${u.display_name || u.email}?`,
+            [`${u.role_name} → ${to.name}`, to.description || "", "The change applies at their next page load."].filter(Boolean),
+            "Change role");
+          if (!ok) { sel.value = String(u.role_id); return; }
+          try { await api("PATCH", `/api/org/users/${u.id}`, { role_id: Number(sel.value) }); flash(`${u.email} is now ${to.name}.`); }
+          catch (e) { flash(e.message, true); }
+          loadUsers();
         });
-        tdRl.append(sel);
+        roleCell.append(sel);
       } else {
-        tdRl.append(el("span", "badge neutral", u.role_name));
+        const b = el("span", "badge neutral", u.role_name);
+        roleCell.append(b);
+        if (!manageable) { b.title = "You can't change this account: it has permissions you don't have."; roleCell.append(el("span", "st-lock", "Locked")); }
+        else if (isSelf) b.title = "You can't change your own role.";
       }
 
-      const tdSt = el("td");
-      if (u.disabled) tdSt.append(el("span", "badge coral", "Disabled"));
-      else if (u.must_change_password) tdSt.append(el("span", "badge mustard", "Reset pending"));
-      else tdSt.append(el("span", "badge sage", "Active"));
+      const [, tone, label] = userStatus(u);
+      const stCell = el("div", "st-cell");
+      stCell.dataset.label = "Status";
+      stCell.append(el("span", "badge " + tone, label));
 
-      const tdAct = el("td", "r");
-      const wrap = el("div");
-      wrap.style.cssText = "display:inline-flex;gap:4px;flex-wrap:wrap;justify-content:flex-end";
-      if (assignableIds.has(u.role_id)) {
-        const rstBtn = el("button", "btn sm", "Reset pw");
-        rstBtn.type = "button";
-        rstBtn.addEventListener("click", async () => {
-          const rr = await fetch(`/api/org/users/${u.id}/reset-password`, {
-            method: "POST",
-            headers: { "X-CSRF-Token": csrf() },
-          });
-          const rj = await rr.json().catch(() => null);
-          if (!rr.ok) { flash((rj && rj.error) || "Could not reset password", true); return; }
-          showOneTimeCred(u.email, rj.one_time_password, rj.invite_url);
-          await loadUsers();
+      const seen = el("div", "st-cell st-sub", ago(u.last_login_at));
+      seen.dataset.label = "Last sign-in";
+      seen.title = u.last_login_at ? exact(u.last_login_at) : "Has not signed in yet";
+
+      const act = el("div", "st-actions");
+      if (manageable) {
+        const menu = el("details", "st-menu");
+        const sum = el("summary", "btn sm", "Manage");
+        const pop = el("div", "st-menu-pop");
+        const rename = btn("Edit name", "st-menu-item");
+        rename.addEventListener("click", async () => {
+          menu.open = false;
+          const name = await promptDialog(`Name for ${u.email}`, "Display name", u.display_name);
+          if (name === null) return;
+          try { await api("PATCH", `/api/org/users/${u.id}`, { display_name: name }); flash("Name saved."); } catch (e) { flash(e.message, true); }
+          loadUsers();
         });
-        wrap.append(rstBtn);
-
-        if (u.id !== selfId) {
-          const disBtn = el("button", "btn sm", u.disabled ? "Enable" : "Disable");
-          disBtn.type = "button";
-          disBtn.addEventListener("click", async () => {
-            const dr = await fetch(`/api/org/users/${u.id}`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
-              body: JSON.stringify({ disabled: !u.disabled }),
-            });
-            const dj = await dr.json().catch(() => null);
-            if (!dr.ok) flash((dj && dj.error) || "Could not change account state", true);
-            else flash(`${u.disabled ? "Enabled" : "Disabled"} ${u.email}.`, false);
-            await loadUsers();
+        const reset = btn("Reset password", "st-menu-item");
+        reset.addEventListener("click", async () => {
+          menu.open = false;
+          const ok = await confirmDialog(`Reset password for ${userLabel(u)}?`,
+            ["They will be signed out everywhere and their current password stops working.",
+             "You'll get a new one-time password and invite link to send them."], "Reset password", true);
+          if (!ok) return;
+          try { const j = await api("POST", `/api/org/users/${u.id}/reset-password`); showCredentials(u.email, j.one_time_password, j.invite_url); }
+          catch (e) { flash(e.message, true); }
+          loadUsers();
+        });
+        pop.append(rename, reset);
+        if (!isSelf) {
+          const tog = btn(u.disabled ? "Enable account" : "Disable account", "st-menu-item" + (u.disabled ? "" : " st-danger-text"));
+          tog.addEventListener("click", async () => {
+            menu.open = false;
+            if (!u.disabled) {
+              const ok = await confirmDialog(`Disable ${userLabel(u)}?`,
+                ["They are signed out immediately and can't sign in until you enable the account again.",
+                 "Their history in the activity log is kept."], "Disable account", true);
+              if (!ok) return;
+            }
+            try { await api("PATCH", `/api/org/users/${u.id}`, { disabled: !u.disabled }); flash(`${u.disabled ? "Enabled" : "Disabled"} ${u.email}.`); }
+            catch (e) { flash(e.message, true); }
+            loadUsers();
           });
-          wrap.append(disBtn);
+          pop.append(tog);
         }
+        menu.append(sum, pop);
+        act.append(menu);
       }
-      tdAct.append(wrap);
-      tr.append(tdEm, tdRl, tdSt, tdAct);
-      return tr;
+      row.append(who, roleCell, stCell, seen, act);
+      return row;
     }));
   }
 
+  async function loadUsers() {
+    if (!$("users-list")) return;
+    let data;
+    try { data = await api("GET", "/api/org/users"); } catch (e) { flash(e.message, true); return; }
+    usersCache = data.users || [];
+    assignable = data.assignable_roles || [];
+    const cu = $("cu-role");
+    if (cu) {
+      cu.replaceChildren(...assignable.map((r) => { const o = el("option", "", r.name); o.value = String(r.id); return o; }));
+      resetNewUserRole();
+    }
+    const rf = $("users-role-filter");
+    if (rf) {
+      const keep = rf.value;
+      const roles = [...new Map(usersCache.map((u) => [u.role_id, u.role_name])).entries()];
+      rf.replaceChildren(el("option", "", "All roles"), ...roles.map(([id, name]) => { const o = el("option", "", name); o.value = String(id); return o; }));
+      rf.firstChild.value = "";
+      rf.value = keep;
+    }
+    renderUsers();
+  }
+  ["users-search", "users-role-filter", "users-status-filter"].forEach((id) => $(id)?.addEventListener("input", renderUsers));
+  // New users start with the least access; the admin raises it on purpose.
+  function resetNewUserRole() {
+    const cu = $("cu-role");
+    if (!cu || !cu.options.length) return;
+    const ro = assignable.find((r) => r.slug === "read_only") || assignable[assignable.length - 1];
+    if (ro) cu.value = String(ro.id);
+    $("cu-role-desc").textContent = roleDesc(Number(cu.value));
+  }
+  $("cu-role")?.addEventListener("change", () => { $("cu-role-desc").textContent = roleDesc(Number($("cu-role").value)); });
+  $("add-user-btn")?.addEventListener("click", () => {
+    $("create-user-form").reset();
+    resetNewUserRole();
+    $("cu-err").classList.add("hidden");
+    $("add-user-dlg").showModal();
+    $("cu-email").focus();
+  });
   $("create-user-form")?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const email = $("cu-email").value.trim();
-    const display_name = $("cu-name").value.trim();
-    const role_id = $("cu-role").value ? Number($("cu-role").value) : null;
-    const r = await fetch("/api/org/users", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
-      body: JSON.stringify({ email, display_name, role_id, create_invite: true }),
-    });
-    const j = await r.json().catch(() => null);
-    if (!r.ok || !j || j.error) {
-      flash((j && j.error) || "Could not create user", true);
-      return;
-    }
-    $("cu-email").value = "";
-    $("cu-name").value = "";
-    flash(`Created user ${j.user.email} (${j.user.role_name}).`, false);
-    showOneTimeCred(j.user.email, j.one_time_password, j.invite_url);
-    await loadUsers();
+    $("cu-submit").disabled = true;
+    try {
+      const j = await api("POST", "/api/org/users", {
+        email: $("cu-email").value.trim(), display_name: $("cu-name").value.trim(),
+        role_id: $("cu-role").value ? Number($("cu-role").value) : null, create_invite: true,
+      });
+      $("add-user-dlg").close();
+      flash(`Added ${j.user.email} as ${j.user.role_name}.`);
+      showCredentials(j.user.email, j.one_time_password, j.invite_url);
+      loadUsers();
+    } catch (e) {
+      $("cu-err").textContent = e.message;
+      $("cu-err").classList.remove("hidden");
+    } finally { $("cu-submit").disabled = false; }
   });
-  $("users-refresh-btn")?.addEventListener("click", () => loadUsers());
 
-  // Roles & Permissions editor
-  function renderPermCheckboxes(selectedPerms = []) {
-    const selSet = new Set(selectedPerms);
-    const host = $("role-perm-groups");
-    if (!host) return;
-    host.replaceChildren(...permGroupsCache.map((grp) => {
-      const box = el("div", "panel panel-pad");
-      box.style.cssText = "padding:10px 12px;background:var(--bg);display:flex;flex-direction:column;gap:6px";
-      box.append(el("div", "panel-title", grp.group));
+  // ------------------------------------------------ roles
+  let rolesCache = [], permGroups = [], actorPerms = new Set(), allPermCount = 0;
+
+  function permCountText() {
+    const all = document.querySelectorAll('#role-perm-groups input[name="perm"]');
+    const on = [...all].filter((c) => c.checked).length;
+    $("role-perm-count").textContent = `${on} of ${all.length} selected`;
+    document.querySelectorAll("#role-perm-groups .st-perm-group").forEach((g) => {
+      const boxes = [...g.querySelectorAll('input[name="perm"]')];
+      const n = boxes.filter((c) => c.checked).length;
+      g.querySelector(".st-perm-n").textContent = `${n}/${boxes.length}`;
+      const allBox = g.querySelector(".st-perm-all");
+      const usable = boxes.filter((c) => !c.disabled);
+      allBox.checked = usable.length > 0 && usable.every((c) => c.checked);
+      allBox.indeterminate = !allBox.checked && usable.some((c) => c.checked);
+    });
+  }
+
+  function renderPerms(selected, readOnly) {
+    const sel = new Set(selected);
+    $("role-perm-groups").replaceChildren(...permGroups.map((grp) => {
+      const box = el("fieldset", "st-perm-group");
+      const head = el("legend", "st-perm-ghead");
+      const allLbl = el("label", "fs-check");
+      const allBox = el("input", "st-perm-all");
+      allBox.type = "checkbox";
+      allBox.disabled = readOnly;
+      allBox.setAttribute("aria-label", `Select all in ${grp.group}`);
+      allBox.addEventListener("change", () => {
+        box.querySelectorAll('input[name="perm"]').forEach((c) => { if (!c.disabled) c.checked = allBox.checked; });
+        permCountText();
+      });
+      allLbl.append(allBox, el("span", "", grp.group));
+      head.append(allLbl, el("span", "cap-12 st-perm-n"));
+      box.append(head);
       grp.permissions.forEach((p) => {
         const held = actorPerms.has(p.key);
-        const lbl = el("label", "fs-check");
-        lbl.style.cssText = "align-items:flex-start;gap:7px" + (held ? "" : ";opacity:.5");
+        const lbl = el("label", "st-perm" + (held ? "" : " st-perm-off"));
         const chk = el("input");
-        chk.type = "checkbox";
-        chk.name = "perm";
-        chk.value = p.key;
-        chk.checked = selSet.has(p.key);
-        chk.disabled = !held;
-        const txt = el("span", "mono", p.key);
-        txt.style.fontSize = "12px";
-        txt.title = p.description;
+        chk.type = "checkbox"; chk.name = "perm"; chk.value = p.key;
+        chk.checked = sel.has(p.key);
+        chk.disabled = readOnly || !held;
+        chk.addEventListener("change", permCountText);
+        const txt = el("span", "st-perm-txt");
+        txt.append(el("span", "", p.description), el("span", "st-perm-key mono", p.key + (held ? "" : " · you don't have this, so you can't give it")));
         lbl.append(chk, txt);
         box.append(lbl);
       });
       return box;
     }));
+    permCountText();
   }
 
-  function resetRoleEditor() {
-    if (!$("role-ed-id")) return;
-    $("role-ed-id").value = "";
-    $("role-ed-title").textContent = "Create custom role";
-    $("role-ed-name").value = "";
-    $("role-ed-name").disabled = false;
-    $("role-ed-desc").value = "";
-    $("role-delete-btn").classList.add("hidden");
-    renderPermCheckboxes(["domain.view", "monitor.view", "report.view"]);
-  }
-
-  function editRoleInForm(rl) {
-    $("role-ed-id").value = String(rl.id);
-    $("role-ed-title").textContent = `Edit role: ${rl.name}`;
-    $("role-ed-name").value = rl.name;
-    $("role-ed-name").disabled = Boolean(rl.is_system);
-    $("role-ed-desc").value = rl.description || "";
-    $("role-delete-btn").classList.toggle("hidden", Boolean(rl.is_system));
-    renderPermCheckboxes(rl.permissions || []);
+  function openRole(rl, mode) {   // mode: "new" | "edit" | "view" | "copy"
+    const ro = mode === "view";
+    $("role-err").classList.add("hidden");
+    $("role-ed-id").value = mode === "edit" ? String(rl.id) : "";
+    $("role-ed-title").textContent = mode === "new" ? "New role" : mode === "copy" ? `New role based on ${rl.name}`
+      : ro ? rl.name : `Edit ${rl.name}`;
+    $("role-ed-name").value = mode === "copy" ? `${rl.name} (copy)` : (rl ? rl.name : "");
+    $("role-ed-name").disabled = ro || (mode === "edit" && rl.is_system);
+    $("role-ed-desc").value = rl ? (rl.description || "") : "";
+    $("role-ed-desc").disabled = ro;
+    $("role-ed-note").textContent = ro ? "This role always has every permission and can't be changed."
+      : mode === "edit" && rl.is_system ? "Built-in role: you can change its permissions but not its name."
+      : mode === "edit" && rl.user_count ? `Changes apply to ${rl.user_count} member(s) with this role.` : "";
+    $("role-save-btn").classList.toggle("hidden", ro);
+    $("role-delete-btn").classList.toggle("hidden", !(mode === "edit" && !rl.is_system));
+    renderPerms(rl ? rl.permissions : ["domain.view", "monitor.view", "report.view"], ro);
+    $("role-dlg").showModal();
   }
 
   async function loadRoles() {
-    if (!$("roles-tbody")) return;
-    const r = await fetch("/api/org/roles");
-    const data = await r.json().catch(() => null);
-    if (!r.ok || !data) return;
+    if (!$("roles-grid")) return;
+    let data;
+    try { data = await api("GET", "/api/org/roles"); } catch (e) { flash(e.message, true); return; }
     rolesCache = data.roles || [];
-    permGroupsCache = data.permission_groups || [];
+    permGroups = data.permission_groups || [];
     actorPerms = new Set(data.actor_permissions || []);
+    allPermCount = permGroups.reduce((n, g) => n + g.permissions.length, 0);
     $("roles-count-pill").textContent = String(rolesCache.length);
-
-    $("roles-tbody").replaceChildren(...rolesCache.map((rl) => {
-      const tr = el("tr");
-      const tdNm = el("td");
-      tdNm.append(el("span", "", rl.name));
-      tdNm.firstChild.style.fontWeight = "600";
-      if (rl.is_system) {
-        const sb = el("span", "badge neutral", "default");
-        sb.style.marginLeft = "6px";
-        tdNm.append(sb);
-      }
-      const tdDesc = el("td");
-      const spDesc = el("span", "tx-2 trunc", rl.description || "—");
-      spDesc.title = rl.description || "";
-      tdDesc.append(spDesc);
-      const tdCnt = el("td", "mono", String(rl.user_count ?? 0));
-      const tdAct = el("td", "r");
-      if (rl.editable && rl.slug !== "org_owner") {
-        const eb = el("button", "btn sm", `Edit (${rl.permissions.length})`);
-        eb.type = "button";
-        eb.addEventListener("click", () => editRoleInForm(rl));
-        tdAct.append(eb);
-      } else {
-        tdAct.append(el("span", "cap-12 mono", `${rl.permissions.length} perms`));
-      }
-      tr.append(tdNm, tdDesc, tdCnt, tdAct);
-      return tr;
+    $("roles-grid").replaceChildren(...rolesCache.map((rl) => {
+      const card = el("div", "st-role");
+      const head = el("div", "st-role-head");
+      head.append(el("span", "st-role-name", rl.name), el("span", "badge " + (rl.is_system ? "neutral" : "sblue"), rl.is_system ? "Built-in" : "Custom"));
+      const groups = permGroups.filter((g) => g.permissions.some((p) => rl.permissions.includes(p.key))).map((g) => g.group.replace(/\s*\(Planned\)/, ""));
+      const chips = el("div", "st-chips");
+      groups.forEach((g) => chips.append(el("span", "st-chip", g)));
+      const meta = el("div", "st-role-meta");
+      meta.append(el("span", "", `${rl.user_count ?? 0} member${rl.user_count === 1 ? "" : "s"}`),
+                  el("span", "", `${rl.permissions.length} of ${allPermCount} permissions`));
+      const actions = el("div", "st-role-actions");
+      const canEdit = rl.editable && rl.slug !== "org_owner";
+      const open = btn(canEdit ? "Edit" : "View");
+      open.addEventListener("click", () => openRole(rl, canEdit ? "edit" : "view"));
+      const dup = btn("Duplicate");
+      dup.title = "Start a new custom role from this one";
+      dup.addEventListener("click", () => openRole(rl, "copy"));
+      actions.append(open, dup);
+      card.append(head, el("p", "st-role-desc", rl.description || "No description."), chips, meta, actions);
+      return card;
     }));
-    if (!$("role-ed-id").value) resetRoleEditor();
   }
 
-  $("new-role-btn")?.addEventListener("click", () => resetRoleEditor());
-  $("role-reset-btn")?.addEventListener("click", () => resetRoleEditor());
+  $("new-role-btn")?.addEventListener("click", () => openRole(null, "new"));
   $("role-editor-form")?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const rid = $("role-ed-id").value;
-    const name = $("role-ed-name").value.trim();
-    const description = $("role-ed-desc").value.trim();
-    const permissions = Array.from(document.querySelectorAll('#role-perm-groups input[name="perm"]:checked')).map((c) => c.value);
-    const url = rid ? `/api/org/roles/${rid}` : "/api/org/roles";
-    const method = rid ? "PATCH" : "POST";
-    const r = await fetch(url, {
-      method,
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
-      body: JSON.stringify({ name, description, permissions }),
-    });
-    const j = await r.json().catch(() => null);
-    if (!r.ok || !j || j.error) {
-      flash((j && j.error) || "Could not save role", true);
-      return;
-    }
-    flash(`Saved role "${j.role.name}".`, false);
-    resetRoleEditor();
-    await loadRoles();
+    const permissions = [...document.querySelectorAll('#role-perm-groups input[name="perm"]:checked')].map((c) => c.value);
+    if (!permissions.length) { $("role-err").textContent = "Pick at least one permission."; $("role-err").classList.remove("hidden"); return; }
+    try {
+      const j = await api(rid ? "PATCH" : "POST", rid ? `/api/org/roles/${rid}` : "/api/org/roles",
+        { name: $("role-ed-name").value.trim(), description: $("role-ed-desc").value.trim(), permissions });
+      $("role-dlg").close();
+      flash(`Saved role "${j.role.name}".`);
+      loadRoles();
+    } catch (e) { $("role-err").textContent = e.message; $("role-err").classList.remove("hidden"); }
   });
   $("role-delete-btn")?.addEventListener("click", async () => {
-    const rid = $("role-ed-id").value;
-    if (!rid) return;
-    const r = await fetch(`/api/org/roles/${rid}`, {
-      method: "DELETE",
-      headers: { "X-CSRF-Token": csrf() },
-    });
-    const j = await r.json().catch(() => null);
-    if (!r.ok) { flash((j && j.error) || "Could not delete role", true); return; }
-    flash("Deleted custom role.", false);
-    resetRoleEditor();
-    await loadRoles();
+    const rl = rolesCache.find((r) => String(r.id) === $("role-ed-id").value);
+    if (!rl) return;
+    $("role-dlg").close();
+    const ok = await confirmDialog(`Delete role "${rl.name}"?`,
+      rl.user_count ? [`${rl.user_count} member(s) still have this role. Give them another role first.`]
+                    : ["This can't be undone."], "Delete role", true);
+    if (!ok) return;
+    try { await api("DELETE", `/api/org/roles/${rl.id}`); flash(`Deleted role "${rl.name}".`); } catch (e) { flash(e.message, true); }
+    loadRoles();
   });
 
-  // Audit log
-  async function loadAudit() {
-    if (!$("audit-tbody")) return;
-    const act = $("aud-action")?.value.trim() || "";
-    const actor = $("aud-actor")?.value.trim() || "";
-    const qs = new URLSearchParams({ limit: "150" });
-    if (act) qs.set("action", act);
-    if (actor) qs.set("actor", actor);
-    const r = await fetch("/api/org/audit?" + qs.toString());
-    const data = await r.json().catch(() => null);
-    if (!r.ok || !data) return;
-    const entries = data.entries || [];
-    $("audit-count-pill").textContent = String(entries.length);
-    $("audit-tbody").replaceChildren(...entries.map((e) => {
-      const tr = el("tr");
-      const mkCell = (cls, txt) => {
-        const td = el("td");
-        const sp = el("span", cls, txt);
-        sp.title = txt;
-        td.append(sp);
-        return td;
-      };
-      const detStr = e.detail && Object.keys(e.detail).length ? JSON.stringify(e.detail) : "—";
-      const tgtStr = e.target_id ? `${e.target_type || ""}:${e.target_id}` : (e.target_type || "—");
-      tr.append(
-        mkCell("mono tx-2 trunc", (e.created_at || "").replace("T", " ").replace("Z", "")),
-        mkCell("mono trunc", e.action || "—"),
-        mkCell("mono trunc", e.actor_email || "—"),
-        mkCell("mono tx-2 trunc", tgtStr),
-        mkCell("mono tx-2 trunc", detStr),
-      );
-      return tr;
+  // ------------------------------------------------ activity log
+  const PHRASES = {
+    "auth.login.success": "signed in", "auth.login.failure": "failed to sign in", "auth.login.locked": "was locked out after failed sign-ins",
+    "auth.logout": "signed out", "account.password_change": "changed their password", "account.username_change": "changed their username",
+    "user.create": "added user", "user.disable": "disabled user", "user.enable": "enabled user", "user.rename": "renamed user",
+    "user.password_reset": "reset the password of", "user.role_change": "changed the role of", "user.invite_accepted": "accepted their invite",
+    "user.sessions_revoked": "signed out all sessions of",
+    "role.create": "created role", "role.update": "changed role", "role.delete": "deleted role", "org.update": "renamed the organisation",
+    "domain.add": "added domain", "domain.remove": "removed domain", "domain.verify": "verified domain",
+    "domain.verify.success": "verified domain", "domain.verify.failure": "failed to verify domain", "domain.verification_lost": "lost verification of",
+    "scan.run": "scanned", "scan.batch": "ran a batch scan", "quickcheck.run": "quick-checked",
+    "supplier.add": "added supplier", "supplier.edit": "edited supplier", "supplier.remove": "removed supplier", "supplier.check": "re-checked supplier",
+    "watch.add": "started watching", "watch.update": "changed the watch on", "watch.delete": "stopped watching", "watch.run": "ran the watch on",
+    "event.ack": "acknowledged an alert for", "rua.upload": "uploaded DMARC reports for", "rua.rejected": "had DMARC reports rejected for",
+    "rua.demo_load": "loaded sample DMARC reports", "lookalike.scan": "checked lookalikes of", "lookalike.mark": "marked a lookalike of",
+    "lookalike.unmark": "unmarked a lookalike of", "report.export": "exported a report for",
+    "validation.simulate": "ran a spoof simulation for", "validation.smtp_demo": "ran the SMTP demo for",
+    "authz.denied": "was blocked (missing permission) on", "authz.escalation_blocked": "was blocked from going beyond their permissions on",
+  };
+  const CATS = {
+    signin: (a) => a.startsWith("auth.") || a.startsWith("account."),
+    people: (a) => /^(user|role|org)\./.test(a),
+    domains: (a) => a.startsWith("domain."),
+    checks: (a) => /^(scan|quickcheck|supplier|watch|event|rua|lookalike|report|validation)\./.test(a),
+    blocked: (a) => a.startsWith("authz.") || a === "auth.login.failure" || a === "auth.login.locked",
+  };
+  let auditCache = [];
+
+  function targetText(e) {
+    const d = e.detail || {};
+    if (e.target_type === "user") return d.email || `user #${e.target_id}`;
+    if (e.target_type === "route") return e.target_id || "";
+    return e.target_id || e.target_type || "";
+  }
+
+  function renderAudit() {
+    const list = $("audit-list");
+    if (!list) return;
+    const cat = $("aud-cat")?.value || "";
+    const q = ($("aud-q")?.value || "").trim().toLowerCase();
+    const shown = auditCache.filter((e) => (!cat || CATS[cat](e.action || "")) &&
+      (!q || [e.actor_email, e.action, targetText(e), PHRASES[e.action]].join(" ").toLowerCase().includes(q)));
+    $("audit-count-pill").textContent = String(shown.length);
+    if (!shown.length) { list.replaceChildren(el("div", "st-empty", "No activity matches.")); return; }
+    list.replaceChildren(...shown.map((e) => {
+      const row = el("div", "st-row st-audit" + (CATS.blocked(e.action || "") ? " st-audit-bad" : ""));
+      const when = el("div", "st-when", ago(e.created_at));
+      when.title = exact(e.created_at);
+      const what = el("div", "st-what");
+      const line = el("div", "st-line");
+      line.append(el("strong", "", e.actor_email || "System"), document.createTextNode(" " + (PHRASES[e.action] || (e.action || "").replace(/[._]/g, " ")) + " "));
+      const tgt = /^(auth|account)\./.test(e.action || "") ? "" : targetText(e);
+      if (tgt) line.append(el("span", "mono st-tgt", tgt));
+      what.append(line);
+      const detail = Object.entries(e.detail || {}).filter(([k]) => k !== "email");
+      const meta = el("div", "st-sub");
+      meta.append(el("span", "mono", e.action || ""));
+      if (e.ip_address) meta.append(document.createTextNode(` · from ${e.ip_address}`));
+      what.append(meta);
+      if (detail.length) {
+        const det = el("details", "st-detail");
+        det.append(el("summary", "", "Details"));
+        const dl = el("dl");
+        detail.forEach(([k, v]) => { dl.append(el("dt", "", k.replace(/_/g, " ")), el("dd", "mono", typeof v === "object" ? JSON.stringify(v) : v)); });
+        det.append(dl);
+        what.append(det);
+      }
+      row.append(when, what);
+      return row;
     }));
   }
-  $("aud-filter-btn")?.addEventListener("click", () => loadAudit());
+
+  async function loadAudit() {
+    if (!$("audit-list")) return;
+    try { auditCache = (await api("GET", "/api/org/audit?limit=500")).entries || []; } catch (e) { flash(e.message, true); return; }
+    renderAudit();
+  }
+  $("aud-cat")?.addEventListener("change", renderAudit);
+  $("aud-q")?.addEventListener("input", renderAudit);
+  $("aud-refresh-btn")?.addEventListener("click", loadAudit);
 
   const initTab = root?.dataset.initialTab || "account";
   updateToc(initTab);

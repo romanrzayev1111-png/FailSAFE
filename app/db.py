@@ -1966,6 +1966,13 @@ def set_user_disabled(org_id: int, user_id: int, disabled: bool) -> bool:
         return False
 
 
+def set_user_display_name(org_id: int, user_id: int, display_name: str) -> bool:
+    return _execute(
+        "UPDATE users SET display_name = ?, updated_at = ? WHERE id = ? AND org_id = ?",
+        (display_name, _now(), user_id, org_id),
+    ) is not None
+
+
 def set_user_role(org_id: int, user_id: int, role_id: int) -> bool:
     return _execute(
         "UPDATE users SET role_id = ?, updated_at = ? WHERE id = ? AND org_id = ?",

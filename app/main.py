@@ -2949,7 +2949,7 @@ async def api_org_users_list(request: Request):
     users = await run_in_threadpool(db.list_org_users, org_id)
     roles = await run_in_threadpool(db.list_roles, org_id)
     assignable = [
-        {"id": r["id"], "name": r["name"], "slug": r["slug"]}
+        {"id": r["id"], "name": r["name"], "slug": r["slug"], "description": r.get("description") or ""}
         for r in roles
         if rbac.check_grant_ceiling(perms, r["permissions"]) is None
     ]
@@ -3096,6 +3096,15 @@ async def api_org_users_update(user_id: int, request: Request):
             request, "user.disable" if body["disabled"] else "user.enable",
             target_type="user", target_id=str(target["id"]), detail={"email": target["email"]},
         )
+
+    if "display_name" in body:
+        if not isinstance(body["display_name"], str):
+            return JSONResponse({"error": "display_name must be text"}, status_code=400)
+        new_name = " ".join(body["display_name"].split())[:80]
+        if not await run_in_threadpool(db.set_user_display_name, org_id, target["id"], new_name):
+            return JSONResponse({"error": "could not update display name"}, status_code=500)
+        await _audit(request, "user.rename", target_type="user", target_id=str(target["id"]),
+                     detail={"email": target["email"]})
 
     users = await run_in_threadpool(db.list_org_users, org_id)
     updated_user = next((u for u in users if u["id"] == target["id"]), None)

@@ -562,3 +562,27 @@ def test_supplier_controls_hidden_without_monitor_manage():
             assert r.status_code == 403
 
     _run(go())
+
+
+def test_user_rename_and_role_descriptions_respect_rbac():
+    org, users = _seed_org_with_six_roles("Rename Org", "rename-org", "rename.example")
+
+    async def go():
+        async with _client_for_user(users["org_owner"]["id"])[0] as owner_c:
+            data = (await owner_c.get("/api/org/users")).json()
+            assert all("description" in r for r in data["assignable_roles"])
+            target = users["soc_analyst"]["id"]
+            r = await owner_c.patch(f"/api/org/users/{target}", json={"display_name": "  Aysel   M  "})
+            assert r.status_code == 200 and r.json()["user"]["display_name"] == "Aysel M"
+            r = await owner_c.patch(f"/api/org/users/{target}", json={"display_name": 5})
+            assert r.status_code == 400
+            page = (await owner_c.get("/settings?tab=users")).text
+            assert 'id="add-user-dlg"' in page and 'id="role-dlg"' in page
+        async with _client_for_user(users["soc_analyst"]["id"])[0] as analyst_c:
+            r = await analyst_c.patch(f"/api/org/users/{users['read_only']['id']}",
+                                      json={"display_name": "x"})
+            assert r.status_code == 403                                   # no user.manage
+            page = (await analyst_c.get("/settings")).text
+            assert 'id="add-user-dlg"' not in page and 'id="role-dlg"' not in page
+
+    _run(go())
