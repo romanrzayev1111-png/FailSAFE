@@ -2581,7 +2581,7 @@ async def planned_module_page(request: Request, slug: str):
     key = (slug or "").strip().lower()
     if key == "phishing":
         return RedirectResponse("/planned/email-analysis", status_code=302)
-    req_perm = "automation.view" if key == "automation" else "domain.view"
+    req_perm = rbac.PLANNED_PAGE_PERMISSIONS.get(key, "domain.view")
     denied = await _require_perm(request, req_perm)
     if denied:
         return denied
@@ -2591,7 +2591,7 @@ async def planned_module_page(request: Request, slug: str):
     _, _, perms = _actor(request)
     visible_planned = {
         k: v for k, v in PLANNED_PAGES.items()
-        if k != "automation" or "automation.view" in perms
+        if rbac.PLANNED_PAGE_PERMISSIONS.get(k, "domain.view") in perms
     }
     return _page(request, "planned.html", {"slug": key, "spec": spec, "all_planned": visible_planned})
 

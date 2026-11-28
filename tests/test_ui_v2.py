@@ -246,7 +246,11 @@ def test_planned_pages_how_verdicts_work_reports_settings_and_first_login():
             assert "Ready for p=reject?" in how.text
             assert not FORBIDDEN.search(how.text)
 
-            for slug in ("email-analysis", "inbox-triage", "attachments", "credential-leaks", "integrations"):
+            # Integrations is configuration: only users with settings.manage see it (admins); the rest need domain.view.
+            me = db.get_user_by_username("testadmin")
+            can_settings = "settings.manage" in db.user_permissions(me["id"])
+            assert (await c2.get("/planned/integrations")).status_code == (200 if can_settings else 403)
+            for slug in ("email-analysis", "inbox-triage", "attachments", "credential-leaks") + (("integrations",) if can_settings else ()):
                 rp = await c2.get(f"/planned/{slug}")
                 assert rp.status_code == 200, slug
                 assert "Planned" in rp.text and "Scheduled for a future milestone" in rp.text

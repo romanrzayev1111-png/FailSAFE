@@ -104,10 +104,12 @@
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
         <span class="fs-nav-lbl">Credential leaks</span>
       </a>
+      {% if 'settings.manage' in uperms %}
       <a href="/planned/integrations" class="fs-nav-item{{ ' on' if active == 'integrations' }}">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
         <span class="fs-nav-lbl">Integrations</span>
       </a>
+      {% endif %}
       {% if 'automation.view' in uperms %}
       <a href="/planned/automation" class="fs-nav-item{{ ' on' if active == 'automation' }}">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
