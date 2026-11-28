@@ -54,15 +54,17 @@ app/monitor.py     scheduled watches (per-domain interval, claim lock, backoff),
                    drift detection, posture report
 app/pdf_report.py  downloadable PDF audit report (fpdf2)
 app/smtp_demo.py   TXT ownership challenge + loopback-only SMTP demo
+app/holdqueue.py   reject hold queue: .eml parsing, hold decision (inbound DMARC-fail mail);
+                   release is recorded only, never delivered
 app/lookalike.py   lookalike domains: generate, two-phase DNS check, risk assessment
                    (python -m app.lookalike <domain>)
 app/static/        failsafe.css (design system), vendor/ (Chart.js, Tailwind)
 app/static/brand/  logo + wordmark, favicons (favicon.ico 16/32/48), header mark and wordmark
 app/templates/     scan.html, report.html, senders.html, dashboard.html, lookalike.html,
-                   _top.html, _offline.html, _alerts.html, _lookalike_results.html (partials)
+                   _top.html, _offline.html, _alerts.html, _lookalike_results.html (partials), hold_queue.html
 docs/              brand/ (README banner, verdict/bucket badges, palette), screenshots/
 fixtures/          demo_cache.json (offline DNS cache), lookalike_cache.json
-                   (offline lookalike scans) + sample RUA files
+                   (offline lookalike scans) + sample RUA files, holdqueue/*.eml (demo held mail)
 scripts/           cache_demo.py (refresh offline cache), seed_drift.py (demo drift),
                    cache_lookalike.py (refresh offline lookalike cache),
                    seed_lookalike.py (demo lookalike drift)
@@ -72,7 +74,7 @@ tests/             test_spf.py, test_dmarc.py, test_dkim.py, test_rua.py,
                    test_nicegui_dashboard.py, test_smtp_demo.py, test_monitor.py,
                    test_watches.py, test_lookalike.py (fake DNS in
                    tests/fixtures/lookalike_dns.json), test_lookalike_ui.py,
-                   test_lookalike_watch.py
+                   test_lookalike_watch.py, test_holdqueue.py
 pytest.ini         pytest config (testpaths, pythonpath)
 
 ## Environment

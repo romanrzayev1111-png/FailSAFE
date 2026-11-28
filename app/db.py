@@ -15,7 +15,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
-from app.rbac import ALL_PERMISSIONS_SET, DEFAULT_ROLES
+from app.rbac import ALL_PERMISSIONS_SET, BACKFILL_PERMISSIONS, DEFAULT_ROLES
 from app.verdict import posture_score
 
 log = logging.getLogger("failsafe.db")
@@ -329,6 +329,24 @@ def _upgrade_composite_pks(conn: sqlite3.Connection) -> None:
         """)
 
 
+def _backfill_role_permissions(conn: sqlite3.Connection) -> None:
+    """Give existing orgs' system roles a permission added after they were seeded, once per permission.
+    The marker in auth_meta stops a later run from re-adding a permission an admin removed on purpose."""
+    conn.execute("CREATE TABLE IF NOT EXISTS auth_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    for perm in BACKFILL_PERMISSIONS:
+        key = f"perm_backfill:{perm}"
+        if conn.execute("SELECT 1 FROM auth_meta WHERE key = ?", (key,)).fetchone():
+            continue
+        slugs = [spec["slug"] for spec in DEFAULT_ROLES if perm in spec["permissions"]]
+        for slug in slugs:
+            conn.execute(
+                "INSERT OR IGNORE INTO role_permissions (role_id, permission) "
+                "SELECT id, ? FROM roles WHERE slug = ? AND is_system = 1",
+                (perm, slug),
+            )
+        conn.execute("INSERT INTO auth_meta (key, value) VALUES (?, ?)", (key, _now()))
+
+
 def init_db() -> bool:
     try:
         with closing(_connect()) as conn:
@@ -337,6 +355,7 @@ def init_db() -> bool:
             conn.executescript(AUTH_SCHEMA)
             conn.executescript(ORG_RBAC_SCHEMA)
             conn.executescript(SUPPLIER_SCHEMA)
+            conn.executescript(HOLDQUEUE_SCHEMA)
             if "seeded" not in [row[1] for row in conn.execute("PRAGMA table_info(scans)")]:
                 conn.execute("ALTER TABLE scans ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0")
             for table, columns in MIGRATIONS.items():
@@ -363,6 +382,7 @@ def init_db() -> bool:
             org_roles: dict[int, dict[str, int]] = {}
             for oid in org_ids:
                 org_roles[oid] = _seed_org_roles_conn(conn, oid)
+            _backfill_role_permissions(conn)
 
             # Backfill legacy users missing org_id, role_id, or email
             legacy_users = conn.execute(
@@ -2316,3 +2336,193 @@ def update_supplier(domain: str, *, new_domain: str | None = None, label: str | 
     except sqlite3.Error as exc:
         log.error("db error: %s", exc)
         return "db_error"
+
+
+# ---------------------------------------------------------------- reject hold queue (inbound DMARC-fail mail)
+
+HOLDQUEUE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS held_messages (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    org_id            INTEGER NOT NULL,
+    held_at           TEXT NOT NULL,
+    expires_at        TEXT NOT NULL,
+    source            TEXT NOT NULL,
+    rcpt              TEXT NOT NULL,
+    rcpt_domain       TEXT NOT NULL,
+    header_from       TEXT,
+    from_domain       TEXT,
+    envelope_from     TEXT,
+    subject           TEXT,
+    message_id        TEXT,
+    sent_date         TEXT,
+    spf               TEXT,
+    dkim              TEXT,
+    dmarc             TEXT,
+    dmarc_policy      TEXT,
+    auth_results      TEXT,
+    size_bytes        INTEGER NOT NULL,
+    sha256            TEXT NOT NULL,
+    attachments_json  TEXT,
+    preview           TEXT,
+    raw               BLOB,
+    status            TEXT NOT NULL DEFAULT 'held' CHECK (status IN ('held', 'discarded', 'release_approved')),
+    decided_by        INTEGER,
+    decided_by_email  TEXT,
+    decided_at        TEXT,
+    decision_note     TEXT,
+    UNIQUE (org_id, sha256)
+);
+CREATE INDEX IF NOT EXISTS held_messages_org_status ON held_messages (org_id, status, held_at DESC);
+CREATE INDEX IF NOT EXISTS held_messages_org_expiry ON held_messages (org_id, expires_at);
+
+CREATE TABLE IF NOT EXISTS holdqueue_settings (
+    org_id          INTEGER PRIMARY KEY,
+    enabled         INTEGER NOT NULL DEFAULT 0,
+    retention_days  INTEGER NOT NULL DEFAULT 30,
+    updated_at      TEXT,
+    updated_by      INTEGER
+);
+"""
+
+_HELD_LIST_COLS = (
+    "id, org_id, held_at, expires_at, source, rcpt, rcpt_domain, header_from, from_domain, envelope_from, "
+    "subject, message_id, sent_date, spf, dkim, dmarc, dmarc_policy, size_bytes, sha256, status, "
+    "decided_by_email, decided_at, decision_note, attachments_json, raw IS NOT NULL AS has_raw"
+)
+
+
+def _held_row(r) -> dict:
+    d = dict(r)
+    try:
+        d["attachments"] = json.loads(d.pop("attachments_json", None) or "[]")
+    except ValueError:
+        d["attachments"] = []
+    d["has_raw"] = bool(d.get("has_raw"))
+    d.pop("raw", None)
+    return d
+
+
+def get_holdqueue_settings(org_id: int, default_retention: int = 30) -> dict:
+    r = _execute("SELECT enabled, retention_days, updated_at FROM holdqueue_settings WHERE org_id = ?",
+                 (org_id,), fetch="one")
+    if not r:
+        return {"enabled": False, "retention_days": default_retention, "updated_at": None}
+    return {"enabled": bool(r["enabled"]), "retention_days": int(r["retention_days"]), "updated_at": r["updated_at"]}
+
+
+def set_holdqueue_settings(org_id: int, *, enabled: bool, retention_days: int, user_id: int | None) -> bool:
+    return _execute(
+        "INSERT INTO holdqueue_settings (org_id, enabled, retention_days, updated_at, updated_by) VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT(org_id) DO UPDATE SET enabled = excluded.enabled, retention_days = excluded.retention_days, "
+        "updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+        (org_id, 1 if enabled else 0, retention_days, _now(), user_id),
+    ) is not None
+
+
+def add_held_message(org_id: int, parsed: dict, raw: bytes, *, source: str,
+                     retention_days: int) -> tuple[int | None, str | None]:
+    """Store a held message. Returns (id, None), (existing_id, "duplicate") or (None, "db_error")."""
+    now = datetime.now(timezone.utc)
+    held_at = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires_at = (now + timedelta(days=retention_days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for attempt in (1, 2):
+        try:
+            with closing(_connect()) as conn:
+                dup = conn.execute("SELECT id FROM held_messages WHERE org_id = ? AND sha256 = ?",
+                                   (org_id, parsed["sha256"])).fetchone()
+                if dup:
+                    return dup["id"], "duplicate"
+                cur = conn.execute(
+                    "INSERT INTO held_messages (org_id, held_at, expires_at, source, rcpt, rcpt_domain, header_from, "
+                    "from_domain, envelope_from, subject, message_id, sent_date, spf, dkim, dmarc, dmarc_policy, "
+                    "auth_results, size_bytes, sha256, attachments_json, preview, raw) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (org_id, held_at, expires_at, source, parsed["rcpt"], parsed["rcpt_domain"],
+                     parsed["header_from"], parsed["from_domain"], parsed["envelope_from"], parsed["subject"],
+                     parsed["message_id"], parsed["sent_date"], parsed["spf"], parsed["dkim"], parsed["dmarc"],
+                     parsed["dmarc_policy"], parsed["auth_results"], parsed["size_bytes"], parsed["sha256"],
+                     json.dumps(parsed.get("attachments") or []), parsed.get("preview") or "", bytes(raw)),
+                )
+                conn.commit()
+                return cur.lastrowid, None
+        except sqlite3.OperationalError as exc:
+            if attempt == 1 and "no such table" in str(exc) and init_db():
+                continue
+            log.error("db error: %s", exc)
+            return None, "db_error"
+        except sqlite3.Error as exc:
+            log.error("db error: %s", exc)
+            return None, "db_error"
+    return None, "db_error"
+
+
+def list_held_messages(org_id: int, *, status: str | None = None, limit: int = 200) -> list[dict]:
+    if status:
+        rows = _execute(f"SELECT {_HELD_LIST_COLS} FROM held_messages WHERE org_id = ? AND status = ? "
+                        "ORDER BY held_at DESC, id DESC LIMIT ?", (org_id, status, limit), fetch="all")
+    else:
+        rows = _execute(f"SELECT {_HELD_LIST_COLS} FROM held_messages WHERE org_id = ? "
+                        "ORDER BY held_at DESC, id DESC LIMIT ?", (org_id, limit), fetch="all")
+    return [_held_row(r) for r in rows or []]
+
+
+def count_held_messages(org_id: int) -> dict:
+    rows = _execute("SELECT status, COUNT(*) AS n FROM held_messages WHERE org_id = ? GROUP BY status",
+                    (org_id,), fetch="all") or []
+    out = {"held": 0, "discarded": 0, "release_approved": 0}
+    for r in rows:
+        out[r["status"]] = int(r["n"])
+    return out
+
+
+def get_held_message(org_id: int, message_id: int, *, with_raw: bool = False) -> dict | None:
+    r = _execute(f"SELECT {_HELD_LIST_COLS}, auth_results, preview{', raw' if with_raw else ''} "
+                 "FROM held_messages WHERE org_id = ? AND id = ?", (org_id, message_id), fetch="one")
+    if not r:
+        return None
+    d = dict(r)
+    raw = d.get("raw")
+    out = _held_row(d)
+    if with_raw:
+        out["raw"] = raw
+    return out
+
+
+def decide_held_message(org_id: int, message_id: int, *, status: str, user_id: int | None,
+                        user_email: str | None, note: str) -> str | None:
+    """Move a held message to 'discarded' or 'release_approved'. Only a message still 'held' can be decided.
+    A discarded message loses its raw body at once (metadata and SHA-256 stay for the audit trail).
+    Returns None on success, else "not_found", "already_decided", "bad_status" or "db_error"."""
+    if status not in ("discarded", "release_approved"):
+        return "bad_status"
+    try:
+        with closing(_connect()) as conn:
+            row = conn.execute("SELECT status FROM held_messages WHERE org_id = ? AND id = ?",
+                               (org_id, message_id)).fetchone()
+            if not row:
+                return "not_found"
+            cur = conn.execute(
+                "UPDATE held_messages SET status = ?, decided_by = ?, decided_by_email = ?, decided_at = ?, "
+                "decision_note = ?, raw = CASE WHEN ? = 'discarded' THEN NULL ELSE raw END, "
+                "preview = CASE WHEN ? = 'discarded' THEN '' ELSE preview END "
+                "WHERE org_id = ? AND id = ? AND status = 'held'",
+                (status, user_id, user_email, _now(), note, status, status, org_id, message_id),
+            )
+            conn.commit()
+            return None if cur.rowcount == 1 else "already_decided"
+    except sqlite3.Error as exc:
+        log.error("db error: %s", exc)
+        return "db_error"
+
+
+def purge_expired_held_messages(org_id: int, now: str | None = None) -> int:
+    """Delete messages past their retention date. Returns how many were removed (0 on error)."""
+    try:
+        with closing(_connect()) as conn:
+            cur = conn.execute("DELETE FROM held_messages WHERE org_id = ? AND expires_at <= ?",
+                               (org_id, now or _now()))
+            conn.commit()
+            return max(cur.rowcount, 0)
+    except sqlite3.Error as exc:
+        log.error("db error: %s", exc)
+        return 0

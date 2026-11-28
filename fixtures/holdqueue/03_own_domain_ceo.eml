@@ -1,0 +1,21 @@
+Return-Path: <ceo@northwind.example>
+Delivered-To: payables@northwind.example
+Received: from relay.example (unknown [192.0.2.145])
+	by mx1.northwind.example with ESMTP id 2Lk8v0; Thu, 26 Nov 2026 07:45:30 +0000
+Authentication-Results: mx1.northwind.example;
+	spf=fail (192.0.2.145 is not allowed to send for northwind.example) smtp.mailfrom=northwind.example;
+	dkim=none;
+	dmarc=fail (p=reject sp=reject dis=reject) header.from=northwind.example
+From: "Northwind CEO" <ceo@northwind.example>
+Reply-To: ceo.office@freemail.example
+To: payables@northwind.example
+Subject: Urgent wire before noon
+Date: Thu, 26 Nov 2026 07:45:12 +0000
+Message-ID: <0f1e2d3c@relay.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+SAMPLE DATA - synthetic FailSafe demo message (fictional .example domains).
+
+I need a wire sent before noon today. Reply to this address only, I am in
+meetings all morning.

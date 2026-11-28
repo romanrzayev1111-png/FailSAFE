@@ -47,6 +47,14 @@
         <span class="fs-nav-lbl">Monitoring</span>
         <span id="nav-cnt-drift" class="fs-nav-cnt alert{{ ' hidden' if not drift_cnt }}" title="{{ drift_cnt }} unacknowledged drift event{{ '' if drift_cnt == 1 else 's' }}">{{ drift_cnt }}</span>
       </a>
+      {% if 'holdqueue.view' in uperms %}
+      {% set held_cnt = nc.get('held_messages', 0) %}
+      <a href="/hold-queue" class="fs-nav-item{{ ' on' if active == 'hold-queue' }}" title="{{ held_cnt ~ ' message' ~ ('' if held_cnt == 1 else 's') ~ ' waiting for review' if held_cnt else 'Inbound DMARC-fail mail held for review' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+        <span class="fs-nav-lbl">Hold queue</span>
+        <span id="nav-cnt-held" class="fs-nav-cnt alert{{ ' hidden' if not held_cnt }}">{{ held_cnt }}</span>
+      </a>
+      {% endif %}
       <a href="/reports" id="nav-report-link" class="fs-nav-item{{ ' on' if active == 'reports' or active == 'report' }}">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
         <span class="fs-nav-lbl">Reports</span>

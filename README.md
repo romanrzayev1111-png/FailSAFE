@@ -44,6 +44,7 @@ at monitoring-only and the domain stays spoofable.
 | 7. **Lookalike exposure** | Typo, homoglyph, TLD-swap and keyword variants of the domain are checked in DNS; names that can send or receive email are listed first. |
 | 8. **Sender reputation** | Domain age (RDAP), DNS hygiene, optional DNSBL and TLD-risk signals, shown next to the verdict and never changing it. |
 | 9. **Organisations and roles** | Local login, verified domains per organisation, six default roles (org owner, SOC admin, security engineer, SOC analyst, system admin, read-only auditor) and custom roles; every sensitive action lands in an append-only audit log. |
+| 10. **Reject hold queue** | Inbound mail that failed DMARC can be held for review instead of refused: per-organisation on/off switch, retention limit, header and authentication view, discard or approve-for-release, each decision in the audit log. Release delivery is disabled (FailSafe never sends mail). |
 
 > [!NOTE]
 > Screenshots come from offline demo mode (`scripts/demo.ps1`). Real domain names from the demo DNS cache are
@@ -212,10 +213,11 @@ flowchart LR
 | `app/rbac.py` | Default roles and permissions; per-organisation custom roles. |
 | `app/monitor.py` | Scheduled re-scans with an atomic claim per watch, drift detection, lookalike drift, posture report. |
 | `app/lookalike.py` | Generates lookalike candidates, resolves them, rates risk (mail-ready, website only, locked down). |
+| `app/holdqueue.py` | Reject hold queue: parses untrusted `.eml` (headers, topmost Authentication-Results, attachment list, text preview), decides what is held. No delivery code. |
 | `app/smtp_demo.py` | TXT ownership challenge and the loopback-only SMTP demo. |
 | `app/pdf_report.py` | PDF audit report (fpdf2). |
-| `app/db.py` | SQLite schema and queries: organisations, users, sessions, audit log, domains, scans, inventories, watches, change events, lookalike scans. |
-| `app/main.py` | FastAPI routes and the Jinja pages (`/`, `/domains`, `/senders`, `/monitoring`, `/reports`, `/quick-check`, `/settings`). |
+| `app/db.py` | SQLite schema and queries: organisations, users, sessions, audit log, domains, scans, inventories, watches, change events, lookalike scans, suppliers, held messages. |
+| `app/main.py` | FastAPI routes and the Jinja pages (`/`, `/domains`, `/senders`, `/monitoring`, `/reports`, `/quick-check`, `/hold-queue`, `/account`, `/team`). |
 | `app/dashboard.py` | Earlier NiceGUI dashboard; no longer mounted (the Jinja overview at `/` replaced it), kept with its tests. |
 </details>
 
@@ -224,6 +226,8 @@ flowchart LR
 - **It never sends email.** The simulator builds forged messages in memory; a test blocks
   `socket.socket` and `socket.create_connection` while it runs, and another asserts the module
   imports no networking library. The SMTP demo talks only to its own listener on `127.0.0.1`.
+  The hold queue stores and shows inbound mail but has no delivery path: approving a release only
+  records the decision, and a test asserts `app/holdqueue.py` imports no mail library.
 - **Ownership before anything active.** The red-team demo first issues a `_failsafe.<domain>` TXT
   challenge that expires after 15 minutes. A local bypass toggle exists for stage demos and only
   affects the loopback demo.
@@ -392,7 +396,7 @@ python scripts/seed_lookalike.py <domain>    # demo lookalike drift (labelled as
 python -m pytest -q
 ```
 
-423 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
+446 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
 the offline-mode tests replace the resolver, `socket.create_connection` and `socket.getaddrinfo` with
 functions that fail the test if called. `tests/test_simulator.py` blocks `socket.socket` while the
 simulator runs, proving it never opens a connection.
@@ -433,7 +437,7 @@ docs/ARCHITECTURE.md architecture overview
 docs/DEPLOYMENT.md   deployment paths (offline demo, Docker, systemd)
 docs/brand/          banner, verdict and bucket badges, palette strip
 docs/screenshots/    README screenshots
-fixtures/            offline DNS and lookalike caches, sample RUA reports
+fixtures/            offline DNS and lookalike caches, sample RUA reports, holdqueue/ demo .eml
 scripts/             demo launcher, report renderer, cache refresh, seed scripts
 tests/               pytest suite (tests/fixtures/: fake DNS answers)
 .env.example         configuration variables with defaults
@@ -444,8 +448,9 @@ ruff.toml            lint config; requirements-dev.txt adds pytest + ruff
 
 ## Future plans
 
-Nothing in this section is built yet. The *Planned* pages in the sidebar (`/planned/<module>`) are
-placeholders for some of these items. Each item says what is possible, what is not, and what it needs.
+Items with a **Status** line are built (fully or in part); the rest are not built yet. The *Planned*
+pages in the sidebar (`/planned/<module>`) are placeholders for some of these items. Each item says
+what is possible, what is not, and what it needs.
 
 ### 1. Reject hold queue: nothing silently disappears
 
@@ -474,6 +479,31 @@ per-organisation switch to keep plain rejection.
 **Rule change.** Releasing a held message to an inbox means FailSafe delivers mail. The current rule
 is that the product never sends real email, so this needs an explicit project decision and its own
 safety rules: release only to the original recipient, only by a permitted role, and logged.
+
+**Status: built, without delivery.** The *Hold queue* page (`/hold-queue`) holds inbound mail that
+failed DMARC and is addressed to one of the organisation's verified domains. What exists:
+- **Per-organisation switch**, off by default (plain rejection). Turning it on or off and changing the
+  retention period (1 to 90 days, default 30) needs `settings.manage` and is audited.
+- **Intake** by `.eml` upload or *Load demo messages* (three fictional `northwind.example` messages
+  in `fixtures/holdqueue/`), standing in for the gateway connector. Only the topmost
+  `Authentication-Results` header (the receiving gateway's own) is trusted, so a header the sender
+  added cannot turn a fail into a pass. Mail that passed DMARC, mail to other domains, malformed and
+  oversized (over 1 MB) messages are not held. The same message is never held twice.
+- **Review**: sender, envelope sender, recipient, SPF/DKIM/DMARC results, the sender's published
+  policy, all headers, attachment names, types, sizes and SHA-256 (never opened) and a plain-text
+  preview. HTML is never rendered.
+- **Decisions** need `holdqueue.manage` and a confirmation with an optional reason. *Discard*
+  deletes the raw message at once and keeps the metadata and hash. *Approve release* records that
+  the message may go to its original recipient, and only to that recipient. Every hold, decision,
+  settings change and expiry lands in the audit log.
+- **Retention**: expired messages are deleted, whatever their status.
+- **Permissions**: `holdqueue.view` (org owner, SOC admin, security engineer, SOC analyst,
+  read-only auditor) and `holdqueue.manage` (org owner, SOC admin). Existing organisations get them
+  once on upgrade.
+
+Not built yet: the delivery step that moves an approved message to the inbox (it needs the rule change
+above), and the Microsoft 365, Google Workspace and milter connectors that feed the queue
+automatically.
 
 ### 2. Automated triage: analysis, verdict, release or alert
 
