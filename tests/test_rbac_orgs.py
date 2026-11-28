@@ -604,3 +604,45 @@ def test_my_account_and_team_pages_are_split_by_permission():
             assert (await analyst_c.get("/team?tab=users")).status_code == 403
 
     _run(go())
+
+
+def test_entry_level_analyst_sees_only_working_pages():
+    org, users = _seed_org_with_six_roles("Analyst Org", "analyst-org", "analyst.example")
+    analyst_perms = next(set(r["permissions"]) for r in rbac.DEFAULT_ROLES if r["slug"] == "soc_analyst")
+    assert not analyst_perms & {"automation.view", "automation.run", "automation.manage", "user.manage",
+                                "role.manage", "audit.view", "settings.manage"}
+    assert {"domain.view", "holdqueue.view", "event.ack"} <= analyst_perms
+
+    async def go():
+        async with _client_for_user(users["soc_analyst"]["id"])[0] as analyst_c:
+            page = (await analyst_c.get("/")).text
+            for hidden in ('href="/planned/automation"', 'href="/planned/integrations"', 'href="/team"'):
+                assert hidden not in page, hidden
+            for shown in ('href="/senders"', 'href="/hold-queue"', 'href="/monitoring"'):
+                assert shown in page, shown
+            assert (await analyst_c.get("/planned/integrations")).status_code == 403
+            assert (await analyst_c.get("/planned/automation")).status_code == 403
+            planned = (await analyst_c.get("/planned/email-analysis")).text
+            assert 'href="/planned/integrations"' not in planned
+        async with _client_for_user(users["org_owner"]["id"])[0] as owner_c:
+            page = (await owner_c.get("/")).text
+            assert 'href="/planned/integrations"' in page and 'href="/planned/automation"' in page
+            assert (await owner_c.get("/planned/integrations")).status_code == 200
+
+    _run(go())
+
+
+def test_analyst_automation_revoke_runs_once_for_existing_orgs():
+    org, _ = _seed_org_with_six_roles("Old Org", "old-org", "old.example")
+    analyst = next(r for r in db.list_roles(org["id"]) if r["slug"] == "soc_analyst")
+    with sqlite3.connect(db.db_path()) as conn:                 # an org seeded before the split
+        conn.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, 'automation.view')",
+                     (analyst["id"],))
+        conn.execute("DELETE FROM auth_meta WHERE key LIKE 'perm_revoke:%'")
+    db.init_db()
+    perms = lambda: next(set(r["permissions"]) for r in db.list_roles(org["id"]) if r["slug"] == "soc_analyst")  # noqa: E731
+    assert "automation.view" not in perms()
+    with sqlite3.connect(db.db_path()) as conn:                 # an admin grants it back on purpose
+        conn.execute("INSERT INTO role_permissions (role_id, permission) VALUES (?, 'automation.view')", (analyst["id"],))
+    db.init_db()
+    assert "automation.view" in perms()

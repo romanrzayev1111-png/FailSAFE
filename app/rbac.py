@@ -129,9 +129,10 @@ DEFAULT_ROLES: tuple[dict, ...] = (
     {
         "slug": "soc_analyst",
         "name": "SOC analyst",
-        "description": "Investigates posture, runs scans and quick checks, acknowledges drift, and exports reports.",
+        "description": "Entry-level: investigates posture and senders, reviews the hold queue, acknowledges drift, "
+                       "and exports reports. No administration, integrations or automation.",
         "is_system": True,
-        "permissions": tuple(sorted(VIEW_PERMISSIONS | {
+        "permissions": tuple(sorted((VIEW_PERMISSIONS - {"automation.view"}) | {
             "scan.run",
             "quickcheck.run",
             "event.ack",
@@ -166,6 +167,13 @@ DEFAULT_ROLES: tuple[dict, ...] = (
 # Permissions added after the first release. init_db() adds each one once to existing orgs' system roles
 # whose DEFAULT_ROLES entry holds it (an admin can still remove it afterwards).
 BACKFILL_PERMISSIONS: tuple[str, ...] = ("holdqueue.view", "holdqueue.manage")
+
+# (role slug, permission) taken out of a default role after the first release. init_db() removes each one
+# once from existing orgs' system roles (an admin can grant it again afterwards).
+REVOKE_DEFAULTS: tuple[tuple[str, str], ...] = (("soc_analyst", "automation.view"),)
+
+# Planned sidebar pages and the permission each needs (the rest need domain.view).
+PLANNED_PAGE_PERMISSIONS: dict[str, str] = {"automation": "automation.view", "integrations": "settings.manage"}
 
 ROLE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 /._-]{1,47}$")
 

@@ -15,7 +15,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
-from app.rbac import ALL_PERMISSIONS_SET, BACKFILL_PERMISSIONS, DEFAULT_ROLES
+from app.rbac import ALL_PERMISSIONS_SET, BACKFILL_PERMISSIONS, DEFAULT_ROLES, REVOKE_DEFAULTS
 from app.verdict import posture_score
 
 log = logging.getLogger("failsafe.db")
@@ -344,6 +344,16 @@ def _backfill_role_permissions(conn: sqlite3.Connection) -> None:
                 "SELECT id, ? FROM roles WHERE slug = ? AND is_system = 1",
                 (perm, slug),
             )
+        conn.execute("INSERT INTO auth_meta (key, value) VALUES (?, ?)", (key, _now()))
+    for slug, perm in REVOKE_DEFAULTS:
+        key = f"perm_revoke:{slug}:{perm}"
+        if conn.execute("SELECT 1 FROM auth_meta WHERE key = ?", (key,)).fetchone():
+            continue
+        conn.execute(
+            "DELETE FROM role_permissions WHERE permission = ? AND role_id IN "
+            "(SELECT id FROM roles WHERE slug = ? AND is_system = 1)",
+            (perm, slug),
+        )
         conn.execute("INSERT INTO auth_meta (key, value) VALUES (?, ?)", (key, _now()))
 
 

@@ -396,7 +396,7 @@ python scripts/seed_lookalike.py <domain>    # demo lookalike drift (labelled as
 python -m pytest -q
 ```
 
-446 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
+448 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
 the offline-mode tests replace the resolver, `socket.create_connection` and `socket.getaddrinfo` with
 functions that fail the test if called. `tests/test_simulator.py` blocks `socket.socket` while the
 simulator runs, proving it never opens a connection.
@@ -571,6 +571,14 @@ affected employee addresses locally, next to the domain's spoofing posture.
   what an entry-level analyst sees (Overview, Senders, triage queue) and what is hidden (Settings,
   users, integrations, automation), plus SSO (OIDC/SAML); the user table already has the fields for
   an external identity.
+
+**Status: role split built.** The default *SOC analyst* role is now the entry-level role: it sees
+Overview, Domains, Senders, Monitoring, Reports, the Hold queue (read-only) and the analysis planned
+pages, and has no administration, integration or automation permission. *Team & access* (users,
+roles, activity log) appears only with `user.manage`, `role.manage`, `audit.view` or `settings.manage`;
+the *Integrations* planned page only with `settings.manage`; *Automation* only with `automation.view`.
+Existing organisations lose `automation.view` from their SOC analyst role once on upgrade; an admin can
+grant it back in Team & access. Not built yet: the first-start setup token and SSO (OIDC/SAML).
 
 ### 7. Quick check: repurpose instead of remove
 
