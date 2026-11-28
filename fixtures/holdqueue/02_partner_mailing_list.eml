@@ -1,0 +1,28 @@
+Return-Path: <list-bounces@lists.partner.example>
+Delivered-To: ops@northwind.example
+Received: from lists.partner.example (lists.partner.example [198.51.100.40])
+	by mx1.northwind.example with ESMTP id 9Qp3m7; Wed, 25 Nov 2026 14:02:11 +0000
+Authentication-Results: mx1.northwind.example;
+	spf=pass smtp.mailfrom=lists.partner.example;
+	dkim=fail (body hash did not verify) header.d=fabrikam.example;
+	dmarc=fail (p=reject sp=reject dis=reject) header.from=fabrikam.example
+From: Dana Ortiz <dana.ortiz@fabrikam.example>
+To: shipping-partners@lists.partner.example
+Subject: [shipping-partners] December pickup schedule
+Date: Wed, 25 Nov 2026 14:01:40 +0000
+Message-ID: <a81f0c2e-shipping@fabrikam.example>
+List-Id: <shipping-partners.lists.partner.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+SAMPLE DATA - synthetic FailSafe demo message (fictional .example domains).
+
+Hi all,
+
+The December pickup schedule is unchanged: Mondays and Thursdays, 10:00.
+
+Dana
+
+--
+shipping-partners mailing list (the list footer changed the body, so the
+original DKIM signature no longer verifies)

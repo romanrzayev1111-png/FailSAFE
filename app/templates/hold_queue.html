@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Hold queue — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=8">
+</head>
+<body>
+{% set active = 'hold-queue' %}
+{% set uperms = user_permissions or [] %}
+{% set can_manage = 'holdqueue.manage' in uperms %}
+{% set can_settings = 'settings.manage' in uperms %}
+{% set crumb = 'Hold queue' %}
+{% include "_shell_open.html" %}
+
+<main class="fs-page tpl-reading has-tables" id="hq-root"
+      data-can-manage="{{ 1 if can_manage else 0 }}" data-enabled="{{ 1 if hq_settings.enabled else 0 }}">
+  <div class="tpl-reading-grid">
+    <div class="tpl-reading-main">
+      <div class="page-bar">
+        <div class="page-bar-left">
+          <h1 class="page-title">Hold queue</h1>
+          <span id="hq-state-badge" class="badge {{ 'sage' if hq_settings.enabled else 'neutral' }}"><span class="dot"></span>{{ 'On · DMARC-fail mail is held' if hq_settings.enabled else 'Off · DMARC-fail mail is rejected' }}</span>
+        </div>
+      </div>
+
+      <section class="panel panel-pad" style="border-left:3px solid var(--sblue);display:flex;flex-direction:column;gap:8px">
+        <div class="panel-head" style="margin-bottom:0">
+          <h2 class="panel-title">Inbound mail that failed DMARC, kept instead of refused</h2>
+          <span class="cap-12">Inbound only · retention {{ hq_settings.retention_days }} days</span>
+        </div>
+        <p class="body-14 tx-2" style="margin:0">
+          With <span class="mono">p=reject</span> a message that fails DMARC is refused and nobody sees it. When the hold queue is on,
+          your mail gateway hands that mail to FailSafe instead, so a reviewer can discard it or approve it for release to its
+          original recipient. Mail that forges your domain towards other providers is refused by those providers and never reaches
+          FailSafe; it appears only as counts in your <a href="/senders" class="link">DMARC reports</a>.
+        </p>
+        {% if not delivery_enabled %}
+        <p class="body-14" style="margin:0;color:var(--mustard-tx)">
+          Release delivery is disabled in this build: FailSafe never sends mail. Approving a release records the decision in the
+          audit log and keeps the message for the delivery step.
+        </p>
+        {% endif %}
+      </section>
+
+      <div id="hq-err" class="fs-error hidden" role="alert"></div>
+      <div id="hq-ok" class="fs-ok hidden" role="status"></div>
+
+      <section class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+        <div class="panel-head" style="margin-bottom:0;flex-wrap:wrap;gap:8px">
+          <h2 class="panel-title">Messages</h2>
+          <div class="hq-filters" role="tablist" aria-label="Filter by status">
+            <button type="button" class="btn sm on" data-status="held" role="tab" aria-selected="true">Held <b data-cnt="held">0</b></button>
+            <button type="button" class="btn sm" data-status="release_approved" role="tab" aria-selected="false">Approved for release <b data-cnt="release_approved">0</b></button>
+            <button type="button" class="btn sm" data-status="discarded" role="tab" aria-selected="false">Discarded <b data-cnt="discarded">0</b></button>
+            <button type="button" class="btn sm" data-status="all" role="tab" aria-selected="false">All</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="qtbl hq-table">
+            <thead><tr><th>Held</th><th>From</th><th>To</th><th>Subject</th><th>Authentication</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody id="hq-rows"><tr><td colspan="7" class="tx-2">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <aside class="tpl-reading-rail no-print" aria-label="Hold queue facts and actions">
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Key facts</h2></div>
+        <div class="kf-list">
+          <div class="kf-row"><span class="kf-k">Hold queue</span><span class="kf-v" id="hq-kf-state">{{ 'On' if hq_settings.enabled else 'Off (plain rejection)' }}</span></div>
+          <div class="kf-row"><span class="kf-k">Retention</span><span class="kf-v mono" id="hq-kf-ret">{{ hq_settings.retention_days }} days</span></div>
+          <div class="kf-row"><span class="kf-k">Release goes to</span><span class="kf-v">Original recipient only</span></div>
+          <div class="kf-row"><span class="kf-k">Delivery</span><span class="kf-v">{{ 'Enabled' if delivery_enabled else 'Disabled in this build' }}</span></div>
+        </div>
+      </section>
+
+      {% if can_settings %}
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Settings</h2></div>
+        <form id="hq-settings" style="display:flex;flex-direction:column;gap:10px" autocomplete="off">
+          <label class="fs-check"><input type="checkbox" id="hq-enabled" {{ 'checked' if hq_settings.enabled }}> Hold DMARC-fail mail instead of rejecting it</label>
+          <div class="fs-field">
+            <label for="hq-retention">Keep held mail for (days, 1–{{ max_retention }})</label>
+            <input id="hq-retention" type="number" class="fs-in mono" min="1" max="{{ max_retention }}" step="1" value="{{ hq_settings.retention_days }}" required>
+          </div>
+          <span class="cap-12">A new retention period applies to messages held from now on. Expired messages are deleted.</span>
+          <button type="submit" class="btn primary" id="hq-save">Save settings</button>
+        </form>
+      </section>
+      {% endif %}
+
+      {% if can_manage %}
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Add held mail</h2></div>
+        <form id="hq-upload" style="display:flex;flex-direction:column;gap:8px">
+          <span class="cap-12">Stands in for the gateway feed. Raw .eml, up to {{ max_eml_kb }} KB each. Only mail that failed DMARC and is addressed to a verified domain is held.</span>
+          <input id="hq-file" type="file" class="fs-in" accept=".eml,message/rfc822" multiple required>
+          <button type="submit" class="btn" id="hq-up-btn">Hold uploaded messages</button>
+          <button type="button" class="btn" id="hq-demo">Load demo messages</button>
+        </form>
+        <ul id="hq-up-res" class="hq-up-res"></ul>
+      </section>
+      {% endif %}
+    </aside>
+  </div>
+</main>
+
+<dialog id="hq-detail" class="st-dialog wide" aria-labelledby="hqd-title">
+  <div class="st-dlg-body">
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+      <h2 id="hqd-title" class="st-dlg-title" style="overflow-wrap:anywhere"></h2>
+      <button type="button" class="btn sm" data-close>Close</button>
+    </div>
+    <div id="hqd-badges" class="sup-badges"></div>
+    <dl id="hqd-facts" class="hq-dl"></dl>
+    <div>
+      <div class="cap-12" style="margin-bottom:4px">Authentication-Results (receiving gateway)</div>
+      <pre id="hqd-ar" class="hq-pre"></pre>
+    </div>
+    <div id="hqd-att-wrap">
+      <div class="cap-12" style="margin-bottom:4px">Attachments (listed, never opened)</div>
+      <ul id="hqd-att" class="hq-att"></ul>
+    </div>
+    <details class="st-detail">
+      <summary>All headers</summary>
+      <pre id="hqd-headers" class="hq-pre"></pre>
+    </details>
+    <details class="st-detail">
+      <summary>Plain-text preview</summary>
+      <pre id="hqd-preview" class="hq-pre"></pre>
+    </details>
+    <div id="hqd-decided" class="body-14 tx-2"></div>
+    {% if can_manage %}
+    <div id="hqd-actions" class="st-dlg-foot hidden">
+      <button type="button" class="btn st-danger-solid" id="hqd-discard">Discard</button>
+      <button type="button" class="btn primary" id="hqd-release">Approve release…</button>
+    </div>
+    {% endif %}
+  </div>
+</dialog>
+
+<dialog id="hq-confirm" class="st-dialog">
+  <form method="dialog" class="st-dlg-body">
+    <h2 id="hqc-title" class="st-dlg-title"></h2>
+    <div id="hqc-text" class="body-14 tx-2"></div>
+    <div class="fs-field"><label for="hqc-note">Reason (kept in the audit log)</label><input id="hqc-note" class="fs-in" maxlength="300"></div>
+    <div class="st-dlg-foot">
+      <button value="cancel" class="btn" formnovalidate>Cancel</button>
+      <button value="ok" id="hqc-ok" class="btn primary">Confirm</button>
+    </div>
+  </form>
+</dialog>
+
+{% include "_shell_close.html" %}
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const root = $("hq-root");
+  const CAN_MANAGE = root.dataset.canManage === "1";
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  };
+  async function api(method, url, body, isForm = false) {
+    const opts = { method, headers: { "X-CSRF-Token": csrf() } };
+    if (isForm) opts.body = body;
+    else if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    const r = await fetch(url, opts);
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || j.error) throw new Error((j && j.error) || `Request failed (HTTP ${r.status})`);
+    return j;
+  }
+  function say(msg, isErr = false) {
+    $("hq-err").classList.toggle("hidden", !isErr || !msg);
+    $("hq-ok").classList.toggle("hidden", isErr || !msg);
+    if (msg) (isErr ? $("hq-err") : $("hq-ok")).textContent = msg;
+  }
+  const fmt = (ts) => {
+    if (!ts) return "—";
+    const d = new Date(ts);
+    return isNaN(d) ? ts : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  };
+  const RESULT_TONE = { pass: "sage", fail: "coral", softfail: "mustard", neutral: "neutral", none: "neutral",
+                        temperror: "mustard", permerror: "coral" };
+  const STATUS = { held: ["mustard", "Held"], release_approved: ["sage", "Approved for release"], discarded: ["neutral", "Discarded"] };
+  const authBadge = (k, v) => el("span", "badge " + (RESULT_TONE[v] || "neutral"), `${k} ${v || "none"}`);
+
+  let filter = "held";
+  document.querySelectorAll(".hq-filters [data-status]").forEach((b) => b.addEventListener("click", () => {
+    filter = b.dataset.status;
+    document.querySelectorAll(".hq-filters [data-status]").forEach((x) => {
+      x.classList.toggle("on", x === b); x.setAttribute("aria-selected", x === b ? "true" : "false");
+    });
+    load();
+  }));
+
+  async function load() {
+    let data;
+    try { data = await api("GET", `/api/holdqueue?status=${encodeURIComponent(filter)}`); }
+    catch (e) { say(e.message, true); return; }
+    for (const [k, v] of Object.entries(data.counts || {})) {
+      const b = document.querySelector(`[data-cnt="${k}"]`);
+      if (b) b.textContent = v;
+    }
+    const nav = $("nav-cnt-held");
+    if (nav) { nav.textContent = data.counts.held; nav.classList.toggle("hidden", !data.counts.held); }
+    const rows = data.messages || [];
+    const empty = data.settings && !data.settings.enabled && filter === "held"
+      ? "The hold queue is off, so DMARC-fail mail is rejected as usual."
+      : "No messages here.";
+    $("hq-rows").replaceChildren(...(rows.length ? rows.map(row) : [(() => {
+      const tr = el("tr"); const td = el("td", "tx-2", empty); td.colSpan = 7; tr.append(td); return tr;
+    })()]));
+  }
+
+  function cell(label, cls, text) { const td = el("td", cls, text); td.dataset.label = label; return td; }
+
+  function row(m) {
+    const tr = el("tr");
+    const from = cell("From");
+    from.append(el("div", "trunc hq-from", m.header_from || "—"));
+    if (m.from_domain) from.append(el("div", "cap-12 mono", m.from_domain));
+    const auth = cell("Authentication");
+    const ab = el("div", "sup-badges");
+    ab.append(authBadge("DMARC", m.dmarc), authBadge("SPF", m.spf), authBadge("DKIM", m.dkim));
+    if (m.dmarc_policy) ab.append(el("span", "badge neutral mono", `p=${m.dmarc_policy}`));
+    auth.append(ab);
+    const st = cell("Status");
+    const [tone, text] = STATUS[m.status] || ["neutral", m.status];
+    st.append(el("span", "badge " + tone, text));
+    if (m.status === "held") st.append(el("div", "cap-12", `expires ${fmt(m.expires_at)}`));
+    const act = cell("", "sup-actions");
+    const v = el("button", "btn sm", "Review"); v.type = "button";
+    v.onclick = () => openDetail(m.id);
+    act.append(v);
+    const subj = cell("Subject", "trunc hq-subj", m.subject || "(no subject)");
+    subj.title = m.subject || "";
+    tr.append(cell("Held", "cap-12", fmt(m.held_at)), from, cell("To", "mono trunc", m.rcpt), subj, auth, st, act);
+    return tr;
+  }
+
+  function dt(dl, k, v, mono = false) {
+    dl.append(el("dt", "", k));
+    dl.append(el("dd", mono ? "mono" : "", v || "—"));
+  }
+
+  let current = null;
+  async function openDetail(id) {
+    let data;
+    try { data = await api("GET", `/api/holdqueue/${id}`); } catch (e) { say(e.message, true); return; }
+    const m = data.message;
+    current = m;
+    $("hqd-title").textContent = m.subject || "(no subject)";
+    const badges = $("hqd-badges");
+    const [tone, text] = STATUS[m.status] || ["neutral", m.status];
+    badges.replaceChildren(el("span", "badge " + tone, text), authBadge("DMARC", m.dmarc), authBadge("SPF", m.spf), authBadge("DKIM", m.dkim));
+    const dl = $("hqd-facts");
+    dl.replaceChildren();
+    dt(dl, "From (header)", m.header_from);
+    dt(dl, "From domain", m.from_domain, true);
+    dt(dl, "Envelope sender", m.envelope_from, true);
+    dt(dl, "Recipient", m.rcpt, true);
+    dt(dl, "Sender's DMARC policy", m.dmarc_policy ? `p=${m.dmarc_policy}` : "", true);
+    dt(dl, "Date header", m.sent_date);
+    dt(dl, "Message-ID", m.message_id, true);
+    dt(dl, "Held", fmt(m.held_at));
+    dt(dl, "Expires", fmt(m.expires_at));
+    dt(dl, "Size", `${Math.ceil((m.size_bytes || 0) / 1024)} KB`);
+    dt(dl, "SHA-256", m.sha256, true);
+    $("hqd-ar").textContent = m.auth_results || "(no Authentication-Results header)";
+    const att = m.attachments || [];
+    $("hqd-att-wrap").classList.toggle("hidden", !att.length);
+    $("hqd-att").replaceChildren(...att.map((a) => {
+      const li = el("li");
+      li.append(el("span", "mono", a.filename), el("span", "cap-12", ` · ${a.content_type} · ${Math.ceil(a.size_bytes / 1024)} KB · sha256 ${a.sha256.slice(0, 16)}…`));
+      return li;
+    }));
+    $("hqd-headers").textContent = (m.headers || []).map(([k, v]) => `${k}: ${v}`).join("\n")
+      || (m.has_raw ? "" : "Raw message removed (discarded). Only metadata is kept.");
+    $("hqd-preview").textContent = m.preview || (m.has_raw ? "(no plain-text part)" : "Removed with the raw message.");
+    $("hqd-decided").textContent = m.decided_at
+      ? `${STATUS[m.status]?.[1] || m.status} by ${m.decided_by_email || "unknown"} on ${fmt(m.decided_at)}${m.decision_note ? " · " + m.decision_note : ""}`
+      : "";
+    if ($("hqd-actions")) $("hqd-actions").classList.toggle("hidden", m.status !== "held");
+    $("hq-detail").showModal();
+  }
+  document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+
+  function confirmDialog(title, lines, okLabel, danger) {
+    const d = $("hq-confirm");
+    $("hqc-title").textContent = title;
+    $("hqc-text").replaceChildren(...lines.map((t) => el("p", "", t)));
+    $("hqc-ok").textContent = okLabel;
+    $("hqc-ok").className = "btn " + (danger ? "st-danger-solid" : "primary");
+    $("hqc-note").value = "";
+    d.returnValue = "";
+    d.showModal();
+    return new Promise((res) => d.addEventListener("close", () => res(d.returnValue === "ok" ? $("hqc-note").value.trim() : null), { once: true }));
+  }
+
+  async function decide(kind) {
+    if (!current) return;
+    const m = current;
+    const release = kind === "release";
+    const note = await confirmDialog(
+      release ? "Approve release?" : "Discard this message?",
+      release
+        ? [`It can go only to its original recipient, ${m.rcpt}.`,
+           `It failed DMARC for ${m.from_domain || "its sender domain"}. Approve only if you know the sender and the message is expected.`,
+           "Delivery is disabled in this build, so nothing is sent now."]
+        : ["The raw message and its preview are deleted now. Its metadata and SHA-256 stay for the audit trail.", "This cannot be undone."],
+      release ? "Approve release" : "Discard", !release);
+    if (note === null) return;
+    try {
+      const res = await api("POST", `/api/holdqueue/${m.id}/${release ? "release" : "discard"}`, { note });
+      $("hq-detail").close();
+      say(res.notice || "Message discarded.");
+    } catch (e) { $("hq-detail").close(); say(e.message, true); }
+    load();
+  }
+  if ($("hqd-release")) $("hqd-release").onclick = () => decide("release");
+  if ($("hqd-discard")) $("hqd-discard").onclick = () => decide("discard");
+
+  function showResults(res) {
+    $("hq-up-res").replaceChildren(...(res.results || []).map((r) => {
+      const li = el("li", r.status === "held" ? "" : "tx-2");
+      li.append(el("span", "mono", r.file), document.createTextNode(r.status === "held" ? " · held" : ` · ${r.status}: ${r.error}`));
+      return li;
+    }));
+    say(`${res.held} message${res.held === 1 ? "" : "s"} held.`);
+    load();
+  }
+  if ($("hq-upload")) {
+    $("hq-upload").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData();
+      for (const f of $("hq-file").files) fd.append("file", f);
+      $("hq-up-btn").disabled = true;
+      try { showResults(await api("POST", "/api/holdqueue/ingest", fd, true)); $("hq-file").value = ""; }
+      catch (e) { say(e.message, true); }
+      $("hq-up-btn").disabled = false;
+    });
+    $("hq-demo").onclick = async () => {
+      $("hq-demo").disabled = true;
+      try { showResults(await api("POST", "/api/holdqueue/demo")); } catch (e) { say(e.message, true); }
+      $("hq-demo").disabled = false;
+    };
+  }
+
+  if ($("hq-settings")) {
+    $("hq-settings").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const enabled = $("hq-enabled").checked;
+      const days = Number($("hq-retention").value);
+      const wasOn = root.dataset.enabled === "1";
+      if (wasOn && !enabled) {
+        const ok = await confirmDialog("Turn the hold queue off?",
+          ["DMARC-fail mail will be rejected again and nobody will see it.", "Messages already held stay until they are decided or expire."],
+          "Turn off", true);
+        if (ok === null) return;
+      }
+      try {
+        const res = await api("PUT", "/api/holdqueue/settings", { enabled, retention_days: days });
+        const s = res.settings;
+        root.dataset.enabled = s.enabled ? "1" : "0";
+        $("hq-state-badge").className = "badge " + (s.enabled ? "sage" : "neutral");
+        $("hq-state-badge").replaceChildren(el("span", "dot"), document.createTextNode(s.enabled ? "On · DMARC-fail mail is held" : "Off · DMARC-fail mail is rejected"));
+        $("hq-kf-state").textContent = s.enabled ? "On" : "Off (plain rejection)";
+        $("hq-kf-ret").textContent = `${s.retention_days} days`;
+        say("Hold queue settings saved.");
+        load();
+      } catch (e) { say(e.message, true); }
+    });
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

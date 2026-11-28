@@ -24,6 +24,8 @@ ALL_PERMISSIONS: tuple[str, ...] = (
     "automation.view",
     "automation.run",
     "automation.manage",
+    "holdqueue.view",
+    "holdqueue.manage",
     "user.manage",
     "role.manage",
     "audit.view",
@@ -58,6 +60,10 @@ PERMISSION_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         ("automation.view", "View planned automation workflows"),
         ("automation.run", "Execute automation playbooks"),
         ("automation.manage", "Create and configure automation playbooks"),
+    )),
+    ("Reject hold queue", (
+        ("holdqueue.view", "View inbound DMARC-fail mail held for review (headers and metadata)"),
+        ("holdqueue.manage", "Add held mail, discard it, or approve it for release to its original recipient"),
     )),
     ("Administration & Audit", (
         ("user.manage", "Create, disable, reset passwords, and assign roles for org users"),
@@ -97,6 +103,8 @@ DEFAULT_ROLES: tuple[dict, ...] = (
             "monitor.manage",
             "event.ack",
             "report.export",
+            "holdqueue.view",
+            "holdqueue.manage",
         })),
     },
     {
@@ -115,6 +123,7 @@ DEFAULT_ROLES: tuple[dict, ...] = (
             "validation.run",
             "automation.run",
             "automation.manage",
+            "holdqueue.view",
         })),
     },
     {
@@ -127,6 +136,7 @@ DEFAULT_ROLES: tuple[dict, ...] = (
             "quickcheck.run",
             "event.ack",
             "report.export",
+            "holdqueue.view",
         })),
     },
     {
@@ -149,9 +159,13 @@ DEFAULT_ROLES: tuple[dict, ...] = (
         "name": "Read-only / Auditor",
         "description": "Read-only visibility across domains, monitoring, reports, planned automation, and audit logs.",
         "is_system": True,
-        "permissions": tuple(sorted(VIEW_PERMISSIONS | {"audit.view"})),
+        "permissions": tuple(sorted(VIEW_PERMISSIONS | {"audit.view", "holdqueue.view"})),
     },
 )
+
+# Permissions added after the first release. init_db() adds each one once to existing orgs' system roles
+# whose DEFAULT_ROLES entry holds it (an admin can still remove it afterwards).
+BACKFILL_PERMISSIONS: tuple[str, ...] = ("holdqueue.view", "holdqueue.manage")
 
 ROLE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 /._-]{1,47}$")
 

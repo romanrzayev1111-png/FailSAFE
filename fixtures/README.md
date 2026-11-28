@@ -29,3 +29,15 @@ on the three common formats. Each XML file also says so in a comment at the top.
 | UNKNOWN | one sender | 1 to 3 failing messages, or DKIM passing only for a foreign `lists.partner.example` domain |
 
 Upload one file, or all three together, at `/senders`.
+
+## Hold queue demo messages (`holdqueue/`)
+
+Three synthetic `.eml` files, each addressed to `northwind.example` and failing DMARC at the receiving
+gateway, loaded by *Load demo messages* on the Hold queue page. All names are fictional `.example`
+domains and all addresses are RFC 5737 documentation addresses. Each body starts with `SAMPLE DATA`.
+
+| File | Case |
+|---|---|
+| `01_supplier_invoice.eml` | a supplier-looking sender domain with `p=reject`, SPF fail, no DKIM, an attached PDF stub |
+| `02_partner_mailing_list.eml` | a real-looking partner message whose DKIM broke on a mailing list (the case a reviewer approves) |
+| `03_own_domain_ceo.eml` | inbound mail using `northwind.example` itself in `From:`, sent from an unlisted IP |

@@ -48,7 +48,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, db, rbac, smtp_demo
+from app import auth, db, holdqueue, rbac, smtp_demo
 from app import collector as _collector_mod
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
 from app.dmarc import organizational_domain
@@ -284,6 +284,7 @@ def _nav_context(org_id: int = 1) -> dict:
         scored = [d for d in doms if d.get("verdict")]
         scored.sort(key=lambda d: (_PORTFOLIO_RISK_ORDER.get(d["verdict"], 9), d.get("score") if d.get("score") is not None else 999, d["domain"]))
         default_dom = scored[0]["domain"] if scored else (doms[0]["domain"] if doms else "")
+        held_cnt = int(db.count_held_messages(org_id).get("held") or 0)
         return {
             "domains_count": len(doms),
             "senders_count": senders_cnt,
@@ -293,6 +294,7 @@ def _nav_context(org_id: int = 1) -> dict:
             "default_report_domain": default_dom,
             "primary_lookalike_domain": (la.get("primary") or {}).get("domain") or default_dom,
             "quick_domains": _pick_quick_domains(scored, limit=5),
+            "held_messages": held_cnt,
         }
     except Exception:
         return {
@@ -304,6 +306,7 @@ def _nav_context(org_id: int = 1) -> dict:
             "default_report_domain": "",
             "primary_lookalike_domain": "",
             "quick_domains": [],
+            "held_messages": 0,
         }
 
 
@@ -2833,6 +2836,218 @@ async def api_reputation_get(request: Request, domain: str):
             rep = await run_in_threadpool(lambda: assess_reputation(norm, latest["scan"], offline=True))
             await run_in_threadpool(lambda: db.save_reputation(norm, rep, org_id=org_id))
     return JSONResponse(rep or {"domain": norm, "rating": "UNKNOWN", "label": "Unknown", "signals": [], "error": None})
+
+
+# ---------------------------------------------------------------- reject hold queue (inbound DMARC-fail mail held for review)
+
+MAX_HOLD_UPLOAD_FILES = 20
+HOLD_DEMO_DOMAIN = "northwind.example"
+
+
+def _hold_settings(org_id: int) -> dict:
+    return db.get_holdqueue_settings(org_id, holdqueue.DEFAULT_RETENTION_DAYS)
+
+
+async def _hold_purge(request: Request, org_id: int) -> int:
+    """Apply the retention limit before every read; record how many messages expired."""
+    removed = await run_in_threadpool(db.purge_expired_held_messages, org_id)
+    if removed:
+        await _audit(request, "holdqueue.expired", target_type="holdqueue", detail={"removed": removed})
+    return removed
+
+
+async def _hold_ingest(request: Request, org_id: int, files: list[tuple[str, bytes]], source: str) -> list[dict]:
+    """Parse each .eml and hold it when it failed DMARC and is addressed to a verified org domain."""
+    settings = await run_in_threadpool(_hold_settings, org_id)
+    results = []
+    for name, data in files:
+        entry = {"file": name, "id": None, "status": "rejected", "error": None}
+        parsed = await run_in_threadpool(holdqueue.parse_message, data)
+        reason = holdqueue.hold_decision(parsed)
+        if reason is None and not await run_in_threadpool(
+                db.is_verified_org_domain_or_subdomain, org_id, parsed["rcpt_domain"]):
+            reason = (f"recipient domain {parsed['rcpt_domain']} is not a verified domain in your organisation; "
+                      "only mail to your own domains can be held")
+        if reason:
+            entry["error"] = reason
+            results.append(entry)
+            continue
+        msg_id, err = await run_in_threadpool(
+            lambda: db.add_held_message(org_id, parsed, data, source=source, retention_days=settings["retention_days"])
+        )
+        if err == "duplicate":
+            entry.update(id=msg_id, status="duplicate", error="this exact message is already in the hold queue")
+        elif err or msg_id is None:
+            entry["error"] = "could not store the message"
+        else:
+            entry.update(id=msg_id, status="held")
+            await _audit(request, "holdqueue.hold", target_type="held_message", target_id=str(msg_id),
+                         detail={"source": source, "rcpt": parsed["rcpt"], "from_domain": parsed["from_domain"],
+                                 "sha256": parsed["sha256"]})
+        results.append(entry)
+    return results
+
+
+@app.get("/hold-queue", response_class=HTMLResponse)
+async def hold_queue_page(request: Request):
+    denied = await _require_perm(request, "holdqueue.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    await _hold_purge(request, org_id)
+    settings = await run_in_threadpool(_hold_settings, org_id)
+    return _page(request, "hold_queue.html", {
+        "hq_settings": settings,
+        "max_retention": holdqueue.MAX_RETENTION_DAYS,
+        "max_eml_kb": holdqueue.MAX_EML_BYTES // 1024,
+        "delivery_enabled": holdqueue.DELIVERY_ENABLED,
+    })
+
+
+@app.get("/api/holdqueue")
+async def api_holdqueue_list(request: Request, status: str = "held"):
+    denied = await _require_perm(request, "holdqueue.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    if status not in (*holdqueue.STATUSES, "all"):
+        return JSONResponse({"error": "status must be held, discarded, release_approved or all"}, status_code=400)
+    await _hold_purge(request, org_id)
+    rows = await run_in_threadpool(
+        lambda: db.list_held_messages(org_id, status=None if status == "all" else status))
+    counts = await run_in_threadpool(db.count_held_messages, org_id)
+    settings = await run_in_threadpool(_hold_settings, org_id)
+    return {"messages": rows, "counts": counts, "settings": settings,
+            "delivery_enabled": holdqueue.DELIVERY_ENABLED, "error": None}
+
+
+@app.get("/api/holdqueue/{message_id}")
+async def api_holdqueue_detail(request: Request, message_id: int):
+    denied = await _require_perm(request, "holdqueue.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    await _hold_purge(request, org_id)
+    row = await run_in_threadpool(lambda: db.get_held_message(org_id, message_id, with_raw=True))
+    if not row:
+        return JSONResponse({"error": "held message not found"}, status_code=404)
+    raw = row.pop("raw", None)
+    row["headers"] = holdqueue.header_list(raw)
+    return {"message": row, "error": None}
+
+
+@app.post("/api/holdqueue/ingest")
+async def api_holdqueue_ingest(request: Request):
+    """Add raw .eml files to the hold queue (stands in for the mail gateway feed)."""
+    denied = await _require_perm(request, "holdqueue.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    settings = await run_in_threadpool(_hold_settings, org_id)
+    if not settings["enabled"]:
+        return JSONResponse({"error": "the hold queue is off for this organisation: DMARC-fail mail is rejected "
+                                      "as usual. Turn it on in the hold queue settings first."}, status_code=409)
+    try:
+        async with request.form(max_files=MAX_HOLD_UPLOAD_FILES) as form:
+            files = []
+            for upload in [u for u in form.getlist("file") if hasattr(u, "read")]:
+                data = await upload.read(holdqueue.MAX_EML_BYTES + 1)
+                files.append(((upload.filename or "message.eml")[-200:], data))
+    except Exception:
+        return JSONResponse({"error": "upload must be multipart/form-data with a 'file' field"}, status_code=400)
+    if not files:
+        return JSONResponse({"error": "choose one or more raw .eml messages"}, status_code=400)
+    results = await _hold_ingest(request, org_id, files, "upload")
+    return {"results": results, "held": sum(1 for r in results if r["status"] == "held"), "error": None}
+
+
+@app.post("/api/holdqueue/demo")
+async def api_holdqueue_demo(request: Request):
+    """Hold the bundled fictional northwind.example messages (requires holdqueue.manage + verified northwind.example)."""
+    denied = await _require_perm(request, "holdqueue.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    settings = await run_in_threadpool(_hold_settings, org_id)
+    if not settings["enabled"]:
+        return JSONResponse({"error": "the hold queue is off for this organisation. Turn it on first."},
+                            status_code=409)
+    if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, HOLD_DEMO_DOMAIN):
+        return JSONResponse({"error": f"demo messages are addressed to {HOLD_DEMO_DOMAIN}, which is not a verified "
+                                      "domain in your organisation"}, status_code=403)
+    paths = sorted((APP_DIR.parent / "fixtures" / "holdqueue").glob("*.eml"))
+    if not paths:
+        return JSONResponse({"error": "demo hold queue fixtures not found"}, status_code=404)
+    results = await _hold_ingest(request, org_id, [(p.name, p.read_bytes()) for p in paths], "demo")
+    return {"results": results, "held": sum(1 for r in results if r["status"] == "held"), "error": None}
+
+
+async def _hold_decide(request: Request, message_id: int, status: str):
+    denied = await _require_perm(request, "holdqueue.manage")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    body = await _json_object(request) or {}
+    note = body.get("note", "")
+    if not isinstance(note, str):
+        return JSONResponse({"error": "note must be text"}, status_code=400)
+    note = " ".join(note.split())[:300]
+    row = await run_in_threadpool(lambda: db.get_held_message(org_id, message_id))
+    if not row:
+        return JSONResponse({"error": "held message not found"}, status_code=404)
+    err = await run_in_threadpool(lambda: db.decide_held_message(
+        org_id, message_id, status=status, user_id=user["id"] if user else None,
+        user_email=(user.get("email") or user.get("username")) if user else None, note=note))
+    if err == "already_decided":
+        return JSONResponse({"error": "this message was already decided"}, status_code=409)
+    if err:
+        return JSONResponse({"error": "could not update the message"}, status_code=500)
+    action = "holdqueue.discard" if status == "discarded" else "holdqueue.release_approved"
+    await _audit(request, action, target_type="held_message", target_id=str(message_id),
+                 detail={"rcpt": row["rcpt"], "from_domain": row["from_domain"], "sha256": row["sha256"],
+                         "note": note, "delivered": False})
+    updated = await run_in_threadpool(lambda: db.get_held_message(org_id, message_id))
+    out = {"message": updated, "error": None}
+    if status == "release_approved":
+        out["notice"] = (f"Approved for release to {row['rcpt']} only. Delivery is disabled in this build: "
+                         "FailSafe does not send mail, so nothing was delivered.")
+    return out
+
+
+@app.post("/api/holdqueue/{message_id}/discard")
+async def api_holdqueue_discard(request: Request, message_id: int):
+    return await _hold_decide(request, message_id, "discarded")
+
+
+@app.post("/api/holdqueue/{message_id}/release")
+async def api_holdqueue_release(request: Request, message_id: int):
+    return await _hold_decide(request, message_id, "release_approved")
+
+
+@app.put("/api/holdqueue/settings")
+async def api_holdqueue_settings(request: Request):
+    denied = await _require_perm(request, "settings.manage")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    body = await _json_object(request)
+    if body is None:
+        return JSONResponse({"error": "request body must be a JSON object"}, status_code=400)
+    current = await run_in_threadpool(_hold_settings, org_id)
+    enabled = body.get("enabled", current["enabled"])
+    if not isinstance(enabled, bool):
+        return JSONResponse({"error": "enabled must be true or false"}, status_code=400)
+    days = holdqueue.clamp_retention(body.get("retention_days", current["retention_days"]))
+    if days is None:
+        return JSONResponse({"error": f"retention_days must be a whole number from 1 to {holdqueue.MAX_RETENTION_DAYS}"},
+                            status_code=400)
+    if not await run_in_threadpool(lambda: db.set_holdqueue_settings(
+            org_id, enabled=enabled, retention_days=days, user_id=user["id"] if user else None)):
+        return JSONResponse({"error": "could not save the settings"}, status_code=500)
+    await _audit(request, "holdqueue.settings", target_type="holdqueue",
+                 detail={"enabled": enabled, "retention_days": days,
+                         "was_enabled": current["enabled"], "was_retention_days": current["retention_days"]})
+    return {"settings": await run_in_threadpool(_hold_settings, org_id), "error": None}
 
 
 # ---------------------------------------------------------------- organisation, domain verification, users, roles & audit

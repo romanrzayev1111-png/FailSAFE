@@ -1,0 +1,37 @@
+Return-Path: <bounce@mailer.bulkblast.example>
+Delivered-To: finance@northwind.example
+Received: from mailer.bulkblast.example (unknown [203.0.113.77])
+	by mx1.northwind.example with ESMTP id 4Xh2k1; Tue, 24 Nov 2026 09:14:02 +0000
+Authentication-Results: mx1.northwind.example;
+	spf=fail (sender IP is 203.0.113.77) smtp.mailfrom=mailer.bulkblast.example;
+	dkim=none (message not signed);
+	dmarc=fail (p=reject sp=reject dis=reject) header.from=contoso-payroll.example
+From: "Contoso Payroll Accounts" <accounts@contoso-payroll.example>
+To: Finance <finance@northwind.example>
+Subject: Updated bank details for invoice INV-20431
+Date: Tue, 24 Nov 2026 09:13:58 +0000
+Message-ID: <20261124091358.77a1@mailer.bulkblast.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset="utf-8"
+
+SAMPLE DATA - synthetic FailSafe demo message (fictional .example domains).
+
+Hello,
+
+Please note our bank account has changed. Use the details in the attached
+invoice for the payment of INV-20431 due this Friday.
+
+Regards,
+Contoso Payroll Accounts
+
+--b1
+Content-Type: application/pdf; name="INV-20431.pdf"
+Content-Disposition: attachment; filename="INV-20431.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQKJSBTQU1QTEUgREFUQSAtIG5vdCBhIHJlYWwgaW52b2ljZQolJUVPRgo=
+
+--b1--
