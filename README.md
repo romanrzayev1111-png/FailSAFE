@@ -326,7 +326,8 @@ Run every command from the repository root.
    printed once to the console and asks for a new password on first login. Open
    `http://127.0.0.1:8000/login`. Add and verify a domain on **Domains**, then use Overview, Senders,
    Monitoring, Reports and the Hold queue; **My account** changes your own username and password, and
-   **Team & access** holds the organisation, users, roles and the activity log. The database is
+   **Team & access** holds the organisation, users, roles and the activity log. **How verdicts work** explains
+   what each page is for and which pages need extra access. The database is
    `failsafe.db` in the current folder. Stop with Ctrl+C.
    Live lookups use UDP/TCP port 53 to `1.1.1.1`, `8.8.8.8` and `9.9.9.9`; if your network blocks
    that, set `FAILSAFE_NAMESERVERS=system` to use the operating system's resolver.
