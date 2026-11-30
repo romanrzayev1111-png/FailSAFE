@@ -87,13 +87,21 @@ at monitoring-only and the domain stays spoofable.
 
 ![Monitoring](docs/screenshots/monitoring.png)
 
+**Hold queue** (`/hold-queue`): inbound DMARC-fail mail held for review, the three demo messages
+
+![Hold queue](docs/screenshots/hold-queue.png)
+
 **Executive report** (`/reports`), also downloadable as PDF
 
 ![Executive report](docs/screenshots/reports.png)
 
+**How verdicts work** (`/how-verdicts-work`): what each page is for, the decision tree, scoring and p=reject readiness
+
+![How verdicts work](docs/screenshots/how-verdicts-work.png)
+
 **Team & access: users and roles** (`/team`)
 
-![Users and roles](docs/screenshots/users.png)
+![Team and access](docs/screenshots/users.png)
 </details>
 
 ## The differentiator: the sender inventory
