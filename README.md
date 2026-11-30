@@ -43,8 +43,9 @@ at monitoring-only and the domain stays spoofable.
 | 6. **Continuous monitoring** | Watched domains are re-scanned on a schedule; any posture change becomes a drift event with evidence, shown on the portfolio dashboard and in the posture report. |
 | 7. **Lookalike exposure** | Typo, homoglyph, TLD-swap and keyword variants of the domain are checked in DNS; names that can send or receive email are listed first. |
 | 8. **Sender reputation** | Domain age (RDAP), DNS hygiene, optional DNSBL and TLD-risk signals, shown next to the verdict and never changing it. |
-| 9. **Organisations and roles** | Local login, verified domains per organisation, six default roles (org owner, SOC admin, security engineer, SOC analyst, system admin, read-only auditor) and custom roles; every sensitive action lands in an append-only audit log. |
+| 9. **Organisations and roles** | Local login, verified domains per organisation, six default roles (org owner, SOC admin, security engineer, SOC analyst, system admin, read-only auditor) and custom roles; every sensitive action lands in an append-only audit log. *My account* (own username and password) is separate from *Team & access* (organisation, users, roles, activity log), and every destructive change asks for confirmation. The SOC analyst is the entry-level role: no administration, integrations or automation. |
 | 10. **Reject hold queue** | Inbound mail that failed DMARC can be held for review instead of refused: per-organisation on/off switch, retention limit, header and authentication view, discard or approve-for-release, each decision in the audit log. Release delivery is disabled (FailSafe never sends mail). |
+| 11. **Supplier and partner check** | Saved supplier domains are rated for invoice-spoofing risk and re-checked daily; each row shows when the next check runs. |
 
 > [!NOTE]
 > Screenshots come from offline demo mode (`scripts/demo.ps1`). Real domain names from the demo DNS cache are
@@ -90,7 +91,7 @@ at monitoring-only and the domain stays spoofable.
 
 ![Executive report](docs/screenshots/reports.png)
 
-**Users and roles** (`/settings/users`)
+**Team & access: users and roles** (`/team`)
 
 ![Users and roles](docs/screenshots/users.png)
 </details>
@@ -305,7 +306,7 @@ Run every command from the repository root.
    python -m pytest -q
    ```
 
-   Expected: `423 passed`.
+   Expected: `448 passed`.
 
 5. **Run it with live DNS** (development, loopback only)
 
@@ -316,7 +317,8 @@ Run every command from the repository root.
    On first start with an empty database, FailSafe creates an `admin` account with a random password
    printed once to the console and asks for a new password on first login. Open
    `http://127.0.0.1:8000/login`. Add and verify a domain on **Domains**, then use Overview, Senders,
-   Monitoring and Reports; **Settings** holds users, roles and the audit log. The database is
+   Monitoring, Reports and the Hold queue; **My account** changes your own username and password, and
+   **Team & access** holds the organisation, users, roles and the activity log. The database is
    `failsafe.db` in the current folder. Stop with Ctrl+C.
    Live lookups use UDP/TCP port 53 to `1.1.1.1`, `8.8.8.8` and `9.9.9.9`; if your network blocks
    that, set `FAILSAFE_NAMESERVERS=system` to use the operating system's resolver.
