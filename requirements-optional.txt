@@ -1,0 +1,6 @@
+# Optional packages. FailSafe runs and every test passes without them; a feature that needs one reports
+# "not analysed" until it is installed. Install only what your organisation switches on:
+#   python -m pip install -r requirements-optional.txt
+
+# AI analyst with Claude (Automation > Playbooks > AI analyst = Claude). Key: ANTHROPIC_API_KEY.
+anthropic>=2.15

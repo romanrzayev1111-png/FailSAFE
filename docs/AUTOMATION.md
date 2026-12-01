@@ -1,0 +1,154 @@
+# Automation (SOAR)
+
+Inbound mail that fails SPF, DKIM or DMARC is diverted into FailSafe instead of the spam folder. FailSafe
+opens a **case**, analyses each part of the message, scores it, and decides: **phishing → block and keep as
+evidence**, **false positive → release to the inbox**, **unsure → human review**. Every decision lands in the
+audit log and in the statistics used by reports.
+
+The shared types are specified in [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT.md).
+
+```
+ quarantine mailbox (IMAPS) ─┐
+ .eml upload / demo ─────────┼─► intake ─► case ─► playbook: parse ─► analysers in parallel ─► score ─► decide ─► act
+ hold-queue message ─────────┘                                         header · content · AI                     shadow: log only
+                                                                        attachment · URL · sender domain (Pair B) live: block / release / review
+```
+
+## Sidebar
+
+| Tab | Route | Permission | Task |
+|---|---|---|---|
+| Cases | `/automation/cases` | `automation.view` | T11 |
+| Header analysis | `/automation/analyse/header` | `analysis.submit` | T12 |
+| Content analysis + AI | `/automation/analyse/content` | `analysis.submit` | T13 |
+| Attachment / URL / Sender domain | (Pair B, registered in `ANALYSER_TABS` in `app/main.py`) | `analysis.submit` | T21–T24 |
+| Playbooks | `/automation/playbooks` | `automation.view` (edit: `automation.manage`) | T14 |
+| Workflow map | `/automation/workflow[?case=N]` | `automation.view` | T15 |
+
+## Intake (T11), `app/automation/intake.py`
+
+- **Only failing mail.** `intake_decision()` accepts a message when the gateway's topmost
+  `Authentication-Results` shows SPF, DKIM or DMARC `fail`/`softfail`/`permerror`, and the recipient is in a
+  verified organisation domain. Mail that passed is delivered normally and never enters Automation.
+- **Storage reuses the hold queue.** The raw message is stored once, in `held_messages`, with the hold-queue
+  retention. A case (`automation_cases`) points at it. A hold-queue message can be opened as a case
+  ("Open as Automation case"). Once a message is a case, the hold queue sends its decisions to the case.
+- **Sources.**
+  1. A quarantine mailbox polled over IMAPS. The mail gateway routes failing mail to a dedicated mailbox;
+     `FAILSAFE_INTAKE_IMAP_*` in the environment configures it (never the database or UI). A background task
+     polls every `FAILSAFE_INTAKE_POLL_SECONDS` while the org has intake on. *Check quarantine mailbox now*
+     polls on demand. Processed messages are flagged `\Seen`.
+  2. `.eml` upload and *Load demo messages* (`fixtures/automation/*.eml`) for the demo.
+  3. A hold-queue message (`POST /api/automation/cases/from-held/{id}`).
+- **Later options** behind the same `Mailbox` protocol (`fetch_new`, `mark_processed`, `release`):
+  Microsoft Graph (Exchange Online quarantine / a shared mailbox), the Gmail API, and an SMTP relay or Postfix
+  milter that accepts DMARC-fail mail with `250` and hands it to FailSafe.
+- **Per-organisation switch**, off by default: *Take in mail that failed SPF, DKIM or DMARC*
+  (`automation.manage`).
+
+## Analysers
+
+| Analyser | Module | What it reports |
+|---|---|---|
+| header | `app/automation/header.py` | SPF/DKIM/DMARC results and alignment, mailing-list reassurance, Return-Path and Reply-To mismatch, display-name impersonation (people and brand), an address in the display name, Received chain (missing, too long, backwards), Message-ID, first-time sender, sender lookalike (`lookalike_score`) |
+| content | `app/automation/content.py` | urgency, payment/bank change, credential request, secrecy, brand impersonation, homoglyphs and invisible characters, hidden HTML text, language mismatch, prompt injection aimed at an AI |
+| ai | `app/automation/ai.py` | one capped suggestion from the AI analyst (below) |
+| attachment, url, sender_domain | Pair B | add `app/automation/<name>.py` with `def make_analyzer()`; the playbook picks it up automatically |
+
+## AI analyst (T13), `app/automation/ai.py`
+
+- **Off by default, per organisation.** Providers: `ollama` (local model on this host, mail stays local) and
+  `anthropic` (Claude via the optional `anthropic` package; key `ANTHROPIC_API_KEY`). An external provider
+  needs the organisation's explicit *approved for mail content* switch.
+- **Untrusted input.** The mail goes to the model only inside a block delimited by a random nonce.
+  Look-alike markers in the mail are neutralised. The system prompt says the block is data. The model gets
+  **no tools** and must answer one JSON object (`verdict`, `confidence`, `explanation`, `evidence`). Any
+  other output is rejected and the analyser reports "not analysed". Evidence that does not appear in the
+  mail is dropped.
+- **Capped weight.** The result is one signal worth at most ±15 points. Scoring rules R3 and R6 stop the
+  AI from blocking or releasing on its own. The prompt-injection fixture stays blocked even when the model
+  obeys the injected text (tested).
+- **Privacy and cost.** Optional PII redaction (on by default), at most 8000 characters per prompt, a
+  per-org daily call cap, a 25 s timeout. Only the SHA-256 of the prompt and of the answer go to the audit
+  log (`automation.ai_call`).
+- **Pair B:** call `AIService.assess(msg)` through the `ctx.ai` object an analyser receives. The same
+  rules apply.
+
+## Playbook engine (T14), `app/automation/playbook.py`
+
+The playbook is a versioned JSON document (`app/automation/playbooks/default.json`), editable per
+organisation on the Playbooks page. Each save makes a new version.
+
+```
+trigger: case.created
+steps:   parse → analyse (analysers in parallel, timeout_seconds, retries) → score (block / review thresholds) → decide → act
+```
+
+**Scoring** adds every signal's points (clamped to 0–100). The first matching rule wins:
+
+| Rule | When | Outcome |
+|---|---|---|
+| R1 | a critical finding from a non-AI analyser | phishing · block |
+| R2 | score ≥ block and still ≥ block without the AI | phishing · block |
+| R3 | score ≥ block only because of the AI | suspicious · review |
+| R4 | score ≥ review | suspicious · review |
+| R5 | an installed analyser failed or timed out | suspicious · review |
+| R6 | below review only because of the AI | suspicious · review |
+| R7 | the message passed SPF, DKIM and DMARC | clean · release |
+| R8 | anything else | false positive · release |
+
+An analyser that is not installed yet (Pair B) or the AI when it is off is shown as *not installed* /
+*skipped* and does not force review. An installed analyser that crashes or times out always does (R5).
+
+**Actions.**
+- **Shadow mode (default):** the engine decides and logs; no action; the case waits in *Review*.
+- **Live:** *block* keeps the message as evidence (retention extended to 90 days); *release* moves the
+  original message back to the inbox through the mailbox API (IMAP `COPY` + delete). FailSafe never
+  sends a new message; without a mailbox the release is only recorded. *Review* waits for a person.
+- **Human override** is always possible (`triage.decide`) until the case is closed. Each decision is
+  audited with the engine's recommendation and an `override` flag.
+- **Shadow-mode evaluation**: the Playbooks page compares engine and human decisions. A false positive
+  is mail the engine would block that a person released. A false negative is mail the engine would
+  release that a person blocked. Switch shadow mode off only when both rates are acceptable.
+
+## Workflow map (T15)
+
+`/automation/workflow` shows the playbook. `/automation/workflow?case=N[&run=M]` shows one run: intake →
+parse → each analyser (status, duration, findings, points) → score (rule, thresholds) → decide → act.
+Clicking an analyser node opens that case's findings for that analyser.
+
+## Statistics for reports (Pair C)
+
+`GET /api/automation/stats?since=YYYY-MM-DD` (`automation.view`), or `db.automation_case_stats(org_id, since)`:
+totals, blocked / released / in review / open, engine block/review/release counts, human-decided,
+agreements, false positives / negatives and their rates.
+
+## API summary
+
+| Method | Route | Permission |
+|---|---|---|
+| GET | `/api/automation/cases?status=open\|all\|<status>` | automation.view |
+| GET | `/api/automation/cases/{id}` · `/runs` | automation.view |
+| POST | `/api/automation/cases/ingest` (multipart `file`) · `/demo` · `/from-held/{held_id}` | automation.run |
+| POST | `/api/automation/cases/{id}/assign` `{user_id}` · `/run` | automation.run |
+| POST | `/api/automation/cases/{id}/decide` `{decision: block\|release\|review, note}` | triage.decide |
+| POST | `/api/automation/intake/poll` · `/api/automation/run` | automation.run |
+| POST | `/api/automation/analyse/{header\|content}` (JSON `{text}` or multipart `file`) | analysis.submit |
+| GET / PUT | `/api/automation/settings` | automation.view / automation.manage |
+| GET / PUT / DELETE | `/api/automation/playbook` | automation.view / automation.manage |
+| GET | `/api/automation/stats` | automation.view |
+
+Every route is org-scoped: another organisation's case id returns 404.
+
+## Default role permissions
+
+| Role | view | run | manage | triage.decide | analysis.submit |
+|---|---|---|---|---|---|
+| Org owner | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Security engineer | ✓ | ✓ | ✓ | ✓ | ✓ |
+| SOC admin | ✓ | | | | |
+| Read-only auditor | ✓ | | | | |
+| SOC analyst, System admin | | | | | |
+
+The SOC analyst role was deliberately limited to working pages (no automation) in an earlier change.
+An admin can grant `automation.view`, `triage.decide` and `analysis.submit` to it, or to a custom role.
