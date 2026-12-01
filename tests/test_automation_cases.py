@@ -4,7 +4,6 @@ permission matrix, IDOR across organisations, audit trail. Offline: no DNS, no I
 from __future__ import annotations
 
 import asyncio
-import secrets
 import sqlite3
 
 import pytest
@@ -12,12 +11,13 @@ from httpx import ASGITransport, AsyncClient
 
 from app import auth, db, main, rbac, smtp_demo
 from app.automation import contract, intake
+from tests.appsettings import setting
 from tests.automation_fixtures import NAMES, load
 from tests.conftest import session_password_hash
 
-# Credentials used by these tests are generated per run, so no password-like literal lives in the repository.
-FAKE_PW = secrets.token_urlsafe(16)
-TEST_SECRET_KEY = secrets.token_urlsafe(32)
+# Credentials come from tests/appsettings.test.json (git-ignored), never from the code.
+FAKE_PW = setting("imap_password")
+TEST_SECRET_KEY = setting("secret_key")
 
 
 
