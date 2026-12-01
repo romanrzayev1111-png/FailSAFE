@@ -50,6 +50,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import auth, db, holdqueue, rbac, smtp_demo
 from app.automation import contract as auto_contract
+from app.automation import header as auto_header
 from app.automation import intake as auto_intake
 from app import collector as _collector_mod
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
@@ -3504,6 +3505,103 @@ async def api_automation_stats(request: Request, since: str = ""):
     if since and not re.fullmatch(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}Z)?", since):
         return JSONResponse({"error": "since must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ"}, status_code=400)
     return {"stats": await run_in_threadpool(lambda: db.automation_case_stats(org_id, since or None)), "error": None}
+
+
+# ---------------------------------------------------------------- automation (SOAR): standalone analyser tabs (T12+)
+
+MAX_TOOL_TEXT = 200_000
+
+
+def _analysis_context(org_id: int, *, exclude_sha256: str | None = None) -> auto_contract.AnalysisContext:
+    """What analysers may know about the organisation: verified domains, brand, people, senders seen before."""
+    domains = [d["name"] for d in db.list_org_domains(org_id) if d.get("status") == "verified"]
+    org = db.get_org(org_id) or {}
+    brands = {w for w in re.split(r"[^A-Za-z0-9]+", org.get("name") or "") if len(w) >= 4}
+    brands |= {d.split(".")[0] for d in domains if len(d.split(".")[0]) >= 4}
+    people = sorted({u["display_name"] for u in db.list_org_users(org_id)
+                     if u.get("display_name") and len(u["display_name"].split()) >= 2 and not u.get("disabled")})
+    return auto_contract.AnalysisContext(
+        org_id=org_id, org_domains=domains, brand_names=sorted(brands, key=str.lower), internal_names=people,
+        known_sender_domains=db.known_sender_domains(org_id, exclude_sha256), offline=offline_mode())
+
+
+# Standalone tabs: slug -> (title, analyser factory, input kind). Later tasks register more tabs here.
+ANALYSER_TABS: dict[str, dict] = {
+    "header": {
+        "title": "Header analysis", "factory": lambda: auto_header.HeaderAnalyzer(), "input": "headers",
+        "summary": "Paste the headers of a message, or upload the .eml. FailSafe checks Authentication-Results, "
+                   "Return-Path, Reply-To, the sender name, the Received chain, the Message-ID and whether the sender "
+                   "domain resembles yours. Nothing in the message is opened or fetched.",
+        "placeholder": "Return-Path: <...>\nReceived: from ...\nAuthentication-Results: ...\nFrom: ...\nReply-To: ...",
+    },
+}
+
+
+async def _tool_input(request: Request, tab: dict) -> tuple[bytes | None, str | None]:
+    """Raw .eml from a multipart 'file' field, or pasted text from JSON {"text": ...}."""
+    ctype = request.headers.get("content-type", "")
+    if ctype.startswith("multipart/form-data"):
+        try:
+            async with request.form(max_files=1) as form:
+                up = form.get("file")
+                if not up or not hasattr(up, "read"):
+                    return None, "choose a raw .eml file"
+                data = await up.read(auto_contract.MAX_MESSAGE_BYTES + 1)
+        except Exception:
+            return None, "upload must be multipart/form-data with a 'file' field"
+        return data, None
+    body = await _json_object(request)
+    if body is None or not isinstance(body.get("text"), str) or not body["text"].strip():
+        return None, "paste the text to analyse, or upload an .eml file"
+    text = body["text"][:MAX_TOOL_TEXT]
+    if tab["input"] == "headers":
+        return auto_header.headers_to_eml(text), None
+    return text.encode("utf-8", errors="replace"), None
+
+
+@app.get("/automation/analyse/{slug}", response_class=HTMLResponse)
+async def automation_tool_page(request: Request, slug: str):
+    tab = ANALYSER_TABS.get(slug)
+    if not tab:
+        return JSONResponse({"error": "analyser not found"}, status_code=404)
+    denied = await _require_perm(request, "analysis.submit")
+    if denied:
+        return denied
+    return _page(request, "automation_tool.html", {"slug": slug, "tab": tab,
+                                                   "max_eml_mb": auto_contract.MAX_MESSAGE_BYTES // (1024 * 1024)})
+
+
+@app.post("/api/automation/analyse/{slug}")
+async def api_automation_tool(request: Request, slug: str):
+    """Run one analyser on pasted input or an uploaded .eml. Nothing is stored except an audit entry (hash only)."""
+    tab = ANALYSER_TABS.get(slug)
+    if not tab:
+        return JSONResponse({"error": "analyser not found"}, status_code=404)
+    denied = await _require_perm(request, "analysis.submit")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    raw, err = await _tool_input(request, tab)
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    if tab["input"] == "body" and not raw.lstrip()[:200].count(b":"):
+        raw = b"Content-Type: text/plain; charset=utf-8\r\n\r\n" + raw
+    pm = await run_in_threadpool(auto_contract.parse_message, raw)
+    if pm.error and not pm.sha256:
+        return JSONResponse({"error": pm.error}, status_code=400)
+    ctx = await run_in_threadpool(lambda: _analysis_context(org_id, exclude_sha256=pm.sha256))
+    ctx = await _tool_context(org_id, ctx, slug)
+    run = await run_in_threadpool(lambda: auto_contract.run_analyzer(tab["factory"](), pm, ctx))
+    await _audit(request, f"analysis.{slug}", target_type="analysis", target_id=pm.sha256[:16],
+                 detail={"sha256": pm.sha256, "status": run.status, "findings": run.findings})
+    points = sum(s.score_delta for s in run.signals)
+    return {"run": run.to_dict(), "points": points, "message": {k: v for k, v in pm.summary().items() if k != "attachments"},
+            "error": None}
+
+
+async def _tool_context(org_id: int, ctx, slug: str):
+    """Hook for tabs that need more context (the content tab adds the AI service in T13)."""
+    return ctx
 
 
 # ---------------------------------------------------------------- organisation, domain verification, users, roles & audit
