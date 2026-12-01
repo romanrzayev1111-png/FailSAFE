@@ -191,3 +191,66 @@ def test_lookalike_own_and_unrelated_domains_score_zero():
     assert c.lookalike_score("fabrikam.example", 0, org_domains=ORG_DOMAINS)["score"] == 0
     assert c.lookalike_score("", 0, org_domains=ORG_DOMAINS)["error"]
     assert c.lookalike_score("x.example", 0, org_domains=[])["score"] == 0
+
+
+# ---------------------------------------------------------------- safety guards (parity with the alternative T10 draft)
+
+def test_evidence_never_carries_test_or_executable_payloads():
+    from tests.automation_fixtures import eicar_bytes
+    assert "withheld" in c.Signal("x", "n", evidence=eicar_bytes().decode()).evidence
+    assert "withheld" in c.Signal("x", "n", evidence="MZ\x90\x00\x03 header").evidence
+    assert c.Signal("x", "n", evidence="MZ is a postcode").evidence == "MZ is a postcode"
+
+
+def test_not_checked_is_informational_and_distinct_from_not_analysed():
+    s = c.not_checked("ai", "AI analyst is off")
+    assert s.not_checked and not s.not_analysed and s.score_delta == 0 and s.severity == "info"
+
+
+def test_triage_result_refuses_unsafe_combinations():
+    na = c.not_analysed("url", "timeout")
+    with pytest.raises(ValueError):
+        c.TriageResult("phishing", 90, [], "release", "x")
+    with pytest.raises(ValueError):
+        c.TriageResult("false_positive", 10, [], "block", "x")
+    with pytest.raises(ValueError):
+        c.TriageResult("false_positive", 10, [na], "release", "x")
+    with pytest.raises(ValueError):
+        c.TriageResult("suspicious", 40, [na], "release", "x")
+    r = c.TriageResult("suspicious", 40, [na], "review", "x")
+    assert r.incomplete and r.to_dict()["incomplete"] is True
+
+
+def test_run_analyzer_refuses_unparseable_input_and_caps_the_timeout():
+    ctx = c.AnalysisContext()
+    bad = c.run_analyzer(_Ok(), c.parse_message(b""), ctx)
+    assert bad.status == "failed" and bad.signals[0].not_analysed and "could not be parsed" in bad.signals[0].evidence
+    assert c.run_analyzer(_Ok(), "not a message", ctx).signals[0].not_analysed
+
+    class _NoAnalyze:
+        name = "broken"
+    assert c.run_analyzer(_NoAnalyze(), c.parse_message(load("benign")), ctx).status == "failed"
+    import pytest as _pt
+    with _pt.MonkeyPatch.context() as mp:
+        mp.setattr(c, "MAX_TIMEOUT_SECONDS", 0.3)             # an analyser asking for 1e9 s still gets the cap
+        t0 = time.monotonic()
+        slow = c.run_analyzer(_Slow(), c.parse_message(load("benign")), ctx, timeout=1e9)
+        assert slow.status == "timeout" and time.monotonic() - t0 < 1.5
+    assert c.run_analyzer(_Ok(), c.parse_message(load("benign")), ctx, timeout=float("nan")).status == "ok"
+
+
+def test_mime_part_limit_and_mailto_links():
+    parts = "".join(f"--b\r\nContent-Type: text/plain\r\n\r\npart {i}\r\n" for i in range(c.MAX_MIME_PARTS + 5))
+    raw = ("Subject: many\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n" + parts + "--b--\r\n").encode()
+    pm = c.parse_message(raw)
+    assert pm.error and "MIME parts" in pm.error and pm.sha256           # partial, still identifiable
+    assert len(pm.text_parts) <= c.MAX_PARTS
+    mail = c.parse_message(b"Subject: x\r\n\r\nWrite to mailto:billing@remit-desk.example today")
+    assert [u.url for u in mail.urls] == ["mailto:billing@remit-desk.example"]
+
+
+def test_stub_analyzer_returns_fresh_copies():
+    sig = c.Signal("stub", "found", "high", 30, 0.9, "e", "explained")
+    stub = c.StubAnalyzer("url", [sig])
+    run = c.run_analyzer(stub, c.parse_message(load("benign")), c.AnalysisContext())
+    assert run.status == "ok" and run.signals[0].analyser == "url" and sig.analyser == "stub"
