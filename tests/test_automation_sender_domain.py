@@ -6,7 +6,6 @@ FAILSAFE_OFFLINE=1. No DNS, no RDAP, no network.
 from __future__ import annotations
 
 import asyncio
-import secrets
 import time
 
 import pytest
@@ -15,10 +14,12 @@ from httpx import ASGITransport, AsyncClient
 from app import auth, collector, db, main, verdict
 from app.automation import contract, playbook, sender_domain
 from app.automation.sender_domain import SenderDomainAnalyzer, domain_to_eml, make_analyzer
+from tests.appsettings import setting
 from tests.automation_fixtures import BRAND_NAMES, INTERNAL_NAMES, ORG_DOMAINS, load
 from tests.conftest import session_password_hash
 
-TEST_SECRET_KEY = secrets.token_urlsafe(32)
+# From tests/appsettings.test.json (git-ignored), never from the code.
+TEST_SECRET_KEY = setting("secret_key")
 CTX = contract.AnalysisContext(org_id=1, org_domains=list(ORG_DOMAINS), brand_names=list(BRAND_NAMES),
                                internal_names=list(INTERNAL_NAMES), known_sender_domains={"partner.example"})
 
