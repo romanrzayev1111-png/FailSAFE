@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Workflow map — Automation — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=9">
+</head>
+<body>
+{% set active = 'auto-workflow' %}
+{% set crumb = 'Automation' %}
+{% set crumb_sub = 'Workflow map' %}
+{% include "_shell_open.html" %}
+
+<main class="fs-page" id="wf-root" data-case="{{ case_id or '' }}" data-run="{{ run_id or '' }}">
+  <div class="page-bar">
+    <div class="page-bar-left">
+      <h1 class="page-title">Workflow map</h1>
+      <span class="badge neutral mono" id="wf-title">{{ 'case #' ~ case_id if case_id else playbook.id ~ ' · v' ~ playbook.version }}</span>
+      <span class="badge" id="wf-mode"></span>
+    </div>
+    <div class="page-bar-right" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <form method="get" action="/automation/workflow" style="display:flex;gap:6px;align-items:center">
+        <label for="wf-case" class="cap-12">Case</label>
+        <input id="wf-case" name="case" class="fs-in mono" style="width:90px" inputmode="numeric" pattern="[0-9]*" value="{{ case_id or '' }}" placeholder="#">
+        <button class="btn sm" type="submit">Show</button>
+      </form>
+      <select id="wf-runs" class="fs-in hidden" aria-label="Run" style="max-width:260px"></select>
+      {% if case_id %}<a class="btn sm" href="/automation/cases?case={{ case_id }}">Open case</a>{% endif %}
+    </div>
+  </div>
+
+  <div id="wf-err" class="fs-error hidden" role="alert"></div>
+
+  <section class="panel panel-pad">
+    <div class="wf-map" id="wf-map" aria-label="Pipeline: intake, analysers in parallel, scoring, decision, action">
+      <div class="wf-col"><div class="wf-node" id="wf-intake"></div></div>
+      <div class="wf-arrow" aria-hidden="true"></div>
+      <div class="wf-col"><div class="wf-node" id="wf-parse"></div></div>
+      <div class="wf-arrow" aria-hidden="true"></div>
+      <div class="wf-col wf-par" id="wf-analysers"></div>
+      <div class="wf-arrow" aria-hidden="true"></div>
+      <div class="wf-col"><div class="wf-node" id="wf-score"></div></div>
+      <div class="wf-arrow" aria-hidden="true"></div>
+      <div class="wf-col"><div class="wf-node" id="wf-decide"></div></div>
+      <div class="wf-arrow" aria-hidden="true"></div>
+      <div class="wf-col"><div class="wf-node" id="wf-act"></div></div>
+    </div>
+    <div class="wf-legend cap-12">
+      <span><i class="wf-dot ok"></i>ran</span><span><i class="wf-dot warn"></i>failed or timed out (not analysed)</span>
+      <span><i class="wf-dot off"></i>skipped or not installed</span><span><i class="wf-dot shadow"></i>shadow mode: no action</span>
+    </div>
+  </section>
+
+  <section class="panel panel-pad hidden" id="wf-explain">
+    <div class="panel-head" style="margin-bottom:6px"><h2 class="panel-title">Why this decision</h2></div>
+    <p class="body-14 tx-2" id="wf-why" style="margin:0"></p>
+  </section>
+</main>
+
+<script id="wf-playbook" type="application/json">{{ playbook | tojson }}</script>
+<script id="wf-installed" type="application/json">{{ analysers | tojson }}</script>
+{% include "_shell_close.html" %}
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const root = $("wf-root");
+  const caseId = root.dataset.case;
+  const wantRun = root.dataset.run;
+  const playbook = JSON.parse($("wf-playbook").textContent);
+  const installed = JSON.parse($("wf-installed").textContent);
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
+  const TONE = { ok: "ok", failed: "warn", timeout: "warn", not_installed: "off", skipped: "off", shadow: "shadow", done: "ok", partial: "warn" };
+  const VERDICT = { phishing: "coral", suspicious: "mustard", false_positive: "sage", clean: "sage" };
+  const LABEL = { header: "Header", content: "Content", attachment: "Attachment", url: "URL", sender_domain: "Sender domain", ai: "AI analyst" };
+  const TABS = { header: "/automation/analyse/header", content: "/automation/analyse/content", ai: "/automation/analyse/content" };
+  async function api(url) {
+    const r = await fetch(url, { headers: { "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || "" } });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || j.error) throw new Error((j && j.error) || `Request failed (HTTP ${r.status})`);
+    return j;
+  }
+  function node(target, { title, status, lines = [], href = null, badge = null }) {
+    target.className = `wf-node ${TONE[status] || ""}`;
+    const inner = href ? el("a", "wf-link") : el("div", "wf-link");
+    if (href) { inner.href = href; inner.title = "Open this result"; }
+    const head = el("div", "wf-head");
+    head.append(el("b", "", title));
+    if (badge) head.append(badge);
+    inner.append(head, ...lines.filter(Boolean).map((l) => el("div", "cap-12", l)));
+    target.replaceChildren(inner);
+  }
+  function analyserNode(name, n) {
+    const box = el("div", "wf-node");
+    const status = n ? n.status : (installed[name] ? "ok" : "not_installed");
+    const lines = n && (n.status === "not_installed" || n.status === "skipped")
+      ? [n.error || n.status.replace("_", " ")]
+      : n
+      ? [n.status.replace("_", " ") + (n.attempts > 1 ? ` · ${n.attempts} attempts` : ""),
+         n.status === "ok" || n.status === "failed" || n.status === "timeout" ? `${n.duration_ms} ms · ${n.findings} finding${n.findings === 1 ? "" : "s"}` : (n.error || ""),
+         n.status === "ok" ? `${n.points >= 0 ? "+" : ""}${n.points} points` : ""]
+      : [installed[name] ? "installed" : "not installed yet"];
+    const href = n && caseId ? `/automation/cases?case=${caseId}#analyser-${name}` : (TABS[name] || null);
+    node(box, { title: LABEL[name] || name.replace("_", " "), status, lines, href });
+    return box;
+  }
+  function renderPlaybookOnly() {
+    $("wf-mode").className = "badge neutral"; $("wf-mode").textContent = "Playbook view";
+    const an = playbook.steps[1], th = playbook.steps[2].thresholds;
+    node($("wf-intake"), { title: "Intake", status: "ok", lines: ["trigger: new case", "SPF / DKIM / DMARC failed"] });
+    node($("wf-parse"), { title: "Parse", status: "ok", lines: ["safe parser", "nothing opened or fetched"] });
+    $("wf-analysers").replaceChildren(...an.analysers.map((a) => analyserNode(a, null)));
+    node($("wf-score"), { title: "Score", status: "ok", lines: [`block ≥ ${th.block}`, `review ≥ ${th.review}`] });
+    node($("wf-decide"), { title: "Decide", status: "ok", lines: ["rules R1–R8", "AI never decides alone"] });
+    node($("wf-act"), { title: "Act", status: "ok", lines: ["block · release · review", "human override"] });
+  }
+  async function renderCase() {
+    let c, runs;
+    try {
+      [c, runs] = await Promise.all([api(`/api/automation/cases/${caseId}`), api(`/api/automation/cases/${caseId}/runs`)]);
+    } catch (e) { $("wf-err").textContent = e.message; $("wf-err").classList.remove("hidden"); renderPlaybookOnly(); return; }
+    c = c.case; runs = runs.runs || [];
+    const sel = $("wf-runs");
+    if (runs.length > 1) {
+      sel.classList.remove("hidden");
+      sel.replaceChildren(...runs.map((r) => { const o = el("option", "", `run ${r.id} · v${r.playbook_version} · ${r.trigger} · ${r.started_at}`); o.value = r.id; return o; }));
+      if (wantRun) sel.value = wantRun;
+      sel.onchange = () => { location.search = `?case=${caseId}&run=${sel.value}`; };
+    }
+    const r = runs.find((x) => String(x.id) === wantRun) || runs[0];
+    node($("wf-intake"), { title: "Intake", status: "ok", href: `/automation/cases?case=${caseId}`,
+      lines: [`source: ${c.source}`, `SPF ${c.spf} · DKIM ${c.dkim} · DMARC ${c.dmarc}`, c.from_domain] });
+    if (!r) {
+      $("wf-mode").className = "badge neutral"; $("wf-mode").textContent = "Not triaged yet";
+      node($("wf-parse"), { title: "Parse", status: "skipped", lines: ["no run yet"] });
+      $("wf-analysers").replaceChildren(...playbook.steps[1].analysers.map((a) => analyserNode(a, null)));
+      for (const id of ["wf-score", "wf-decide", "wf-act"]) node($(id), { title: id.slice(3), status: "skipped", lines: ["—"] });
+      return;
+    }
+    const run = r.run, t = run.triage, b = run.breakdown;
+    $("wf-mode").className = "badge " + (r.shadow ? "sblue" : "mustard");
+    $("wf-mode").textContent = `${r.shadow ? "Shadow mode" : "Live"} · run ${r.id} · ${run.duration_ms} ms`;
+    const parse = (run.steps || []).find((s) => s.id === "parse") || {};
+    node($("wf-parse"), { title: "Parse", status: parse.status || "ok", lines: [parse.detail || "headers, bodies, links, attachment hashes"] });
+    $("wf-analysers").replaceChildren(...run.nodes.map((n) => analyserNode(n.analyser, n)));
+    node($("wf-score"), { title: "Score", status: "ok", badge: el("span", "badge " + (VERDICT[t.verdict] || "neutral"), String(t.score)),
+      lines: [`rule ${b.rule}`, `without AI: ${b.non_ai_score}`, `block ≥ ${b.thresholds.block} · review ≥ ${b.thresholds.review}`] });
+    node($("wf-decide"), { title: "Decide", status: "ok", badge: el("span", "badge " + (VERDICT[t.verdict] || "neutral"), t.verdict.replace("_", " ")),
+      lines: [`recommended: ${t.recommended_action}`] });
+    const act = (run.steps || []).find((s) => s.id === "act") || { status: r.shadow ? "shadow" : "done", detail: r.action_result };
+    node($("wf-act"), { title: "Act", status: act.status, lines: [act.detail, c.final_decision ? `final: ${c.final_decision} by ${c.decided_by_email}` : `case status: ${c.status}`],
+      href: `/automation/cases?case=${caseId}` });
+    $("wf-explain").classList.remove("hidden");
+    $("wf-why").textContent = t.explanation;
+  }
+  if (caseId) renderCase(); else renderPlaybookOnly();
+})();
+</script>
+</body>
+</html>

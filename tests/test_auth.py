@@ -12,13 +12,14 @@ from test_roadmap import scan as roadmap_scan
 
 from app import auth, db, main
 from app.dashboard import DEMO_XML
+from tests.appsettings import password, setting
 from tests.conftest import TEST_PASSWORD, TEST_USERNAME, authenticate_client, ensure_test_user, verify_test_domains
 
 
 @pytest.fixture(autouse=True)
 def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "auth.db"))
-    monkeypatch.setenv("FAILSAFE_SECRET_KEY", "test-secret-key-for-auth-suite-32bytes")
+    monkeypatch.setenv("FAILSAFE_SECRET_KEY", setting("secret_key"))
     monkeypatch.setenv("FAILSAFE_MONITOR", "0")
     monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
     monkeypatch.delenv("FAILSAFE_LOGIN_MAX_ATTEMPTS", raising=False)
@@ -247,7 +248,7 @@ def test_first_run_generates_random_password_and_forces_change(capsys, caplog):
             acct = await c.get("/account?first_login=1")
             assert acct.status_code == 200 and "Password change required" in acct.text
             ac_csrf = _extract_csrf(acct.text)
-            new_pw = "BrandNewStrongPass!2026"
+            new_pw = password("brand_new")
             changed = await c.post("/account/password", data={
                 "csrf_token": ac_csrf,
                 "current_password": generated,
@@ -343,7 +344,7 @@ def test_csrf_rejection_on_forms_and_apis():
 
 
 def test_account_username_password_change_and_session_invalidation():
-    other_hash = auth.hash_password("OtherUserStrongPass!2026")
+    other_hash = auth.hash_password(password("other_user"))
     db.create_user("existing_op", other_hash, must_change_password=False)
 
     async def go():
@@ -382,11 +383,11 @@ def test_account_username_password_change_and_session_invalidation():
             })).status_code == 400
             assert (await c1.post("/account/password", data={
                 "csrf_token": s1["csrf"], "current_password": TEST_PASSWORD,
-                "new_password": "ValidLongPassword!1", "confirm_password": "ValidLongPassword!2",
+                "new_password": password("mismatch_a"), "confirm_password": password("mismatch_b"),
             })).status_code == 400
 
             # Valid password change rotates c1 session AND invalidates c2 session + old c1 token
-            new_pw = "RotatedStrongPass!2026"
+            new_pw = password("rotated")
             r_pw = await c1.post("/account/password", data={
                 "csrf_token": s1["csrf"], "current_password": TEST_PASSWORD,
                 "new_password": new_pw, "confirm_password": new_pw,
@@ -537,7 +538,7 @@ def test_reset_demo_data_preserves_operator_credentials_and_sessions(monkeypatch
     monkeypatch.delenv("FAILSAFE_SECRET_KEY", raising=False)
     auth._DB_SECRET_CACHE.clear()
 
-    chosen_pw = "OperatorChosen!2026"
+    chosen_pw = password("operator_chosen")
     u1, p1, pres1 = auth.ensure_demo_user("admin", chosen_pw)
     assert (u1, p1, pres1) == ("admin", chosen_pw, False)
 
@@ -580,7 +581,7 @@ def test_sync_auth_from_propagates_newest_credentials_across_demo_dbs(tmp_path, 
 
     monkeypatch.setenv("FAILSAFE_DB_PATH", str(db_a))
     auth._DB_SECRET_CACHE.clear()
-    pw_v1 = "InitialOperator!2026"
+    pw_v1 = password("initial_operator")
     auth.ensure_demo_user("admin", pw_v1)
     key_a = auth.secret_key()
 
@@ -595,7 +596,7 @@ def test_sync_auth_from_propagates_newest_credentials_across_demo_dbs(tmp_path, 
     # Password updated on db_b with a newer timestamp propagates back to db_a on next startup
     u_b = db.get_user_by_username("admin")
     assert u_b is not None
-    pw_v2 = "UpdatedOperator!2027"
+    pw_v2 = password("updated_operator")
     db._execute(
         "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
         (auth.hash_password(pw_v2), "2099-01-01T00:00:00Z", u_b["id"]),

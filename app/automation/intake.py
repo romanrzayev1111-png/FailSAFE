@@ -12,6 +12,7 @@ Microsoft Graph, the Gmail API and an SMTP relay / milter are later options behi
 from __future__ import annotations
 
 import imaplib
+import logging
 import os
 import re
 import ssl
@@ -20,6 +21,7 @@ from typing import Protocol
 
 from app.automation.contract import MAX_MESSAGE_BYTES, ParsedMessage, parse_message
 
+log = logging.getLogger("failsafe.intake")
 IMAP_TIMEOUT_SECONDS = 20
 MAX_FETCH_PER_POLL = 25
 _UID_RE = re.compile(r"^\d{1,12}$")
@@ -182,8 +184,8 @@ def _quote(folder: str) -> str:
 def _close(conn) -> None:
     try:
         conn.logout()
-    except Exception:
-        pass
+    except Exception as exc:     # best effort: the server may already have closed the connection
+        log.debug("imap logout failed: %s", type(exc).__name__)
 
 
 def configured_mailbox() -> ImapMailbox | None:

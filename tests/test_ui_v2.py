@@ -8,6 +8,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app import auth, db, main, smtp_demo
 from app.verdict import SCORE_BANDS, SCORE_PENALTY, evaluate, posture_score
+from tests.appsettings import password
 from tests.conftest import authenticate_client, ensure_test_user, verify_test_domains
 from tests.test_lookalike import FORBIDDEN
 from tests.test_monitor import make_scan
@@ -219,7 +220,7 @@ def test_smtp_demo_and_rua_demo_endpoints_and_csrf(monkeypatch):
 def test_planned_pages_how_verdicts_work_reports_settings_and_first_login():
     async def go():
         # Create a first-login user to verify /settings is allowed under must_change_password
-        pw = "InitialTempPass!2026"
+        pw = password("initial_temp")
         db.create_user("firstop", auth.hash_password(pw), must_change_password=True)
 
         async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://127.0.0.1:8765") as c:
@@ -244,6 +245,7 @@ def test_planned_pages_how_verdicts_work_reports_settings_and_first_login():
             assert how.status_code == 200
             assert "Why p=quarantine is Protected" in how.text
             assert "Ready for p=reject?" in how.text
+            assert "What each page is for" in how.text and 'href="/hold-queue"' in how.text
             assert not FORBIDDEN.search(how.text)
 
             # Integrations is configuration: only users with settings.manage see it (admins); the rest need domain.view.

@@ -43,8 +43,10 @@ at monitoring-only and the domain stays spoofable.
 | 6. **Continuous monitoring** | Watched domains are re-scanned on a schedule; any posture change becomes a drift event with evidence, shown on the portfolio dashboard and in the posture report. |
 | 7. **Lookalike exposure** | Typo, homoglyph, TLD-swap and keyword variants of the domain are checked in DNS; names that can send or receive email are listed first. |
 | 8. **Sender reputation** | Domain age (RDAP), DNS hygiene, optional DNSBL and TLD-risk signals, shown next to the verdict and never changing it. |
-| 9. **Organisations and roles** | Local login, verified domains per organisation, six default roles (org owner, SOC admin, security engineer, SOC analyst, system admin, read-only auditor) and custom roles; every sensitive action lands in an append-only audit log. |
+| 9. **Organisations and roles** | Local login, verified domains per organisation, six default roles (org owner, SOC admin, security engineer, SOC analyst, system admin, read-only auditor) and custom roles; every sensitive action lands in an append-only audit log. *My account* (own username and password) is separate from *Team & access* (organisation, users, roles, activity log), and every destructive change asks for confirmation. The SOC analyst is the entry-level role: no administration, integrations or automation. |
 | 10. **Reject hold queue** | Inbound mail that failed DMARC can be held for review instead of refused: per-organisation on/off switch, retention limit, header and authentication view, discard or approve-for-release, each decision in the audit log. Release delivery is disabled (FailSafe never sends mail). |
+| 11. **Supplier and partner check** | Saved supplier domains are rated for invoice-spoofing risk and re-checked daily; each row shows when the next check runs. |
+| 12. **Automation (SOAR)** | Inbound mail that failed SPF, DKIM or DMARC becomes a **case**. A versioned playbook runs the header, content and (optional) AI analysers in parallel, scores every finding transparently, and decides: **block** and keep as evidence, **release** to the inbox, or **review**. Shadow mode (the default) only logs decisions until the false-positive and false-negative rates are measured. A person can always override. Standalone *Header analysis* and *Content analysis + AI* tabs, and a *Workflow map* of every run. See [`docs/AUTOMATION.md`](docs/AUTOMATION.md). |
 
 > [!NOTE]
 > Screenshots come from offline demo mode (`scripts/demo.ps1`). Real domain names from the demo DNS cache are
@@ -86,13 +88,43 @@ at monitoring-only and the domain stays spoofable.
 
 ![Monitoring](docs/screenshots/monitoring.png)
 
+**Hold queue** (`/hold-queue`): inbound DMARC-fail mail held for review, the three demo messages
+
+![Hold queue](docs/screenshots/hold-queue.png)
+
 **Executive report** (`/reports`), also downloadable as PDF
 
 ![Executive report](docs/screenshots/reports.png)
 
-**Users and roles** (`/settings/users`)
+**How verdicts work** (`/how-verdicts-work`): what each page is for, the decision tree, scoring and p=reject readiness
 
-![Users and roles](docs/screenshots/users.png)
+![How verdicts work](docs/screenshots/how-verdicts-work.png)
+
+**Team & access: users and roles** (`/team`)
+
+![Team and access](docs/screenshots/users.png)
+
+**Automation: Cases** (`/automation/cases`): every failing message is a case with a verdict, a score and the engine's recommended action (here in shadow mode)
+
+![Automation cases](docs/screenshots/automation-cases.png)
+
+**Automation: one case**: the engine's recommendation, why it was made, and every finding grouped by analyser with its points and evidence
+
+![Automation case](docs/screenshots/automation-case.png)
+
+**Automation: Workflow map** (`/automation/workflow?case=N`): intake → parse → analysers in parallel → score → decide → act for one run. Click a node to open its findings
+
+![Workflow map](docs/screenshots/automation-workflow.png)
+
+**Automation: Playbooks** (`/automation/playbooks`): the pipeline, the decision rules R1–R8, shadow-mode evaluation, the JSON playbook and the AI analyst settings
+
+![Playbooks](docs/screenshots/automation-playbooks.png)
+
+**Automation: Header analysis** and **Content analysis + AI** (`/automation/analyse/header`, `/automation/analyse/content`): standalone tools, nothing is stored
+
+![Header analysis](docs/screenshots/automation-header.png)
+
+![Content analysis](docs/screenshots/automation-content.png)
 </details>
 
 ## The differentiator: the sender inventory
@@ -192,6 +224,14 @@ flowchart LR
     subgraph Lookalikes
         L[Lookalike engine<br/>lookalike.py]:::warn --> M
     end
+
+    subgraph Automation["Automation (SOAR)"]
+        IN[Intake: IMAP quarantine · .eml · hold queue<br/>automation/intake.py]:::src --> CA[Case<br/>automation_cases]:::info
+        CA --> PB[Playbook engine<br/>automation/playbook.py]:::core
+        PB --> AN[Analysers in parallel<br/>header · content · AI · Pair B]:::core
+        AN --> SC[Score R1–R8 → block / release / review]:::warn
+        SC --> CA
+    end
 ```
 
 <details>
@@ -219,6 +259,11 @@ flowchart LR
 | `app/db.py` | SQLite schema and queries: organisations, users, sessions, audit log, domains, scans, inventories, watches, change events, lookalike scans, suppliers, held messages. |
 | `app/main.py` | FastAPI routes and the Jinja pages (`/`, `/domains`, `/senders`, `/monitoring`, `/reports`, `/quick-check`, `/hold-queue`, `/account`, `/team`). |
 | `app/dashboard.py` | Earlier NiceGUI dashboard; no longer mounted (the Jinja overview at `/` replaced it), kept with its tests. |
+| `app/automation/contract.py` | Automation contract: `ParsedMessage` and the one safe `.eml` parser, `Signal`, `Analyzer`, time-bounded `run_analyzer`, `TriageResult`, `lookalike_score` (stub until the deep lookalike helper lands). |
+| `app/automation/intake.py` | Which mail enters Automation (SPF/DKIM/DMARC failed, verified recipient domain); IMAPS quarantine-mailbox poller and release (move the original back to the inbox). |
+| `app/automation/header.py` · `content.py` | Header and content analysers: authentication and alignment, Reply-To/Return-Path, display-name impersonation, Received chain, lookalike sender; urgency, payment change, credential requests, hidden text, homoglyphs, prompt injection. |
+| `app/automation/ai.py` | AI analyst service (local Ollama or Claude): off by default, injection-safe prompt, strict JSON schema, no tools, capped weight, hashes in the audit log. |
+| `app/automation/playbook.py` | Playbook engine: JSON playbooks, analysers in parallel with timeout and retry, transparent scoring rules R1–R8, decision. |
 </details>
 
 ## Safety and ethics
@@ -238,6 +283,11 @@ flowchart LR
 - **Login and least privilege.** Passwords are hashed with scrypt; sessions are server-side and
   HMAC-hashed; there is no self-registration: the first admin gets a one-time random password and
   must change it, then creates users and assigns roles. A user sees only the pages their role allows.
+- **Automation never sends mail and never lets the AI decide alone.** A release moves the original
+  message back to the inbox through the mailbox API; without a mailbox it is only recorded. The AI
+  analyst is off by default, gets no tools, reads the mail only as delimited data, must answer a fixed
+  JSON schema, and moves the score by at most 15 points; rules R3 and R6 stop it from blocking or
+  releasing on its own. Shadow mode is the default. Every engine and human decision is audited.
 - **Lookalikes are never called phishing.** A lookalike is described by what DNS shows ("resolves
   and can send or receive email"), never as malicious, phishing or an attacker. Names that look
   like defensive registrations or that the owner marks as theirs are separated out.
@@ -245,6 +295,9 @@ flowchart LR
 ## Documentation
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): flows, modules, data model, request path, security design, limitations
+- [`docs/AUTOMATION.md`](docs/AUTOMATION.md): Automation (SOAR): intake, analysers, AI analyst, playbooks, scoring rules, workflow map, API, permissions
+- [`docs/AUTOMATION_CONTRACT.md`](docs/AUTOMATION_CONTRACT.md): the shared analyser contract and synthetic mail fixtures
+- [`FAILSAFE_TEAM_WORKFLOW.md`](FAILSAFE_TEAM_WORKFLOW.md): team setup, branch and PR rules, testing standard, report format
 - [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): local offline demo (Windows and Linux/macOS), Docker, Linux host with systemd
 - [`.env.example`](.env.example): every configuration variable with its default
 
@@ -305,7 +358,7 @@ Run every command from the repository root.
    python -m pytest -q
    ```
 
-   Expected: `423 passed`.
+   Expected: `448 passed`.
 
 5. **Run it with live DNS** (development, loopback only)
 
@@ -316,7 +369,9 @@ Run every command from the repository root.
    On first start with an empty database, FailSafe creates an `admin` account with a random password
    printed once to the console and asks for a new password on first login. Open
    `http://127.0.0.1:8000/login`. Add and verify a domain on **Domains**, then use Overview, Senders,
-   Monitoring and Reports; **Settings** holds users, roles and the audit log. The database is
+   Monitoring, Reports and the Hold queue; **My account** changes your own username and password, and
+   **Team & access** holds the organisation, users, roles and the activity log. **How verdicts work** explains
+   what each page is for and which pages need extra access. The database is
    `failsafe.db` in the current folder. Stop with Ctrl+C.
    Live lookups use UDP/TCP port 53 to `1.1.1.1`, `8.8.8.8` and `9.9.9.9`; if your network blocks
    that, set `FAILSAFE_NAMESERVERS=system` to use the operating system's resolver.
@@ -396,7 +451,7 @@ python scripts/seed_lookalike.py <domain>    # demo lookalike drift (labelled as
 python -m pytest -q
 ```
 
-448 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
+608 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
 the offline-mode tests replace the resolver, `socket.create_connection` and `socket.getaddrinfo` with
 functions that fail the test if called. `tests/test_simulator.py` blocks `socket.socket` while the
 simulator runs, proving it never opens a connection.
@@ -411,8 +466,11 @@ python -m pytest -q                             # full suite
 
 - `.editorconfig` sets UTF-8, LF line endings (CRLF for `*.ps1`), 4-space Python and 2-space
   HTML/CSS/JS/YAML/JSON/Markdown.
-- Work on one branch per task, merge into `main` with `--no-ff`, then delete the branch. `main` is
-  always the working version; each stable point is tagged `demo-ready-vN`.
+- Work on one branch per task (`<name>/<Tnn>-<short-name>`), open a Draft PR, and Aslan merges it into `main`
+  with `--no-ff`. `main` is always the working version; each stable point is tagged `demo-ready-vN`.
+  The full process (setup, testing standard, `=== REPORT ===`) is in [`FAILSAFE_TEAM_WORKFLOW.md`](FAILSAFE_TEAM_WORKFLOW.md).
+- Optional packages (for example `anthropic` for the Claude AI analyst) are in `requirements-optional.txt`;
+  everything runs and every test passes without them.
 - Parsers of untrusted input (DNS strings, RUA XML, uploads) return a result with an `error` field
   instead of raising; RUA XML is parsed with defusedxml only; tests never touch the network.
 
@@ -431,18 +489,22 @@ python -m pytest -q                             # full suite
 
 ```
 app/                 FastAPI app, NiceGUI dashboard, engines (see the module tour)
+app/automation/      Automation (SOAR): contract, intake, header/content/AI analysers, playbook engine, playbooks/*.json
 app/static/          failsafe.css design system, brand/ (logo, favicons), vendor/ (Chart.js)
 app/templates/       Jinja pages and partials
 docs/ARCHITECTURE.md architecture overview
 docs/DEPLOYMENT.md   deployment paths (offline demo, Docker, systemd)
 docs/brand/          banner, verdict and bucket badges, palette strip
 docs/screenshots/    README screenshots
-fixtures/            offline DNS and lookalike caches, sample RUA reports, holdqueue/ demo .eml
+fixtures/            offline DNS and lookalike caches, sample RUA reports, holdqueue/ and automation/ synthetic .eml
+reports/             one === REPORT === per finished task
+Tasks/               task files per pair (Automation, Brand protection)
 scripts/             demo launcher, report renderer, cache refresh, seed scripts
 tests/               pytest suite (tests/fixtures/: fake DNS answers)
 .env.example         configuration variables with defaults
 Dockerfile           container image (offline demo by default)
-ruff.toml            lint config; requirements-dev.txt adds pytest + ruff
+ruff.toml            lint config; requirements-dev.txt adds pytest + ruff; requirements-optional.txt (e.g. anthropic)
+FAILSAFE_TEAM_WORKFLOW.md  team process: setup, branches, testing standard, reports
 ```
 </details>
 
@@ -524,6 +586,14 @@ Every held message (item 1) and every message an employee reports goes through o
 The verdict thresholds start strict (more messages to the analyst queue) and loosen only as analyst
 decisions show the automatic verdicts are right.
 
+**Status: core built (T10–T15).** *Automation (SOAR)* in the sidebar: intake from an IMAPS quarantine
+mailbox, `.eml` upload or the hold queue; header and content analysers; the optional AI analyst
+(local Ollama or Claude, off by default, capped weight); the playbook engine with scoring rules R1–R8,
+shadow mode, live block/release/review and human override; the workflow map; FP/FN statistics. Details:
+[`docs/AUTOMATION.md`](docs/AUTOMATION.md). In progress with the rest of the team: attachment static
+and sandbox analysis, URL analysis and sender-domain analysis (T21–T24), plus Microsoft Graph and Gmail
+API intake.
+
 ### 3. Playbooks and integrations (SOAR-style)
 
 After triage, each organisation adds its own steps, in the style of
@@ -536,6 +606,10 @@ lookalike, alert) and connects to an existing open-source SOAR (Shuffle itself) 
 workflow engine. A small set of built-in actions covers the common cases (Splunk HEC, generic webhook,
 Slack). Outbound calls keep the existing rules: explicit opt-in, allowlisted destinations, no redirects,
 timeouts, and nothing sent when `FAILSAFE_OFFLINE=1`.
+
+**Status: in part.** Playbooks exist as versioned JSON documents per organisation (see item 2), with
+every step recorded per run and shown on the workflow map. Alert channels (Telegram, webhooks) and
+periodic posture reports are being built in T33.
 
 **Hard-to-read reports.** Aggregate reports that are malformed or come from unusual providers can be
 passed to an established parser or DMARC vendor (`parsedmarc`, dmarcian, Valimail, EasyDMARC) as a

@@ -5,7 +5,6 @@ Offline: fixtures from fixtures/automation/ and small in-memory variants. No DNS
 from __future__ import annotations
 
 import asyncio
-import secrets
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -13,15 +12,16 @@ from httpx import ASGITransport, AsyncClient
 from app import auth, db, main
 from app.automation import contract
 from app.automation.header import HeaderAnalyzer, headers_to_eml
+from tests.appsettings import setting
 from tests.automation_fixtures import BRAND_NAMES, INTERNAL_NAMES, NAMES, ORG_DOMAINS, load
 from tests.conftest import session_password_hash
 
 CTX = contract.AnalysisContext(org_id=0, org_domains=ORG_DOMAINS, brand_names=BRAND_NAMES, internal_names=INTERNAL_NAMES,
                                known_sender_domains={"fabrikam.example", "contoso-logistics.example"})
 
-# Credentials used by these tests are generated per run, so no password-like literal lives in the repository.
-FAKE_PW = secrets.token_urlsafe(16)
-TEST_SECRET_KEY = secrets.token_urlsafe(32)
+# Credentials come from tests/appsettings.test.json (git-ignored), never from the code.
+FAKE_PW = setting("imap_password")
+TEST_SECRET_KEY = setting("secret_key")
 
 
 

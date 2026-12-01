@@ -2672,7 +2672,7 @@ def set_automation_settings(org_id: int, values: dict, user_id: int | None) -> b
     cols = list(AUTOMATION_SETTING_DEFAULTS)
     merged = {k: values.get(k, current[k]) for k in cols}
     params = [org_id] + [int(bool(merged[k])) if k in _BOOL_SETTINGS else merged[k] for k in cols] + [_now(), user_id]
-    sql = (f"INSERT INTO automation_settings (org_id, {', '.join(cols)}, updated_at, updated_by) "
+    sql = (f"INSERT INTO automation_settings (org_id, {', '.join(cols)}, updated_at, updated_by) "  # nosec B608
            f"VALUES ({', '.join('?' * (len(cols) + 3))}) ON CONFLICT(org_id) DO UPDATE SET "
            + ", ".join(f"{c} = excluded.{c}" for c in cols + ["updated_at", "updated_by"]))
     return _execute(sql, tuple(params)) is not None
@@ -2709,6 +2709,8 @@ def add_automation_case(org_id: int, summary: dict, *, source: str, held_message
         return None, "db_error"
 
 
+# SQL below only splices module constants or allow-listed column names into the text; every value is a
+# "?" parameter. Bandit B608 cannot see that, hence the "# nosec B608" markers.
 _CASE_LIST_COLS = ("id, org_id, held_message_id, created_at, updated_at, source, mailbox_ref, status, verdict, score, engine_action, "
                    "shadow, assigned_to, assigned_email, header_from, from_domain, rcpt, rcpt_domain, subject, sha256, "
                    "spf, dkim, dmarc, final_decision, decided_by_email, decided_at, decision_note")
@@ -2717,10 +2719,10 @@ _CASE_LIST_COLS = ("id, org_id, held_message_id, created_at, updated_at, source,
 def list_automation_cases(org_id: int, *, status: str | None = None, limit: int = 200) -> list[dict]:
     _ensure_automation_schema()
     if status:
-        rows = _execute(f"SELECT {_CASE_LIST_COLS} FROM automation_cases WHERE org_id = ? AND status = ? "
+        rows = _execute(f"SELECT {_CASE_LIST_COLS} FROM automation_cases WHERE org_id = ? AND status = ? "  # nosec B608
                         "ORDER BY created_at DESC, id DESC LIMIT ?", (org_id, status, limit), fetch="all")
     else:
-        rows = _execute(f"SELECT {_CASE_LIST_COLS} FROM automation_cases WHERE org_id = ? "
+        rows = _execute(f"SELECT {_CASE_LIST_COLS} FROM automation_cases WHERE org_id = ? "  # nosec B608
                         "ORDER BY created_at DESC, id DESC LIMIT ?", (org_id, limit), fetch="all")
     return [_case_row(r) for r in rows or []]
 
@@ -2737,7 +2739,7 @@ def count_automation_cases(org_id: int) -> dict:
 
 def get_automation_case(org_id: int, case_id: int) -> dict | None:
     _ensure_automation_schema()
-    r = _execute(f"SELECT {_CASE_LIST_COLS}, summary_json, triage_json FROM automation_cases WHERE org_id = ? AND id = ?",
+    r = _execute(f"SELECT {_CASE_LIST_COLS}, summary_json, triage_json FROM automation_cases WHERE org_id = ? AND id = ?",  # nosec B608
                  (org_id, case_id), fetch="one")
     return _case_row(r) if r else None
 
@@ -2782,7 +2784,7 @@ def update_automation_case(org_id: int, case_id: int, **fields) -> bool:
     _ensure_automation_schema()
     try:
         with closing(_connect()) as conn:
-            cur = conn.execute(f"UPDATE automation_cases SET {', '.join(sets)} WHERE org_id = ? AND id = ?", params)
+            cur = conn.execute(f"UPDATE automation_cases SET {', '.join(sets)} WHERE org_id = ? AND id = ?", params)  # nosec B608
             conn.commit()
             return cur.rowcount == 1
     except sqlite3.Error as exc:
@@ -2820,7 +2822,7 @@ def decide_automation_case(org_id: int, case_id: int, *, decision: str, status: 
 
 def case_for_held_message(org_id: int, held_message_id: int) -> dict | None:
     _ensure_automation_schema()
-    r = _execute(f"SELECT {_CASE_LIST_COLS} FROM automation_cases WHERE org_id = ? AND held_message_id = ?",
+    r = _execute(f"SELECT {_CASE_LIST_COLS} FROM automation_cases WHERE org_id = ? AND held_message_id = ?",  # nosec B608
                  (org_id, held_message_id), fetch="one")
     return _case_row(r) if r else None
 
@@ -2840,7 +2842,7 @@ def automation_case_stats(org_id: int, since: str | None = None) -> dict:
     if since:
         where += " AND created_at >= ?"
         params.append(since)
-    rows = _execute(f"SELECT status, engine_action, final_decision FROM automation_cases WHERE {where}",
+    rows = _execute(f"SELECT status, engine_action, final_decision FROM automation_cases WHERE {where}",  # nosec B608
                     tuple(params), fetch="all") or []
     out = {"total": 0, "blocked": 0, "released": 0, "review": 0, "open": 0,
            "engine": {"block": 0, "release": 0, "review": 0}, "human_decided": 0,

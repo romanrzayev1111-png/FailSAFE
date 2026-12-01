@@ -12,6 +12,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app import auth, db, holdqueue, main, rbac, smtp_demo
+from tests.appsettings import setting
 from tests.conftest import session_password_hash
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "holdqueue"
@@ -20,7 +21,7 @@ FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "holdqueue"
 @pytest.fixture(autouse=True)
 def _isolated_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "holdqueue.db"))
-    monkeypatch.setenv("FAILSAFE_SECRET_KEY", "holdqueue-test-secret-key-32bytes")
+    monkeypatch.setenv("FAILSAFE_SECRET_KEY", setting("secret_key"))
     monkeypatch.setenv("FAILSAFE_MONITOR", "0")
     monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
     db.init_db()
