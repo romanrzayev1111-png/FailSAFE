@@ -65,8 +65,8 @@
         </div>
         <div class="table-wrap">
           <table class="qtbl hq-table" id="ac-table">
-            <thead><tr><th>Received</th><th>From</th><th>Subject</th><th>Authentication</th><th>Verdict</th><th>Status</th><th>Analyst</th><th><span class="sr-only">Actions</span></th></tr></thead>
-            <tbody id="ac-rows"><tr><td colspan="8" class="tx-2">Loading…</td></tr></tbody>
+            <thead><tr><th>Received</th><th>From</th><th>Subject</th><th>Authentication</th><th>Verdict · status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody id="ac-rows"><tr><td colspan="6" class="tx-2">Loading…</td></tr></tbody>
           </table>
         </div>
       </section>
@@ -200,6 +200,10 @@
     const d = new Date(ts);
     return isNaN(d) ? ts : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   };
+  const fmtShort = (ts) => {
+    const d = new Date(ts);
+    return !ts || isNaN(d) ? (ts || "—") : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  };
   const RESULT_TONE = { pass: "sage", fail: "coral", softfail: "mustard", neutral: "neutral", none: "neutral", temperror: "mustard", permerror: "coral" };
   const STATUS = { new: ["neutral", "New"], analysing: ["sblue", "Analysing"], review: ["mustard", "Review"], blocked: ["coral", "Blocked"],
                    released: ["sage", "Released"], closed: ["neutral", "Closed"] };
@@ -231,7 +235,7 @@
     if (nav) { nav.textContent = open; nav.classList.toggle("hidden", !open); }
     const rows = data.cases || [];
     $("ac-rows").replaceChildren(...(rows.length ? rows.map(row) : [(() => {
-      const tr = el("tr"); const td = el("td", "tx-2", root.dataset.intake === "1" ? "No cases here." : "Intake is off, so no cases are opened."); td.colSpan = 8; tr.append(td); return tr;
+      const tr = el("tr"); const td = el("td", "tx-2", root.dataset.intake === "1" ? "No cases here." : "Intake is off, so no cases are opened."); td.colSpan = 6; tr.append(td); return tr;
     })()]));
   }
 
@@ -247,24 +251,24 @@
     const tr = el("tr");
     const from = cell("From");
     from.append(el("div", "trunc hq-from", c.header_from || "—"));
-    if (c.from_domain) from.append(el("div", "cap-12 mono", c.from_domain));
+    if (c.from_domain) { const d = el("div", "cap-12 mono trunc hq-from", c.from_domain); d.title = c.from_domain; from.append(d); }
     const auth = cell("Authentication");
-    const ab = el("div", "sup-badges");
-    ab.append(authBadge("DMARC", c.dmarc), authBadge("SPF", c.spf), authBadge("DKIM", c.dkim));
-    auth.append(ab);
-    const v = cell("Verdict");
+    auth.append(authBadge("DMARC", c.dmarc), el("div", "cap-12", `SPF ${c.spf || "none"} · DKIM ${c.dkim || "none"}`));
+    const v = cell("Verdict", "ac-verdict-cell");
     v.append(verdictBadge(c));
-    if (c.engine_action) v.append(el("div", "cap-12", `engine: ${c.engine_action}${c.shadow ? " (shadow)" : ""}`));
-    const st = cell("Status");
+    if (c.engine_action) v.append(el("div", "cap-12", `→ ${c.engine_action}${c.shadow ? " (shadow)" : ""}`));
     const [tone, text] = STATUS[c.status] || ["neutral", c.status];
-    st.append(el("span", "badge " + tone, text));
+    const sb = el("div", "sup-badges"); sb.style.marginTop = "4px";
+    sb.append(el("span", "badge " + tone, text));
+    v.append(sb);
+    if (c.assigned_email) { const a = el("div", "cap-12 trunc ac-who", c.assigned_email); a.title = `Analyst: ${c.assigned_email}`; v.append(a); }
     const act = cell("", "sup-actions");
     const b = el("button", "btn sm", "Open"); b.type = "button";
     b.onclick = () => openDetail(c.id);
     act.append(b);
-    const subj = cell("Subject", "trunc hq-subj", c.subject || "(no subject)");
+    const subj = cell("Subject", "trunc hq-subj ac-subj", c.subject || "(no subject)");
     subj.title = c.subject || "";
-    tr.append(cell("Received", "cap-12", fmt(c.created_at)), from, subj, auth, v, st, cell("Analyst", "cap-12 trunc", c.assigned_email || "—"), act);
+    tr.append(cell("Received", "cap-12 ac-when", fmtShort(c.created_at)), from, subj, auth, v, act);
     return tr;
   }
 
@@ -337,7 +341,9 @@
     renderSignals(t);
     const links = $("acd-links");
     links.replaceChildren();
-    if (window.acCaseLinks) window.acCaseLinks(c, links, el);
+    const wf = el("a", "btn sm", "Workflow map");
+    wf.href = `/automation/workflow?case=${c.id}`;
+    links.append(wf);
     $("acd-history").replaceChildren(...(c.events || []).map((e) => {
       const li = el("li");
       const det = e.detail && Object.keys(e.detail).length ? " · " + Object.entries(e.detail).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ") : "";
@@ -363,6 +369,8 @@
       sel.disabled = final;
     }
     if (!$("ac-detail").open) $("ac-detail").showModal();
+    const anchor = location.hash.startsWith("#analyser-") ? document.getElementById(location.hash.slice(1)) : null;
+    if (anchor) anchor.scrollIntoView({ block: "start" });
   }
   document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
 
