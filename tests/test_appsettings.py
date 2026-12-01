@@ -66,3 +66,19 @@ def test_no_password_like_literals_in_test_code():
                         and not re.search(r"[/<>(){}\=\[]", v)):
                     hits.append(f"{f.name}:{n}")
     assert not hits, hits
+
+
+def test_no_password_values_in_key_value_or_call_form():
+    """Secret scanners flag `"password": "..."`, `password="..."` and `verify_password("...")` whatever the value is
+    (wrong, short or dummy passwords included). Tests take such values from password("<label>") instead."""
+    kv = re.compile(r"""["'](?:password|passwd|pwd|pass|new_password|current_password|confirm_password|secret|api_key)["']\s*:\s*["']""", re.I)
+    kw = re.compile(r"""(?:password|passwd|pwd|new_password|current_password|confirm_password)\s*=\s*["']""", re.I)
+    call = re.compile(r"""(?:verify_password|hash_password|authenticate_user\([^,]+,)\s*\(?\s*["']""")
+    hits = []
+    for f in (ROOT / "tests").glob("*.py"):
+        if f.name == "test_appsettings.py":
+            continue
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if kv.search(line) or kw.search(line) or call.search(line):
+                hits.append(f"{f.name}:{n}: {line.strip()[:90]}")
+    assert not hits, hits
