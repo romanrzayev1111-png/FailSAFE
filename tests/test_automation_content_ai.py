@@ -6,6 +6,7 @@ works with the AI off. Offline: fake providers only; no model, no network.
 from __future__ import annotations
 
 import asyncio
+import secrets
 import json
 
 import pytest
@@ -17,6 +18,11 @@ from app.automation.content import ContentAnalyzer, text_to_eml
 from app.automation.header import HeaderAnalyzer
 from tests.automation_fixtures import BRAND_NAMES, INTERNAL_NAMES, NAMES, ORG_DOMAINS, load
 from tests.conftest import session_password_hash
+
+# Credentials used by these tests are generated per run, so no password-like literal lives in the repository.
+FAKE_PW = secrets.token_urlsafe(16)
+TEST_SECRET_KEY = secrets.token_urlsafe(32)
+
 
 
 def _ctx(svc=None):
@@ -249,7 +255,7 @@ def test_settings_validation_rules():
 @pytest.fixture
 def org_users(tmp_path, monkeypatch):
     monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "content.db"))
-    monkeypatch.setenv("FAILSAFE_SECRET_KEY", "content-test-secret-key-32bytes-x")
+    monkeypatch.setenv("FAILSAFE_SECRET_KEY", TEST_SECRET_KEY)
     monkeypatch.setenv("FAILSAFE_MONITOR", "0")
     db.init_db()
     org = db.create_org("Northwind Traders", "northwind-content")

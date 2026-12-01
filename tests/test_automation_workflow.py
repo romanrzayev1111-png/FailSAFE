@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -9,11 +10,16 @@ from httpx import ASGITransport, AsyncClient
 from app import auth, db, main
 from tests.conftest import session_password_hash
 
+# Credentials used by these tests are generated per run, so no password-like literal lives in the repository.
+FAKE_PW = secrets.token_urlsafe(16)
+TEST_SECRET_KEY = secrets.token_urlsafe(32)
+
+
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "workflow.db"))
-    monkeypatch.setenv("FAILSAFE_SECRET_KEY", "workflow-test-secret-key-32bytes")
+    monkeypatch.setenv("FAILSAFE_SECRET_KEY", TEST_SECRET_KEY)
     monkeypatch.setenv("FAILSAFE_MONITOR", "0")
     db.init_db()
 
