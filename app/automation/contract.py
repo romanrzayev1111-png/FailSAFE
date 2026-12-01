@@ -36,12 +36,15 @@ MAX_URLS = 200
 MAX_EVIDENCE_CHARS = 500
 MAX_EXPLANATION_CHARS = 600
 DEFAULT_TIMEOUT_SECONDS = 10.0
+MAX_TIMEOUT_SECONDS = 120.0           # hard cap for any single analyser run
+MAX_MIME_PARTS = 100                  # leaf + container parts walked per message (nested-archive / bomb guard)
 
 SEVERITIES = ("info", "low", "medium", "high", "critical")
 VERDICTS = ("phishing", "suspicious", "false_positive", "clean")
 ACTIONS = ("block", "release", "review")
 RUN_STATUSES = ("ok", "failed", "timeout", "not_installed", "skipped")
-NOT_ANALYSED = "not_analysed"
+NOT_ANALYSED = "not_analysed"         # the check failed or timed out: never safe, forces review
+NOT_CHECKED = "not_checked"           # an optional check is switched off or unavailable: informational only
 
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _AR_RE = re.compile(r"\b(spf|dkim|dmarc)\s*=\s*([a-z]+)", re.I)
@@ -50,7 +53,9 @@ _AR_HEADER_FROM_RE = re.compile(r"\bheader\.from\s*=\s*([A-Za-z0-9.-]+)", re.I)
 _AR_MAILFROM_RE = re.compile(r"\bsmtp\.mailfrom\s*=\s*([^\s;]+)", re.I)
 _AR_DKIM_D_RE = re.compile(r"\bheader\.(?:d|i)\s*=\s*@?([A-Za-z0-9.-]+)", re.I)
 _DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$")
-_URL_TEXT_RE = re.compile(r"""\b(?:https?://|www\.)[^\s<>"'()\[\]{}]{2,2000}""", re.I)
+_URL_TEXT_RE = re.compile(r"""\b(?:https?://|www\.|mailto:)[^\s<>"'()\[\]{}]{2,2000}""", re.I)
+# Split so this source file never holds the full EICAR string (antivirus would quarantine it).
+_EICAR = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$" + "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
 
 
 def clean_text(value, limit: int = MAX_HEADER_CHARS) -> str:
@@ -178,11 +183,17 @@ class Signal:
         if isinstance(self.evidence, (bytes, bytearray)):          # never carry raw content
             self.evidence = f"<{len(self.evidence)} bytes withheld>"
         self.evidence = clean_text(self.evidence, MAX_EVIDENCE_CHARS)
+        if _EICAR[:20] in self.evidence or "EICAR-STANDARD-ANTIVIRUS" in self.evidence or self.evidence.startswith("MZ\x90"):
+            self.evidence = "<file content withheld: evidence must be metadata such as a name or hash>"
         self.explanation = clean_text(self.explanation, MAX_EXPLANATION_CHARS)
 
     @property
     def not_analysed(self) -> bool:
         return self.name == NOT_ANALYSED
+
+    @property
+    def not_checked(self) -> bool:
+        return self.name == NOT_CHECKED
 
     def to_dict(self) -> dict:
         return {"analyser": self.analyser, "name": self.name, "severity": self.severity,
@@ -200,6 +211,13 @@ def not_analysed(analyser: str, reason: str) -> Signal:
     return Signal(analyser=analyser, name=NOT_ANALYSED, severity="info", score_delta=0, confidence=0.0,
                   evidence=reason, explanation=f"The {analyser} check did not run ({reason}). "
                                                "The message was not checked here, so it is not treated as safe.")
+
+
+def not_checked(analyser: str, reason: str) -> Signal:
+    """An optional check (AI, external feed, sandbox) is switched off or unavailable. Informational, 0 points; it
+    does not force review, but the analyst sees that this part was not checked."""
+    return Signal(analyser=analyser, name=NOT_CHECKED, severity="info", score_delta=0, confidence=0.0,
+                  evidence=reason, explanation=f"The optional {analyser} check was not run ({reason}).")
 
 
 @dataclass
@@ -254,10 +272,21 @@ class TriageResult:
         if self.recommended_action not in ACTIONS:
             raise ValueError(f"recommended_action must be one of {ACTIONS}")
         self.score = max(0, min(100, int(self.score)))
+        if self.verdict == "phishing" and self.recommended_action == "release":
+            raise ValueError("a phishing verdict cannot recommend release")
+        if self.verdict in ("clean", "false_positive") and self.recommended_action == "block":
+            raise ValueError(f"a {self.verdict} verdict cannot recommend block")
+        if self.incomplete and (self.verdict in ("clean", "false_positive") or self.recommended_action == "release"):
+            raise ValueError("an incompletely analysed message (not_analysed signal) cannot be released or called clean")
+
+    @property
+    def incomplete(self) -> bool:
+        return any(s.not_analysed for s in self.signals)
 
     def to_dict(self) -> dict:
         return {"verdict": self.verdict, "score": self.score, "recommended_action": self.recommended_action,
-                "explanation": self.explanation, "error": self.error, "signals": [s.to_dict() for s in self.signals]}
+                "explanation": self.explanation, "error": self.error, "incomplete": self.incomplete,
+                "signals": [s.to_dict() for s in self.signals]}
 
 
 # ---------------------------------------------------------------- running an analyser
@@ -265,7 +294,18 @@ class TriageResult:
 def run_analyzer(analyzer, msg: ParsedMessage, ctx: AnalysisContext, timeout: float | None = None) -> AnalyzerRun:
     """Run one analyser in a daemon thread with a deadline. Never raises; never returns a silent pass."""
     name = clean_text(getattr(analyzer, "name", "") or type(analyzer).__name__, 40)
-    limit = float(timeout or getattr(analyzer, "timeout_seconds", 0) or DEFAULT_TIMEOUT_SECONDS)
+    try:
+        limit = float(timeout or getattr(analyzer, "timeout_seconds", 0) or DEFAULT_TIMEOUT_SECONDS)
+    except (TypeError, ValueError):
+        limit = DEFAULT_TIMEOUT_SECONDS
+    if not 0 < limit < float("inf"):
+        limit = DEFAULT_TIMEOUT_SECONDS
+    limit = min(limit, MAX_TIMEOUT_SECONDS)
+    if not isinstance(msg, ParsedMessage) or (msg.error and not msg.sha256):
+        why = "input is not a parsed message" if not isinstance(msg, ParsedMessage) else f"message could not be parsed: {msg.error}"
+        return AnalyzerRun(name, "failed", 0, [not_analysed(name, why)], "unparseable message")
+    if not callable(getattr(analyzer, "analyze", None)):
+        return AnalyzerRun(name, "failed", 0, [not_analysed(name, "analyser has no analyze()")], "invalid analyser")
     box: dict = {}
 
     def target():
@@ -477,8 +517,13 @@ def parse_message(raw: bytes) -> ParsedMessage:
 
     urls: list[Url] = []
     seen: set = set()
+    walked = 0
     try:
         for part in msg.walk():
+            walked += 1
+            if walked > MAX_MIME_PARTS:
+                pm.error = f"message has more than {MAX_MIME_PARTS} MIME parts; the rest was not read"
+                break
             if part.is_multipart():
                 continue
             disp_kind = (part.get_content_disposition() or "").lower()
@@ -608,3 +653,13 @@ def lookalike_score(domain: str, org_id: int = 0, *, org_domains: list[str] | No
         except Exception as exc:
             return {"score": 0, "closest": "", "reasons": [], "error": f"lookalike_score failed: {type(exc).__name__}"}
     return lookalike_score_stub(domain, org_id, org_domains=org_domains)
+
+
+class StubAnalyzer:
+    """Deterministic analyser for unit and playbook tests: returns the given signals (copies) every time."""
+
+    def __init__(self, name: str = "stub", signals=(), timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS):
+        self.name, self.timeout_seconds, self._signals = name, timeout_seconds, tuple(signals)
+
+    def analyze(self, msg: ParsedMessage, ctx: AnalysisContext) -> list[Signal]:
+        return [Signal(**s.to_dict()) for s in self._signals]
