@@ -244,6 +244,7 @@ def test_planned_pages_how_verdicts_work_reports_settings_and_first_login():
             assert how.status_code == 200
             assert "Why p=quarantine is Protected" in how.text
             assert "Ready for p=reject?" in how.text
+            assert "What each page is for" in how.text and 'href="/hold-queue"' in how.text
             assert not FORBIDDEN.search(how.text)
 
             # Integrations is configuration: only users with settings.manage see it (admins); the rest need domain.view.
