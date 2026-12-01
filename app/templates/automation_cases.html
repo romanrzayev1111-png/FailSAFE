@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Cases — Automation — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=9">
+</head>
+<body>
+{% set active = 'auto-cases' %}
+{% set uperms = user_permissions or [] %}
+{% set can_run = 'automation.run' in uperms %}
+{% set can_manage = 'automation.manage' in uperms %}
+{% set can_decide = 'triage.decide' in uperms %}
+{% set crumb = 'Automation' %}
+{% set crumb_sub = 'Cases' %}
+{% include "_shell_open.html" %}
+
+<main class="fs-page tpl-reading has-tables" id="ac-root"
+      data-can-run="{{ 1 if can_run else 0 }}" data-can-decide="{{ 1 if can_decide else 0 }}"
+      data-intake="{{ 1 if auto_settings.intake_enabled else 0 }}">
+  <div class="tpl-reading-grid">
+    <div class="tpl-reading-main">
+      <div class="page-bar">
+        <div class="page-bar-left">
+          <h1 class="page-title">Cases</h1>
+          <span id="ac-state-badge" class="badge {{ 'sage' if auto_settings.intake_enabled else 'neutral' }}"><span class="dot"></span>{{ 'Intake on' if auto_settings.intake_enabled else 'Intake off' }}</span>
+          <span id="ac-shadow-badge" class="badge {{ 'sblue' if auto_settings.shadow_mode else 'mustard' }}" title="In shadow mode the engine decides and logs, but takes no action">{{ 'Shadow mode' if auto_settings.shadow_mode else 'Live actions' }}</span>
+        </div>
+      </div>
+
+      <section class="panel panel-pad" style="border-left:3px solid var(--sblue);display:flex;flex-direction:column;gap:8px">
+        <div class="panel-head" style="margin-bottom:0">
+          <h2 class="panel-title">Mail that failed SPF, DKIM or DMARC, analysed instead of sent to spam</h2>
+          <span class="cap-12">Inbound only · one case per message</span>
+        </div>
+        <p class="body-14 tx-2" style="margin:0">
+          Your mail gateway routes failing mail to a quarantine mailbox, and FailSafe opens a case for each message. The header, content,
+          attachment, URL and sender-domain checks score it. The result is one of three outcomes: <b>block</b> and keep it as evidence,
+          <b>release</b> it to the original recipient, or send it to <b>review</b>. A person with case-decision rights can always override the engine.
+        </p>
+        {% if not delivery_enabled %}
+        <p class="body-14" style="margin:0;color:var(--mustard-tx)">
+          FailSafe never sends mail. A release moves the original message back to the inbox through the mailbox API. Without a configured
+          mailbox, the release is only recorded.
+        </p>
+        {% endif %}
+      </section>
+
+      <div id="ac-err" class="fs-error hidden" role="alert"></div>
+      <div id="ac-ok" class="fs-ok hidden" role="status"></div>
+
+      <section class="panel panel-pad" style="display:flex;flex-direction:column;gap:10px">
+        <div class="panel-head" style="margin-bottom:0;flex-wrap:wrap;gap:8px">
+          <h2 class="panel-title">Queue</h2>
+          <div class="hq-filters" role="tablist" aria-label="Filter by status">
+            <button type="button" class="btn sm on" data-status="open" role="tab" aria-selected="true">Open <b data-cnt="open">0</b></button>
+            <button type="button" class="btn sm" data-status="review" role="tab" aria-selected="false">Review <b data-cnt="review">0</b></button>
+            <button type="button" class="btn sm" data-status="blocked" role="tab" aria-selected="false">Blocked <b data-cnt="blocked">0</b></button>
+            <button type="button" class="btn sm" data-status="released" role="tab" aria-selected="false">Released <b data-cnt="released">0</b></button>
+            <button type="button" class="btn sm" data-status="all" role="tab" aria-selected="false">All</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="qtbl hq-table" id="ac-table">
+            <thead><tr><th>Received</th><th>From</th><th>Subject</th><th>Authentication</th><th>Verdict</th><th>Status</th><th>Analyst</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody id="ac-rows"><tr><td colspan="8" class="tx-2">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <aside class="tpl-reading-rail no-print" aria-label="Automation facts and actions">
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Key facts</h2></div>
+        <div class="kf-list">
+          <div class="kf-row"><span class="kf-k">Intake</span><span class="kf-v" id="ac-kf-intake">{{ 'On' if auto_settings.intake_enabled else 'Off' }}</span></div>
+          <div class="kf-row"><span class="kf-k">Mode</span><span class="kf-v" id="ac-kf-mode">{{ 'Shadow (decide and log only)' if auto_settings.shadow_mode else 'Live actions' }}</span></div>
+          <div class="kf-row"><span class="kf-k">Quarantine mailbox</span><span class="kf-v mono">{{ (intake.mailbox.user ~ ' · ' ~ intake.mailbox.folder) if intake.mailbox else 'Not configured' }}</span></div>
+          <div class="kf-row"><span class="kf-k">Last poll</span><span class="kf-v">{{ intake.last_poll or '—' }}</span></div>
+        </div>
+      </section>
+
+      {% if can_manage %}
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Settings</h2></div>
+        <form id="ac-settings" style="display:flex;flex-direction:column;gap:10px" autocomplete="off">
+          <label class="fs-check"><input type="checkbox" id="ac-intake" {{ 'checked' if auto_settings.intake_enabled }}> Take in mail that failed SPF, DKIM or DMARC</label>
+          <label class="fs-check"><input type="checkbox" id="ac-shadow" {{ 'checked' if auto_settings.shadow_mode }}> Shadow mode (the engine decides and logs, takes no action)</label>
+          <span class="cap-12">Leave shadow mode on until the false-positive and false-negative rates on the Playbooks page are acceptable.</span>
+          <button type="submit" class="btn primary">Save settings</button>
+        </form>
+      </section>
+      {% endif %}
+
+      {% if can_run %}
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Add mail</h2></div>
+        <form id="ac-upload" style="display:flex;flex-direction:column;gap:8px">
+          <span class="cap-12">Stands in for the gateway feed. Upload raw .eml files, up to {{ max_eml_mb }} MB each. Only mail that failed SPF, DKIM or DMARC and is addressed to a verified domain opens a case.</span>
+          <input id="ac-file" type="file" class="fs-in" accept=".eml,message/rfc822" multiple required>
+          <button type="submit" class="btn" id="ac-up-btn">Open cases</button>
+          <button type="button" class="btn" id="ac-demo">Load demo messages</button>
+          {% if intake.mailbox %}<button type="button" class="btn" id="ac-poll">Check quarantine mailbox now</button>{% endif %}
+        </form>
+        <ul id="ac-up-res" class="hq-up-res"></ul>
+      </section>
+      {% endif %}
+    </aside>
+  </div>
+</main>
+
+<dialog id="ac-detail" class="st-dialog wide" aria-labelledby="acd-title">
+  <div class="st-dlg-body">
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+      <h2 id="acd-title" class="st-dlg-title" style="overflow-wrap:anywhere"></h2>
+      <button type="button" class="btn sm" data-close>Close</button>
+    </div>
+    <div id="acd-badges" class="sup-badges"></div>
+    <div id="acd-verdict" class="ac-verdict hidden"></div>
+    <dl id="acd-facts" class="hq-dl"></dl>
+    <div id="acd-signals-wrap" class="hidden">
+      <div class="cap-12" style="margin-bottom:4px">Findings by analyser</div>
+      <div id="acd-signals" class="ac-signals"></div>
+    </div>
+    <div id="acd-links" class="sup-badges"></div>
+    <details class="st-detail">
+      <summary>History</summary>
+      <ol id="acd-history" class="ac-history"></ol>
+    </details>
+    <details class="st-detail">
+      <summary>All headers</summary>
+      <pre id="acd-headers" class="hq-pre"></pre>
+    </details>
+    <details class="st-detail">
+      <summary>Plain-text preview</summary>
+      <pre id="acd-preview" class="hq-pre"></pre>
+    </details>
+    <div id="acd-decided" class="body-14 tx-2"></div>
+    <div class="st-dlg-foot" style="flex-wrap:wrap">
+      {% if can_run %}
+      <label class="cap-12" for="acd-assign" style="align-self:center">Analyst</label>
+      <select id="acd-assign" class="fs-in" style="max-width:220px"></select>
+      {% endif %}
+      {% if can_decide %}
+      <span id="acd-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto">
+        <button type="button" class="btn" id="acd-review">Send to review</button>
+        <button type="button" class="btn st-danger-solid" id="acd-block">Block…</button>
+        <button type="button" class="btn primary" id="acd-release">Release…</button>
+      </span>
+      {% endif %}
+    </div>
+  </div>
+</dialog>
+
+<dialog id="ac-confirm" class="st-dialog">
+  <form method="dialog" class="st-dlg-body">
+    <h2 id="acc-title" class="st-dlg-title"></h2>
+    <div id="acc-text" class="body-14 tx-2"></div>
+    <div class="fs-field"><label for="acc-note">Reason (kept in the audit log)</label><input id="acc-note" class="fs-in" maxlength="300"></div>
+    <div class="st-dlg-foot">
+      <button value="cancel" class="btn" formnovalidate>Cancel</button>
+      <button value="ok" id="acc-ok" class="btn primary">Confirm</button>
+    </div>
+  </form>
+</dialog>
+
+{% include "_shell_close.html" %}
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const root = $("ac-root");
+  const CAN_RUN = root.dataset.canRun === "1";
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  };
+  async function api(method, url, body, isForm = false) {
+    const opts = { method, headers: { "X-CSRF-Token": csrf() } };
+    if (isForm) opts.body = body;
+    else if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    const r = await fetch(url, opts);
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || j.error) throw new Error((j && j.error) || `Request failed (HTTP ${r.status})`);
+    return j;
+  }
+  function say(msg, isErr = false) {
+    $("ac-err").classList.toggle("hidden", !isErr || !msg);
+    $("ac-ok").classList.toggle("hidden", isErr || !msg);
+    if (msg) (isErr ? $("ac-err") : $("ac-ok")).textContent = msg;
+  }
+  const fmt = (ts) => {
+    if (!ts) return "—";
+    const d = new Date(ts);
+    return isNaN(d) ? ts : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  };
+  const RESULT_TONE = { pass: "sage", fail: "coral", softfail: "mustard", neutral: "neutral", none: "neutral", temperror: "mustard", permerror: "coral" };
+  const STATUS = { new: ["neutral", "New"], analysing: ["sblue", "Analysing"], review: ["mustard", "Review"], blocked: ["coral", "Blocked"],
+                   released: ["sage", "Released"], closed: ["neutral", "Closed"] };
+  const VERDICT = { phishing: ["coral", "Phishing"], suspicious: ["mustard", "Suspicious"], false_positive: ["sage", "False positive"], clean: ["sage", "Clean"] };
+  const SEV = { critical: "coral", high: "orange", medium: "mustard", low: "sblue", info: "neutral" };
+  const ACTION = { block: "block", release: "release", review: "review" };
+  const authBadge = (k, v) => el("span", "badge " + (RESULT_TONE[v] || "neutral"), `${k} ${v || "none"}`);
+
+  let filter = "open";
+  document.querySelectorAll(".hq-filters [data-status]").forEach((b) => b.addEventListener("click", () => {
+    filter = b.dataset.status;
+    document.querySelectorAll(".hq-filters [data-status]").forEach((x) => {
+      x.classList.toggle("on", x === b); x.setAttribute("aria-selected", x === b ? "true" : "false");
+    });
+    load();
+  }));
+
+  async function load() {
+    let data;
+    try { data = await api("GET", `/api/automation/cases?status=${encodeURIComponent(filter)}`); }
+    catch (e) { say(e.message, true); return; }
+    const c = data.counts || {};
+    const open = (c.new || 0) + (c.analysing || 0) + (c.review || 0);
+    for (const [k, v] of Object.entries({ ...c, open })) {
+      const b = document.querySelector(`[data-cnt="${k}"]`);
+      if (b) b.textContent = v;
+    }
+    const nav = $("nav-cnt-cases");
+    if (nav) { nav.textContent = open; nav.classList.toggle("hidden", !open); }
+    const rows = data.cases || [];
+    $("ac-rows").replaceChildren(...(rows.length ? rows.map(row) : [(() => {
+      const tr = el("tr"); const td = el("td", "tx-2", root.dataset.intake === "1" ? "No cases here." : "Intake is off, so no cases are opened."); td.colSpan = 8; tr.append(td); return tr;
+    })()]));
+  }
+
+  function cell(label, cls, text) { const td = el("td", cls, text); td.dataset.label = label; return td; }
+
+  function verdictBadge(c) {
+    if (!c.verdict) return el("span", "badge neutral", "Not triaged");
+    const [tone, text] = VERDICT[c.verdict] || ["neutral", c.verdict];
+    return el("span", "badge " + tone, `${text}${c.score != null ? " · " + c.score : ""}`);
+  }
+
+  function row(c) {
+    const tr = el("tr");
+    const from = cell("From");
+    from.append(el("div", "trunc hq-from", c.header_from || "—"));
+    if (c.from_domain) from.append(el("div", "cap-12 mono", c.from_domain));
+    const auth = cell("Authentication");
+    const ab = el("div", "sup-badges");
+    ab.append(authBadge("DMARC", c.dmarc), authBadge("SPF", c.spf), authBadge("DKIM", c.dkim));
+    auth.append(ab);
+    const v = cell("Verdict");
+    v.append(verdictBadge(c));
+    if (c.engine_action) v.append(el("div", "cap-12", `engine: ${c.engine_action}${c.shadow ? " (shadow)" : ""}`));
+    const st = cell("Status");
+    const [tone, text] = STATUS[c.status] || ["neutral", c.status];
+    st.append(el("span", "badge " + tone, text));
+    const act = cell("", "sup-actions");
+    const b = el("button", "btn sm", "Open"); b.type = "button";
+    b.onclick = () => openDetail(c.id);
+    act.append(b);
+    const subj = cell("Subject", "trunc hq-subj", c.subject || "(no subject)");
+    subj.title = c.subject || "";
+    tr.append(cell("Received", "cap-12", fmt(c.created_at)), from, subj, auth, v, st, cell("Analyst", "cap-12 trunc", c.assigned_email || "—"), act);
+    return tr;
+  }
+
+  function dt(dl, k, v, mono = false) {
+    dl.append(el("dt", "", k));
+    dl.append(el("dd", mono ? "mono" : "", v || "—"));
+  }
+
+  function renderSignals(triage) {
+    const wrap = $("acd-signals-wrap");
+    const box = $("acd-signals");
+    const sigs = (triage && triage.signals) || [];
+    wrap.classList.toggle("hidden", !sigs.length);
+    const groups = {};
+    for (const s of sigs) (groups[s.analyser] = groups[s.analyser] || []).push(s);
+    box.replaceChildren(...Object.entries(groups).map(([name, list]) => {
+      const sec = el("section", "ac-sig-group");
+      sec.id = `analyser-${name}`;
+      const head = el("div", "ac-sig-head");
+      const pts = list.reduce((a, s) => a + (s.score_delta || 0), 0);
+      head.append(el("b", "", name), el("span", "cap-12", `${pts >= 0 ? "+" : ""}${pts} points`));
+      sec.append(head);
+      const ul = el("ul", "ac-sig-list");
+      for (const s of list) {
+        const li = el("li");
+        const top = el("div", "ac-sig-top");
+        top.append(el("span", "badge " + (SEV[s.severity] || "neutral"), s.name === "not_analysed" ? "not analysed" : s.severity),
+                   el("span", "mono", s.name), el("span", "cap-12", `${s.score_delta >= 0 ? "+" : ""}${s.score_delta} · confidence ${Math.round((s.confidence || 0) * 100)}%`));
+        li.append(top, el("div", "body-14", s.explanation));
+        if (s.evidence) li.append(el("div", "cap-12 mono ac-evidence", s.evidence));
+        ul.append(li);
+      }
+      sec.append(ul);
+      return sec;
+    }));
+  }
+
+  let current = null;
+  let assignees = null;
+  async function openDetail(id) {
+    let data;
+    try { data = await api("GET", `/api/automation/cases/${id}`); } catch (e) { say(e.message, true); return; }
+    const c = data.case;
+    current = c;
+    $("acd-title").textContent = `#${c.id} · ${c.subject || "(no subject)"}`;
+    const [tone, text] = STATUS[c.status] || ["neutral", c.status];
+    $("acd-badges").replaceChildren(el("span", "badge " + tone, text), verdictBadge(c),
+      authBadge("DMARC", c.dmarc), authBadge("SPF", c.spf), authBadge("DKIM", c.dkim));
+    const vbox = $("acd-verdict");
+    const t = c.triage;
+    vbox.classList.toggle("hidden", !t);
+    if (t) {
+      vbox.replaceChildren(el("b", "", `Engine recommends: ${ACTION[t.recommended_action] || t.recommended_action}${c.shadow ? " (shadow mode: no action taken)" : ""}`),
+                           el("p", "body-14", t.explanation));
+    }
+    const dl = $("acd-facts");
+    dl.replaceChildren();
+    const s = c.summary || {};
+    dt(dl, "From (header)", c.header_from);
+    dt(dl, "From domain", c.from_domain, true);
+    dt(dl, "Envelope sender", s.return_path, true);
+    dt(dl, "Reply-To", (s.reply_to || []).join(", "), true);
+    dt(dl, "Recipient", c.rcpt, true);
+    dt(dl, "Source", c.source);
+    dt(dl, "Received hops", String(s.received_hops ?? "—"));
+    dt(dl, "Attachments", (s.attachments || []).map((a) => `${a.filename} (${a.declared_type}, ${Math.ceil(a.size / 1024)} KB)`).join("; "));
+    dt(dl, "URLs", String(s.url_count ?? 0));
+    dt(dl, "SHA-256", c.sha256, true);
+    if (c.evidence_expires_at) dt(dl, "Stored until", fmt(c.evidence_expires_at));
+    renderSignals(t);
+    const links = $("acd-links");
+    links.replaceChildren();
+    if (window.acCaseLinks) window.acCaseLinks(c, links, el);
+    $("acd-history").replaceChildren(...(c.events || []).map((e) => {
+      const li = el("li");
+      const det = e.detail && Object.keys(e.detail).length ? " · " + Object.entries(e.detail).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ") : "";
+      li.append(el("span", "cap-12", fmt(e.at) + " "), el("b", "", e.kind), document.createTextNode(` ${e.actor_email ? "by " + e.actor_email : ""}${det}`));
+      return li;
+    }));
+    $("acd-headers").textContent = (c.headers || []).map(([k, v]) => `${k}: ${v}`).join("\n") || "Raw message no longer stored.";
+    $("acd-preview").textContent = c.preview || "(no plain-text part)";
+    $("acd-decided").textContent = c.decided_at
+      ? `Decision: ${c.final_decision} by ${c.decided_by_email || "unknown"} on ${fmt(c.decided_at)}${c.decision_note ? " · " + c.decision_note : ""}`
+      : "";
+    const final = ["blocked", "released", "closed"].includes(c.status);
+    if ($("acd-actions")) $("acd-actions").classList.toggle("hidden", final);
+    if ($("acd-assign")) {
+      if (!assignees) {
+        try { assignees = (await api("GET", "/api/automation/assignees")).users; } catch (_) { assignees = []; }
+      }
+      const sel = $("acd-assign");
+      sel.replaceChildren(el("option", "", "Unassigned"), ...assignees.map((u) => { const o = el("option", "", u.email); o.value = String(u.id); return o; }));
+      sel.firstChild.value = "";
+      sel.value = c.assigned_to ? String(c.assigned_to) : "";
+      sel.disabled = final;
+    }
+    if (!$("ac-detail").open) $("ac-detail").showModal();
+  }
+  document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+
+  if ($("acd-assign")) {
+    $("acd-assign").addEventListener("change", async (ev) => {
+      if (!current) return;
+      const v = ev.target.value;
+      try { await api("POST", `/api/automation/cases/${current.id}/assign`, { user_id: v ? Number(v) : null }); openDetail(current.id); load(); }
+      catch (e) { say(e.message, true); }
+    });
+  }
+
+  function confirmDialog(title, lines, okLabel, danger) {
+    const d = $("ac-confirm");
+    $("acc-title").textContent = title;
+    $("acc-text").replaceChildren(...lines.map((t) => el("p", "", t)));
+    $("acc-ok").textContent = okLabel;
+    $("acc-ok").className = "btn " + (danger ? "st-danger-solid" : "primary");
+    $("acc-note").value = "";
+    d.returnValue = "";
+    d.showModal();
+    return new Promise((res) => d.addEventListener("close", () => res(d.returnValue === "ok" ? $("acc-note").value.trim() : null), { once: true }));
+  }
+
+  async function decide(decision) {
+    if (!current) return;
+    const c = current;
+    const texts = {
+      block: ["Block this message?", [`It will not reach ${c.rcpt}. The message is kept as evidence.`, "Blocking overrides the engine and is recorded in the audit log."], "Block", true],
+      release: ["Release to the original recipient?", [`It can go only to ${c.rcpt}.`, `It failed authentication for ${c.from_domain || "its sender domain"}. Release it only if you know the sender and the message is expected.`], "Release", false],
+      review: ["Send to human review?", ["The case stays open in the Review list."], "Send to review", false],
+    }[decision];
+    const note = await confirmDialog(texts[0], texts[1], texts[2], texts[3]);
+    if (note === null) return;
+    try {
+      const res = await api("POST", `/api/automation/cases/${c.id}/decide`, { decision, note });
+      say(res.notice || `Case #${c.id}: ${decision} recorded.`);
+      openDetail(c.id);
+    } catch (e) { say(e.message, true); }
+    load();
+  }
+  if ($("acd-block")) $("acd-block").onclick = () => decide("block");
+  if ($("acd-release")) $("acd-release").onclick = () => decide("release");
+  if ($("acd-review")) $("acd-review").onclick = () => decide("review");
+
+  function showResults(res) {
+    $("ac-up-res").replaceChildren(...(res.results || []).map((r) => {
+      const li = el("li", r.status === "created" ? "" : "tx-2");
+      li.append(el("span", "mono", r.file), document.createTextNode(r.status === "created" ? ` · case #${r.id}` : ` · ${r.status}: ${r.error}`));
+      return li;
+    }));
+    say(`${res.created} case${res.created === 1 ? "" : "s"} opened.`);
+    load();
+  }
+  if (CAN_RUN && $("ac-upload")) {
+    $("ac-upload").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData();
+      for (const f of $("ac-file").files) fd.append("file", f);
+      $("ac-up-btn").disabled = true;
+      try { showResults(await api("POST", "/api/automation/cases/ingest", fd, true)); $("ac-file").value = ""; }
+      catch (e) { say(e.message, true); }
+      $("ac-up-btn").disabled = false;
+    });
+    $("ac-demo").onclick = async () => {
+      $("ac-demo").disabled = true;
+      try { showResults(await api("POST", "/api/automation/cases/demo")); } catch (e) { say(e.message, true); }
+      $("ac-demo").disabled = false;
+    };
+    if ($("ac-poll")) $("ac-poll").onclick = async () => {
+      $("ac-poll").disabled = true;
+      try { const r = await api("POST", "/api/automation/intake/poll"); showResults(r); } catch (e) { say(e.message, true); }
+      $("ac-poll").disabled = false;
+    };
+  }
+
+  if ($("ac-settings")) {
+    $("ac-settings").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const shadow = $("ac-shadow").checked;
+      if (!shadow) {
+        const ok = await confirmDialog("Turn on live actions?",
+          ["The engine will block and release mail on its own. People with case-decision rights can still override every decision.",
+           "Do this only after the false-positive and false-negative rates on the Playbooks page are acceptable."], "Turn on live actions", true);
+        if (ok === null) { $("ac-shadow").checked = true; return; }
+      }
+      try {
+        const res = await api("PUT", "/api/automation/settings", { intake_enabled: $("ac-intake").checked, shadow_mode: shadow });
+        const s = res.settings;
+        root.dataset.intake = s.intake_enabled ? "1" : "0";
+        $("ac-state-badge").className = "badge " + (s.intake_enabled ? "sage" : "neutral");
+        $("ac-state-badge").replaceChildren(el("span", "dot"), document.createTextNode(s.intake_enabled ? "Intake on" : "Intake off"));
+        $("ac-shadow-badge").className = "badge " + (s.shadow_mode ? "sblue" : "mustard");
+        $("ac-shadow-badge").textContent = s.shadow_mode ? "Shadow mode" : "Live actions";
+        $("ac-kf-intake").textContent = s.intake_enabled ? "On" : "Off";
+        $("ac-kf-mode").textContent = s.shadow_mode ? "Shadow (decide and log only)" : "Live actions";
+        say("Automation settings saved.");
+        load();
+      } catch (e) { say(e.message, true); }
+    });
+  }
+
+  const deep = new URLSearchParams(location.search).get("case");
+  load();
+  if (deep && /^\d+$/.test(deep)) openDetail(Number(deep));
+})();
+</script>
+</body>
+</html>

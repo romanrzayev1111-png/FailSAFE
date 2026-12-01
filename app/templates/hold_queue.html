@@ -135,6 +135,9 @@
       <pre id="hqd-preview" class="hq-pre"></pre>
     </details>
     <div id="hqd-decided" class="body-14 tx-2"></div>
+    {% if 'automation.run' in uperms %}
+    <div class="st-dlg-foot" id="hqd-auto-wrap"><button type="button" class="btn" id="hqd-auto">Open as Automation case</button></div>
+    {% endif %}
     {% if can_manage %}
     <div id="hqd-actions" class="st-dlg-foot hidden">
       <button type="button" class="btn st-danger-solid" id="hqd-discard">Discard</button>
@@ -290,6 +293,7 @@
       ? `${STATUS[m.status]?.[1] || m.status} by ${m.decided_by_email || "unknown"} on ${fmt(m.decided_at)}${m.decision_note ? " · " + m.decision_note : ""}`
       : "";
     if ($("hqd-actions")) $("hqd-actions").classList.toggle("hidden", m.status !== "held");
+    if ($("hqd-auto-wrap")) $("hqd-auto-wrap").classList.toggle("hidden", m.status !== "held" || !m.has_raw);
     $("hq-detail").showModal();
   }
   document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
@@ -326,6 +330,13 @@
     } catch (e) { $("hq-detail").close(); say(e.message, true); }
     load();
   }
+  if ($("hqd-auto")) $("hqd-auto").onclick = async () => {
+    if (!current) return;
+    try {
+      const res = await api("POST", `/api/automation/cases/from-held/${current.id}`);
+      window.location.href = `/automation/cases?case=${res.id}`;
+    } catch (e) { $("hq-detail").close(); say(e.message, true); }
+  };
   if ($("hqd-release")) $("hqd-release").onclick = () => decide("release");
   if ($("hqd-discard")) $("hqd-discard").onclick = () => decide("discard");
 

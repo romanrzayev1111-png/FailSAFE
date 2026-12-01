@@ -86,6 +86,21 @@
     </div>
     {% endif %}
 
+    {% if 'automation.view' in uperms or 'analysis.submit' in uperms %}
+    {% set open_cases = nc.get('open_cases', 0) %}
+    <nav class="fs-sb-group" aria-label="Automation (SOAR)">
+      <div class="fs-sb-head">Automation (SOAR)</div>
+      {% if 'automation.view' in uperms %}
+      <a href="/automation/cases" class="fs-nav-item{{ ' on' if active == 'auto-cases' }}" title="{{ open_cases ~ ' open case' ~ ('' if open_cases == 1 else 's') if open_cases else 'Inbound mail that failed SPF, DKIM or DMARC' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M12 7v3"/></svg>
+        <span class="fs-nav-lbl">Cases</span>
+        <span id="nav-cnt-cases" class="fs-nav-cnt alert{{ ' hidden' if not open_cases }}">{{ open_cases }}</span>
+      </a>
+      {% endif %}
+      {# AUTOMATION-NAV: later tabs (header, content, playbooks, workflow map) are added below this line #}
+    </nav>
+    {% endif %}
+
     <nav class="fs-sb-group" aria-label="Planned modules">
       <div class="fs-sb-head">Planned</div>
       <a href="/planned/email-analysis" class="fs-nav-item{{ ' on' if active == 'email-analysis' }}">
@@ -108,12 +123,6 @@
       <a href="/planned/integrations" class="fs-nav-item{{ ' on' if active == 'integrations' }}">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
         <span class="fs-nav-lbl">Integrations</span>
-      </a>
-      {% endif %}
-      {% if 'automation.view' in uperms %}
-      <a href="/planned/automation" class="fs-nav-item{{ ' on' if active == 'automation' }}">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
-        <span class="fs-nav-lbl">Automation</span>
       </a>
       {% endif %}
     </nav>

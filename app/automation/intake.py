@@ -1,0 +1,203 @@
+"""Mail intake (T11): inbound mail that failed SPF, DKIM or DMARC enters Automation as a case.
+
+Sources
+  upload / demo   an analyst uploads raw .eml (stands in for the gateway feed in the demo)
+  holdqueue       an existing hold-queue message is opened as a case (the hold queue stores the raw mail)
+  imap            a dedicated quarantine mailbox that the mail gateway routes failing mail to, polled over IMAPS
+
+Credentials come only from the environment (FAILSAFE_INTAKE_IMAP_*); nothing is stored in the database.
+Microsoft Graph, the Gmail API and an SMTP relay / milter are later options behind the same Mailbox protocol
+(docs/AUTOMATION.md). Nothing here sends mail; release (T14) moves the original message inside the mailbox.
+"""
+from __future__ import annotations
+
+import imaplib
+import os
+import re
+import ssl
+from dataclasses import dataclass
+from typing import Protocol
+
+from app.automation.contract import MAX_MESSAGE_BYTES, ParsedMessage, parse_message
+
+IMAP_TIMEOUT_SECONDS = 20
+MAX_FETCH_PER_POLL = 25
+_UID_RE = re.compile(r"^\d{1,12}$")
+
+
+def intake_decision(pm: ParsedMessage) -> str | None:
+    """None when the message belongs in Automation, else the reason it does not."""
+    if pm.error and not pm.sha256:
+        return pm.error
+    if not pm.auth_failed():
+        a = pm.auth or {}
+        return (f"SPF {a.get('spf', 'none')}, DKIM {a.get('dkim', 'none')}, DMARC {a.get('dmarc', 'none')}: only mail that "
+                "failed SPF, DKIM or DMARC enters Automation; deliver it normally")
+    if not pm.rcpt_domain:
+        return "no recipient address found (Delivered-To, X-Original-To or To)"
+    return None
+
+
+def held_message_fields(pm: ParsedMessage) -> dict:
+    """The dict db.add_held_message() stores, built from the contract parser (one parser for automation)."""
+    return {
+        "rcpt": pm.rcpt, "rcpt_domain": pm.rcpt_domain, "header_from": pm.from_header, "from_domain": pm.from_domain,
+        "envelope_from": pm.return_path, "subject": pm.subject, "message_id": pm.message_id, "sent_date": pm.date,
+        "spf": pm.auth.get("spf", "none"), "dkim": pm.auth.get("dkim", "none"), "dmarc": pm.auth.get("dmarc", "none"),
+        "dmarc_policy": pm.auth.get("dmarc_policy", ""), "auth_results": pm.auth_results_raw, "size_bytes": pm.size,
+        "sha256": pm.sha256,
+        "attachments": [{"filename": a.filename, "content_type": a.declared_type, "size_bytes": a.size, "sha256": a.sha256}
+                        for a in pm.attachments],
+        "preview": (pm.body_text or "")[:4000],
+    }
+
+
+# ---------------------------------------------------------------- mailbox sources
+
+@dataclass
+class MailboxMessage:
+    ref: str          # mailbox-specific id (IMAP UID)
+    raw: bytes
+
+
+class Mailbox(Protocol):
+    name: str
+
+    def fetch_new(self, limit: int = MAX_FETCH_PER_POLL) -> list[MailboxMessage]: ...
+
+    def mark_processed(self, ref: str) -> None: ...
+
+    def release(self, ref: str) -> str | None: ...
+
+
+@dataclass
+class ImapConfig:
+    host: str
+    user: str
+    password: str
+    port: int = 993
+    folder: str = "FailSafe-Quarantine"
+    release_folder: str = "INBOX"
+    org_id: int = 1
+    poll_seconds: int = 60
+
+    @classmethod
+    def from_env(cls, env=None) -> "ImapConfig | None":
+        """None unless host, user and password are all set. Credentials never come from the database or the UI."""
+        env = os.environ if env is None else env
+        host, user, pw = (env.get("FAILSAFE_INTAKE_IMAP_HOST", "").strip(), env.get("FAILSAFE_INTAKE_IMAP_USER", "").strip(),
+                          env.get("FAILSAFE_INTAKE_IMAP_PASSWORD", ""))
+        if not (host and user and pw):
+            return None
+
+        def num(key, default, lo, hi):
+            try:
+                return max(lo, min(hi, int(env.get(key, default))))
+            except (TypeError, ValueError):
+                return default
+        return cls(host=host, user=user, password=pw, port=num("FAILSAFE_INTAKE_IMAP_PORT", 993, 1, 65535),
+                   folder=env.get("FAILSAFE_INTAKE_IMAP_FOLDER", "FailSafe-Quarantine") or "FailSafe-Quarantine",
+                   release_folder=env.get("FAILSAFE_INTAKE_IMAP_RELEASE_FOLDER", "INBOX") or "INBOX",
+                   org_id=num("FAILSAFE_INTAKE_ORG_ID", 1, 1, 10**9), poll_seconds=num("FAILSAFE_INTAKE_POLL_SECONDS", 60, 15, 86400))
+
+    def describe(self) -> dict:
+        """Safe to show: never includes the password."""
+        return {"source": "imap", "host": self.host, "port": self.port, "user": self.user, "folder": self.folder,
+                "org_id": self.org_id, "poll_seconds": self.poll_seconds}
+
+
+class ImapMailbox:
+    """IMAPS (TLS, certificate verified) client for the quarantine mailbox. `factory` is injectable for tests."""
+    name = "imap"
+
+    def __init__(self, cfg: ImapConfig, factory=None):
+        self.cfg = cfg
+        self._factory = factory or (lambda: imaplib.IMAP4_SSL(cfg.host, cfg.port, ssl_context=ssl.create_default_context(),
+                                                              timeout=IMAP_TIMEOUT_SECONDS))
+
+    def _session(self, folder: str):
+        conn = self._factory()
+        conn.login(self.cfg.user, self.cfg.password)
+        typ, _ = conn.select(_quote(folder))
+        if typ != "OK":
+            conn.logout()
+            raise RuntimeError(f"folder {folder!r} not found")
+        return conn
+
+    def fetch_new(self, limit: int = MAX_FETCH_PER_POLL) -> list[MailboxMessage]:
+        conn = self._session(self.cfg.folder)
+        try:
+            typ, data = conn.uid("SEARCH", None, "UNSEEN")
+            if typ != "OK":
+                return []
+            uids = [u.decode() for u in (data[0] or b"").split() if _UID_RE.match(u.decode())][:limit]
+            out = []
+            for uid in uids:
+                typ, parts = conn.uid("FETCH", uid, "(BODY.PEEK[] RFC822.SIZE)")
+                if typ != "OK":
+                    continue
+                raw = next((p[1] for p in parts or [] if isinstance(p, tuple) and len(p) > 1), b"")
+                if raw and len(raw) <= MAX_MESSAGE_BYTES:
+                    out.append(MailboxMessage(ref=uid, raw=bytes(raw)))
+            return out
+        finally:
+            _close(conn)
+
+    def mark_processed(self, ref: str) -> None:
+        """Flag as seen so the next poll does not take it again. The message stays in the quarantine folder."""
+        if not _UID_RE.match(ref or ""):
+            return
+        conn = self._session(self.cfg.folder)
+        try:
+            conn.uid("STORE", ref, "+FLAGS", "(\\Seen)")
+        finally:
+            _close(conn)
+
+    def release(self, ref: str) -> str | None:
+        """Move the ORIGINAL message to the recipient's inbox folder (COPY + delete). Never a new SMTP send.
+        Returns None on success, else an error."""
+        if not _UID_RE.match(ref or ""):
+            return "invalid mailbox reference"
+        try:
+            conn = self._session(self.cfg.folder)
+        except Exception as exc:
+            return f"mailbox unavailable: {type(exc).__name__}"
+        try:
+            typ, _ = conn.uid("COPY", ref, _quote(self.cfg.release_folder))
+            if typ != "OK":
+                return "copy to the inbox folder failed"
+            conn.uid("STORE", ref, "+FLAGS", "(\\Deleted)")
+            conn.expunge()
+            return None
+        except Exception as exc:
+            return f"release failed: {type(exc).__name__}"
+        finally:
+            _close(conn)
+
+
+def _quote(folder: str) -> str:
+    return '"' + folder.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _close(conn) -> None:
+    try:
+        conn.logout()
+    except Exception:
+        pass
+
+
+def configured_mailbox() -> ImapMailbox | None:
+    cfg = ImapConfig.from_env()
+    return ImapMailbox(cfg) if cfg else None
+
+
+def fetch_from(mailbox) -> tuple[list[MailboxMessage], str | None]:
+    """Fetch new messages, never raising. Returns (messages, error)."""
+    try:
+        return mailbox.fetch_new(), None
+    except Exception as exc:
+        return [], f"mailbox unavailable: {type(exc).__name__}"
+
+
+__all__ = ["ImapConfig", "ImapMailbox", "Mailbox", "MailboxMessage", "configured_mailbox", "fetch_from",
+           "held_message_fields", "intake_decision", "parse_message"]
