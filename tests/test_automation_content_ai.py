@@ -98,14 +98,14 @@ def _ok(verdict="phishing", confidence=0.9, evidence=("wire transfer",), explana
 def test_ai_off_by_default_and_external_needs_approval():
     pm = contract.parse_message(load("display_name_spoof"))
     off = ai.AIService.for_org(1, db.AUTOMATION_SETTING_DEFAULTS)
-    assert not off.enabled and off.assess(pm).name == "ai_off"
+    assert not off.enabled and off.assess(pm).name == "not_checked"
     ext = FakeProvider(_ok())
     ext.external = True
     unapproved = _svc(ext, ai_provider="anthropic", ai_approved=False)
-    assert not unapproved.enabled and unapproved.assess(pm).name == "ai_off" and ext.prompts == []
+    assert not unapproved.enabled and unapproved.assess(pm).name == "not_checked" and ext.prompts == []
     assert _svc(ext, ai_provider="anthropic", ai_approved=True).enabled
     run = contract.run_analyzer(ai.AIAnalyzer(), pm, _ctx(None))
-    assert run.status == "ok" and run.signals[0].name == "ai_off" and run.signals[0].score_delta == 0
+    assert run.status == "ok" and run.signals[0].name == "not_checked" and run.signals[0].score_delta == 0
 
 
 def test_valid_output_becomes_one_capped_signal_with_cited_evidence_and_hashes():
@@ -282,7 +282,7 @@ def test_content_tab_with_ai_off_then_on(org_users, monkeypatch):
             assert page.status_code == 200 and 'href="/automation/analyse/content"' in page.text
             r = (await eng.post("/api/automation/analyse/content", json={"text": "Please confirm your password today."})).json()
             names = {s["name"] for run in r["runs"] for s in run["signals"]}
-            assert {"credential_request", "urgency", "ai_off"} <= names and r["ai"] == "off"
+            assert {"credential_request", "urgency", "not_checked"} <= names and r["ai"] == "off"
             assert prov.prompts == []
             bad = await eng.put("/api/automation/settings", json={"ai_provider": "anthropic"})
             assert bad.status_code == 400 and "approved" in bad.json()["error"]

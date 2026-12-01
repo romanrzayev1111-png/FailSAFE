@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Protocol
 
-from app.automation.contract import AnalysisContext, ParsedMessage, Signal, clean_text, not_analysed
+from app.automation.contract import AnalysisContext, ParsedMessage, Signal, clean_text, not_analysed, not_checked
 
 NAME = "ai"
 PROVIDERS = ("off", "ollama", "anthropic")
@@ -277,8 +277,8 @@ class AIService:
         pname = getattr(self.provider, "name", "off")
         if not self.enabled:
             self.calls.append(AICall(pname, model, "", "", 0, "off"))
-            return Signal(NAME, "ai_off", "info", 0, 0.0, "",
-                          "The AI analyst is off for this organisation (or the external provider is not approved for mail content).")
+            return not_checked(NAME, "the AI analyst is off for this organisation, or its external provider is not "
+                                     "approved for mail content")
         today = today or datetime.now(timezone.utc).strftime("%Y-%m-%d")
         if not _take_quota(self.org_id, int(self.settings.get("ai_daily_limit") or 200), today):
             self.calls.append(AICall(pname, model, "", "", 0, "quota"))
@@ -321,7 +321,7 @@ class AIAnalyzer:
     def analyze(self, msg: ParsedMessage, ctx: AnalysisContext) -> list[Signal]:
         svc = ctx.ai
         if not isinstance(svc, AIService):
-            return [Signal(NAME, "ai_off", "info", 0, 0.0, "", "The AI analyst is off for this organisation.")]
+            return [not_checked(NAME, "the AI analyst is off for this organisation")]
         return [svc.assess(msg)]
 
 
