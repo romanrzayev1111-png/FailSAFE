@@ -5,7 +5,6 @@ Offline: no DNS, no IMAP server, no model, no SMTP.
 from __future__ import annotations
 
 import asyncio
-import secrets
 import copy
 import secrets
 import time
