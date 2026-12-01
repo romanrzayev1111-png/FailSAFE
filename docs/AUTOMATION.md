@@ -92,13 +92,14 @@ steps:   parse → analyse (analysers in parallel, timeout_seconds, retries) →
 | R2 | score ≥ block and still ≥ block without the AI | phishing · block |
 | R3 | score ≥ block only because of the AI | suspicious · review |
 | R4 | score ≥ review | suspicious · review |
-| R5 | an installed analyser failed or timed out | suspicious · review |
+| R5 | an analyser failed, timed out or reported "not analysed" | suspicious · review |
 | R6 | below review only because of the AI | suspicious · review |
 | R7 | the message passed SPF, DKIM and DMARC | clean · release |
 | R8 | anything else | false positive · release |
 
-An analyser that is not installed yet (Pair B) or the AI when it is off is shown as *not installed* /
-*skipped* and does not force review. An installed analyser that crashes or times out always does (R5).
+An analyser that is not installed yet (Pair B), or the AI when it is off, is shown as *not installed* /
+*not checked* and does not force review. An analyser that crashes, times out or reports `not_analysed`
+always does (R5).
 
 **Actions.**
 - **Shadow mode (default):** the engine decides and logs; no action; the case waits in *Review*.

@@ -63,7 +63,7 @@
               <tr><td class="mono">R2</td><td>Score ≥ {{ th.block }}, and still ≥ {{ th.block }} without the AI</td><td><span class="badge coral">phishing · block</span></td></tr>
               <tr><td class="mono">R3</td><td>Score ≥ {{ th.block }} only because of the AI</td><td><span class="badge mustard">suspicious · review</span></td></tr>
               <tr><td class="mono">R4</td><td>Score ≥ {{ th.review }}</td><td><span class="badge mustard">suspicious · review</span></td></tr>
-              <tr><td class="mono">R5</td><td>A check failed or timed out</td><td><span class="badge mustard">suspicious · review</span></td></tr>
+              <tr><td class="mono">R5</td><td>A check failed, timed out or could not analyse the message</td><td><span class="badge mustard">suspicious · review</span></td></tr>
               <tr><td class="mono">R6</td><td>Below {{ th.review }} only because of the AI</td><td><span class="badge mustard">suspicious · review</span></td></tr>
               <tr><td class="mono">R7</td><td>The message passed SPF, DKIM and DMARC</td><td><span class="badge sage">clean · release</span></td></tr>
               <tr><td class="mono">R8</td><td>Anything else (low score after an authentication failure)</td><td><span class="badge sage">false positive · release</span></td></tr>
