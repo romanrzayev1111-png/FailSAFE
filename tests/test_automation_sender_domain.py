@@ -288,3 +288,9 @@ def test_sender_domain_tab_compares_only_with_the_callers_own_org(orgs):
         assert "own_domain" not in _names(own_b)        # org A's domain is not org B's
 
     asyncio.run(go())
+
+
+def test_tool_badge_follows_the_most_serious_finding_not_only_the_total():
+    """A high finding worth 0 points here (scored once, in header analysis) must not show a green 'safe' badge."""
+    html = (main.APP_DIR / "templates" / "automation_tool.html").read_text(encoding="utf-8")
+    assert "highest finding" in html and "worst >= 3" in html

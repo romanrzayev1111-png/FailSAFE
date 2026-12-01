@@ -263,6 +263,7 @@ flowchart LR
 | `app/automation/intake.py` | Which mail enters Automation (SPF/DKIM/DMARC failed, verified recipient domain); IMAPS quarantine-mailbox poller and release (move the original back to the inbox). |
 | `app/automation/header.py` · `content.py` | Header and content analysers: authentication and alignment, Reply-To/Return-Path, display-name impersonation, Received chain, lookalike sender; urgency, payment change, credential requests, hidden text, homoglyphs, prompt injection. |
 | `app/automation/ai.py` | AI analyst service (local Ollama or Claude): off by default, injection-safe prompt, strict JSON schema, no tools, capped weight, hashes in the audit log. |
+| `app/automation/sender_domain.py` | Sender domain analyser (T24): the From domain's DMARC posture via FailSafe's own audit, domain age and reputation, resemblance to the organisation's domains, first-seen. |
 | `app/automation/playbook.py` | Playbook engine: JSON playbooks, analysers in parallel with timeout and retry, transparent scoring rules R1–R8, decision. |
 </details>
 
@@ -591,7 +592,7 @@ mailbox, `.eml` upload or the hold queue; header and content analysers; the opti
 (local Ollama or Claude, off by default, capped weight); the playbook engine with scoring rules R1–R8,
 shadow mode, live block/release/review and human override; the workflow map; FP/FN statistics. Details:
 [`docs/AUTOMATION.md`](docs/AUTOMATION.md). In progress with the rest of the team: attachment static
-and sandbox analysis, URL analysis and sender-domain analysis (T21–T24), plus Microsoft Graph and Gmail
+and sandbox analysis and URL analysis (T21–T23; sender-domain analysis, T24, is in review), plus Microsoft Graph and Gmail
 API intake.
 
 ### 3. Playbooks and integrations (SOAR-style)
