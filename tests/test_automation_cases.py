@@ -4,6 +4,7 @@ permission matrix, IDOR across organisations, audit trail. Offline: no DNS, no I
 from __future__ import annotations
 
 import asyncio
+import secrets
 import sqlite3
 
 import pytest
@@ -14,11 +15,16 @@ from app.automation import contract, intake
 from tests.automation_fixtures import NAMES, load
 from tests.conftest import session_password_hash
 
+# Credentials used by these tests are generated per run, so no password-like literal lives in the repository.
+FAKE_PW = secrets.token_urlsafe(16)
+TEST_SECRET_KEY = secrets.token_urlsafe(32)
+
+
 
 @pytest.fixture(autouse=True)
 def _isolated_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "automation.db"))
-    monkeypatch.setenv("FAILSAFE_SECRET_KEY", "automation-test-secret-key-32bytes")
+    monkeypatch.setenv("FAILSAFE_SECRET_KEY", TEST_SECRET_KEY)
     monkeypatch.setenv("FAILSAFE_MONITOR", "0")
     monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
     for k in ("HOST", "USER", "PASSWORD"):
@@ -116,14 +122,14 @@ def test_imap_config_only_from_env_and_never_shows_password():
     assert intake.ImapConfig.from_env({}) is None
     assert intake.ImapConfig.from_env({"FAILSAFE_INTAKE_IMAP_HOST": "imap.example", "FAILSAFE_INTAKE_IMAP_USER": "q"}) is None
     cfg = intake.ImapConfig.from_env({"FAILSAFE_INTAKE_IMAP_HOST": "imap.example", "FAILSAFE_INTAKE_IMAP_USER": "q@x.example",
-                                      "FAILSAFE_INTAKE_IMAP_PASSWORD": "s3cret", "FAILSAFE_INTAKE_POLL_SECONDS": "1"})
+                                      "FAILSAFE_INTAKE_IMAP_PASSWORD": FAKE_PW, "FAILSAFE_INTAKE_POLL_SECONDS": "1"})
     assert cfg.poll_seconds == 15 and cfg.port == 993
-    assert "s3cret" not in repr(cfg.describe())
+    assert FAKE_PW not in repr(cfg.describe())
 
 
 def test_imap_mailbox_fetch_mark_and_release_use_the_mailbox_only():
     store = {}
-    cfg = intake.ImapConfig(host="imap.example", user="q", password="p")
+    cfg = intake.ImapConfig(host="imap.example", user="q", password=FAKE_PW)
     mb = intake.ImapMailbox(cfg, factory=lambda: FakeImap(store))
     msgs = mb.fetch_new()
     assert [m.ref for m in msgs] == ["7", "8"]                      # "x" is not a valid UID and is skipped
@@ -141,7 +147,7 @@ def test_poll_endpoint_opens_cases_from_mocked_mailbox(monkeypatch):
     store = {}
     monkeypatch.setenv("FAILSAFE_INTAKE_IMAP_HOST", "imap.example")
     monkeypatch.setenv("FAILSAFE_INTAKE_IMAP_USER", "quarantine@northwind.example")
-    monkeypatch.setenv("FAILSAFE_INTAKE_IMAP_PASSWORD", "never-logged")
+    monkeypatch.setenv("FAILSAFE_INTAKE_IMAP_PASSWORD", FAKE_PW)
     monkeypatch.setenv("FAILSAFE_INTAKE_ORG_ID", str(org["id"]))
     real = intake.ImapMailbox
     monkeypatch.setattr(intake, "ImapMailbox", lambda cfg: real(cfg, factory=lambda: FakeImap(store)))
@@ -153,7 +159,7 @@ def test_poll_endpoint_opens_cases_from_mocked_mailbox(monkeypatch):
             assert r.status_code == 200 and body["fetched"] == 2 and body["created"] == 1
             assert [x["status"] for x in body["results"]] == ["created", "rejected"]
             page = (await eng.get("/automation/cases")).text
-            assert "quarantine@northwind.example" in page and "never-logged" not in page
+            assert "quarantine@northwind.example" in page and FAKE_PW not in page
         other, ou = _org("other-poll", "other.example")
         async with _client(ou["org_owner"]["id"]) as outsider:
             assert (await outsider.post("/api/automation/intake/poll")).status_code == 403
@@ -164,7 +170,7 @@ def test_poll_endpoint_opens_cases_from_mocked_mailbox(monkeypatch):
     assert case["source"] == "imap" and case["mailbox_ref"] == "7"
     log = db.list_audit_log(org["id"], limit=50)
     assert any(a["action"] == "automation.case_created" for a in log)
-    assert "never-logged" not in repr(log)
+    assert FAKE_PW not in repr(log)
 
 
 # ---------------------------------------------------------------- HTTP flow
