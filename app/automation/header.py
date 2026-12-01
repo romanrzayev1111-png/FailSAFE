@@ -3,6 +3,7 @@
 Signals (each with a plain-language explanation):
   auth_spf / auth_dkim / auth_dmarc   results from the receiving gateway's Authentication-Results
   dkim_aligned_pass                   reassurance: a valid DKIM signature from the From domain's own organisation
+  mailing_list                        reassurance: a list relayed it and the From domain's own signature is present
   spf_unaligned                       SPF was checked for a different domain than the visible From
   return_path_mismatch                envelope sender (Return-Path) organisation differs from From
   reply_to_mismatch                   replies go to a different organisation than From
@@ -92,6 +93,11 @@ class HeaderAnalyzer:
         if dkim == "pass" and dkim_dom and from_org and _org(dkim_dom) == from_org:
             sig(Signal(NAME, "dkim_aligned_pass", "info", -10, 0.8, f"dkim=pass header.d={dkim_dom}",
                        f"A valid DKIM signature from {dkim_dom} matches the From domain, which suggests the domain owner sent it."))
+        list_id = msg.header("List-Id") or msg.header("List-Unsubscribe")
+        if list_id and dkim in ("fail", "pass") and dkim_dom and from_org and _org(dkim_dom) == from_org:
+            sig(Signal(NAME, "mailing_list", "info", -20, 0.7, f"List-Id {list_id[:120]} · DKIM signed by {dkim_dom}",
+                       f"The message came through a mailing list and carries a signature from {dkim_dom}, the From domain "
+                       "itself. Lists change messages and break DMARC, so this failure is likely harmless."))
         mf = auth.get("mailfrom_domain", "")
         if mf and from_org and _org(mf) != from_org and spf != "none":
             sig(Signal(NAME, "spf_unaligned", "low", 3, 0.6, f"smtp.mailfrom={mf} From={msg.from_domain}",

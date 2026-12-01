@@ -108,6 +108,12 @@
         <span class="fs-nav-lbl">Content analysis + AI</span>
       </a>
       {% endif %}
+      {% if 'automation.view' in uperms %}
+      <a href="/automation/playbooks" class="fs-nav-item{{ ' on' if active == 'auto-playbooks' }}" title="Playbook, scoring, shadow mode and AI settings">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="9" y="15" width="6" height="6" rx="1"/><path d="M6 9v3h12V9"/><path d="M12 12v3"/></svg>
+        <span class="fs-nav-lbl">Playbooks</span>
+      </a>
+      {% endif %}
     </nav>
     {% endif %}
 

@@ -1,0 +1,15 @@
+{
+  "id": "default-triage",
+  "version": 1,
+  "name": "Default triage for mail that failed SPF, DKIM or DMARC",
+  "trigger": "case.created",
+  "steps": [
+    {"id": "parse", "type": "parse"},
+    {"id": "analyse", "type": "analyse",
+     "analysers": ["header", "content", "attachment", "url", "sender_domain", "ai"],
+     "timeout_seconds": 20, "retries": 1},
+    {"id": "score", "type": "score", "thresholds": {"block": 70, "review": 35}},
+    {"id": "decide", "type": "decide"},
+    {"id": "act", "type": "act"}
+  ]
+}

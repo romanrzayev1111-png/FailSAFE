@@ -191,3 +191,12 @@ def test_header_tab_paste_upload_permissions_and_audit(org_users):
     entries = [a for a in db.list_audit_log(org["id"], limit=100) if a["action"] == "analysis.header"]
     assert entries and all("Dana" not in repr(a.get("detail")) for a in entries)   # hash and counts only
     assert db.list_automation_cases(org["id"]) == []                               # standalone: nothing stored
+
+
+def test_mailing_list_reassurance_needs_a_signature_from_the_from_domain():
+    s = _signals(load("benign"))["mailing_list"]
+    assert s.score_delta < 0 and "mailing list" in s.explanation
+    stripped = load("benign").replace(b"List-Id:", b"X-Old-List:")
+    assert "mailing_list" not in _signals(stripped)
+    forged = load("benign").replace(b"header.d=fabrikam.example", b"header.d=other-signer.example")
+    assert "mailing_list" not in _signals(forged)
