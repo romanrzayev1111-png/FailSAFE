@@ -93,6 +93,15 @@ def test_scoring_rules(nodes, msg, rule, verdict, action):
     assert t.explanation and b["thresholds"] == TH
 
 
+def test_a_not_analysed_signal_from_a_running_analyser_still_forces_review():
+    quota = playbook.Node("ai", "ok", signals=[contract.not_analysed("ai", "daily AI limit reached")])
+    t, b = playbook.score([_node("header", 10), quota], TH, FAILED)
+    assert (b["rule"], t.recommended_action) == ("R5", "review") and t.incomplete
+    off = playbook.Node("ai", "ok", signals=[contract.not_checked("ai", "off")])
+    t, b = playbook.score([_node("header", 10), off], TH, FAILED)
+    assert (b["rule"], t.recommended_action) == ("R8", "release")      # a switched-off optional check does not block release
+
+
 def test_score_is_clamped_and_explained():
     t, b = playbook.score([_node("header", 90), _node("content", 60)], TH, FAILED)
     assert t.score == 100 and b["raw_total"] == 150 and "header s0 +90" in t.explanation
