@@ -51,8 +51,15 @@ The parser never opens, unpacks, executes or fetches anything.
 | `evidence` | str ≤ 500 characters | **text only**: the header value, the URL, the hash. Bytes passed in are replaced by `<N bytes withheld>` |
 | `explanation` | str ≤ 600 characters | one or two plain-language sentences an analyst understands |
 
-`not_analysed(analyser, reason)` is the only way to say "could not check". It has `score_delta=0`
-and `confidence=0`, and scoring treats it as **not safe** (see T14 scoring).
+Two "did not check" signals, both worth 0 points:
+
+| Helper | Name | Meaning | Scoring |
+|---|---|---|---|
+| `not_analysed(analyser, reason)` | `not_analysed` | the check **failed or timed out** | never safe: the case goes to review |
+| `not_checked(analyser, reason)` | `not_checked` | an **optional** check (AI, external feed, sandbox) is off or unavailable | informational; the analyst sees it was not checked |
+
+Evidence that looks like file content (the EICAR test string, a Windows executable header `MZ`)
+is replaced with a "withheld" note, so payloads never reach JSON, templates or logs.
 
 ## `Analyzer` protocol
 
@@ -73,7 +80,12 @@ Always call an analyser through `run_analyzer(analyzer, msg, ctx)`. It returns a
 
 - `ok`: the analyser's signals; an empty list becomes one `no_findings` info signal.
 - `timeout`: deadline passed → one `not_analysed` signal.
-- `failed`: exception or a result that is not `list[Signal]` → one `not_analysed` signal.
+- `failed`: exception, a result that is not `list[Signal]`, an analyser without `analyze()`, or input
+  that is not a parsed message → one `not_analysed` signal.
+
+Timeouts are capped at `MAX_TIMEOUT_SECONDS` (120 s) whatever the analyser asks for. The parser walks at
+most `MAX_MIME_PARTS` (100) MIME parts; beyond that it stops and sets `error` (the message keeps its hash).
+`StubAnalyzer(name, signals)` is a deterministic analyser for unit tests.
 
 Tests must run offline. Inject recorded responses; never call a real service.
 
@@ -81,7 +93,9 @@ Tests must run offline. Inject recorded responses; never call a real service.
 
 `verdict` ∈ `phishing`, `suspicious`, `false_positive`, `clean`; `recommended_action` ∈ `block`,
 `release`, `review`; `score` 0–100; `signals`; `explanation`. The T14 playbook engine is the only
-code that creates one.
+code that creates one. It refuses unsafe combinations with `ValueError`: a phishing verdict cannot be
+released, a clean or false-positive verdict cannot be blocked, and an incompletely analysed message
+(`incomplete`: any `not_analysed` signal) cannot be released or called clean.
 
 ## `lookalike_score(domain, org_id, *, org_domains=None) -> dict`
 
