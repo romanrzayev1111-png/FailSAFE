@@ -5,6 +5,7 @@ Offline: fixtures from fixtures/automation/ and small in-memory variants. No DNS
 from __future__ import annotations
 
 import asyncio
+import secrets
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -17,6 +18,11 @@ from tests.conftest import session_password_hash
 
 CTX = contract.AnalysisContext(org_id=0, org_domains=ORG_DOMAINS, brand_names=BRAND_NAMES, internal_names=INTERNAL_NAMES,
                                known_sender_domains={"fabrikam.example", "contoso-logistics.example"})
+
+# Credentials used by these tests are generated per run, so no password-like literal lives in the repository.
+FAKE_PW = secrets.token_urlsafe(16)
+TEST_SECRET_KEY = secrets.token_urlsafe(32)
+
 
 
 def _signals(raw: bytes, ctx=CTX) -> dict[str, contract.Signal]:
@@ -137,7 +143,7 @@ def test_pasted_headers_become_a_message():
 @pytest.fixture
 def org_users(tmp_path, monkeypatch):
     monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "header.db"))
-    monkeypatch.setenv("FAILSAFE_SECRET_KEY", "header-test-secret-key-32bytes-xx")
+    monkeypatch.setenv("FAILSAFE_SECRET_KEY", TEST_SECRET_KEY)
     monkeypatch.setenv("FAILSAFE_MONITOR", "0")
     db.init_db()
     org = db.create_org("Northwind Traders", "northwind-org")
