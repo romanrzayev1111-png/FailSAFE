@@ -40,8 +40,12 @@ but keep everything in the repository in English.
 - Short imperative subject lines ("add spf lookup counter"). No body unless asked.
 - Commit after every step that works. Never commit broken code.
 - Never commit secrets (`.env`, keys, tokens), databases (`*.db`), real mail, real leaked data or real malware.
-- No credential literals, not even fake ones: tests generate passwords and keys at run time
-  (`secrets.token_urlsafe(...)`), so secret scanners such as GitGuardian stay quiet.
+- No credential values in the code, not even fake or random ones. Tests read every password and key from
+  `tests/appsettings.test.json` (git-ignored; created with random values on the first test run) through
+  `tests/appsettings.py`: `setting("secret_key")`, `setting("admin_password")`, `setting("imap_password")`, or
+  `password("<label>")` for a test that needs its own extra password. A new fixed setting goes into `KEYS` there and into
+  `tests/appsettings.test.example.json` (empty value). `tests/test_appsettings.py` fails if a password-like string
+  appears in test code. The app itself reads secrets only from environment variables (`.env`, git-ignored).
 
 ## Stack - fixed, do not deviate
 Python 3.11+, FastAPI, uvicorn, dnspython, sqlite3 (stdlib), Jinja2,

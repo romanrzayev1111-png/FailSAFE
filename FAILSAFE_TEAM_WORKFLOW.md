@@ -77,6 +77,10 @@ shows you in the browser, and read the report.
   **No AI attribution lines** (no "Co-Authored-By: Claude", no "Generated with Claude Code").
 - Commit with your own git identity (`git config user.name / user.email`).
 - Never commit `.env`, keys, tokens, passwords, `*.db`, real mail, real leaked data or real malware.
+- Never write a password or key in code, not even a fake one for a test: GitGuardian flags it. Tests use
+  `setting(...)` / `password("<label>")` from `tests/appsettings.py`, which read the git-ignored
+  `tests/appsettings.test.json` (created automatically on the first test run; template:
+  `tests/appsettings.test.example.json`). `.gitignore` already blocks `appsettings*.json`, `.env.*`, `*.key`, `*.pem`.
 - If `git pull` reports a merge conflict, stop and ask Aslan. Do not delete someone else's code to
   make a conflict go away.
 
