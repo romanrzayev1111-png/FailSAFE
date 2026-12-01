@@ -11,7 +11,7 @@ Scoring is transparent (the same idea as "How verdicts work"):
     R2  score >= block threshold and non-AI score >= block threshold  -> phishing, block
     R3  score >= block threshold, but only because of the AI          -> suspicious, review   (AI cannot block alone)
     R4  score >= review threshold                                     -> suspicious, review
-    R5  an installed analyser failed or timed out                     -> suspicious, review   (never a silent pass)
+    R5  an analyser failed, timed out or reported "not analysed"      -> suspicious, review   (never a silent pass)
     R6  non-AI score >= review threshold (the AI pulled it below)     -> suspicious, review   (AI cannot release alone)
     R7  the message passed SPF, DKIM and DMARC                        -> clean, release
     R8  otherwise                                                     -> false_positive, release
@@ -162,7 +162,7 @@ def score(nodes: list[Node], thresholds: dict, msg: ParsedMessage) -> tuple[Tria
     sc, nsc = max(0, min(100, total)), max(0, min(100, non_ai))
     block, review = thresholds["block"], thresholds["review"]
     critical = [s for n in nodes if n.analyser != AI for s in n.signals if s.severity == "critical"]
-    broken = [n.analyser for n in nodes if n.status in ("failed", "timeout")]
+    broken = sorted({n.analyser for n in nodes if n.status in ("failed", "timeout") or any(s.not_analysed for s in n.signals)})
     if critical:
         rule, verdict, action = "R1", "phishing", "block"
         why = f"A critical finding ({critical[0].analyser}: {critical[0].name}) blocks the message regardless of the score."
