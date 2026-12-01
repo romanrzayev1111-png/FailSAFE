@@ -1,0 +1,37 @@
+Return-Path: <bounce@contoso-logistics.example>
+Delivered-To: finance@northwind.example
+Received: from mail.contoso-logistics.example (mail.contoso-logistics.example
+ [203.0.113.20]) by mx1.northwind.example with ESMTPS id A1; Tue, 24 Nov 2026
+ 09:13:58 +0000
+Authentication-Results: mx1.northwind.example; spf=softfail
+ smtp.mailfrom=contoso-logistics.example; dkim=none; dmarc=fail (p=quarantine
+ dis=quarantine) header.from=contoso-logistics.example
+From: "Contoso Logistics" <shipping@contoso-logistics.example>
+To: finance@northwind.example
+Subject: Delivery schedule for next week
+Date: Tue, 24 Nov 2026 09:13:58 +0000
+Message-ID: <20261124.90349@contoso-logistics.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============8832817922425790769=="
+
+--===============8832817922425790769==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+SAMPLE DATA - synthetic FailSafe test message (fictional .example domains).
+
+Hello,
+
+Attached is the delivery schedule for next week.
+
+Contoso Logistics
+
+--===============8832817922425790769==
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="delivery-schedule.txt"
+MIME-Version: 1.0
+
+U0FNUExFIERBVEEKTW9uZGF5OiAyIHBhbGxldHMKV2VkbmVzZGF5OiAxIHBhbGxldAo=
+
+--===============8832817922425790769==--

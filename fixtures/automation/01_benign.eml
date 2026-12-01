@@ -1,0 +1,31 @@
+Return-Path: <bounce@lists.partners-forum.example>
+Delivered-To: finance@northwind.example
+Received: from lists.partners-forum.example (lists.partners-forum.example
+ [198.51.100.40]) by mx1.northwind.example with ESMTPS id B2; Tue, 24 Nov 2026
+ 09:13:58 +0000
+Received: from mail.fabrikam.example (mail.fabrikam.example [203.0.113.10]) by
+ lists.partners-forum.example with ESMTPS id C3; Tue, 24 Nov 2026 09:12:01
+ +0000
+Authentication-Results: mx1.northwind.example; spf=fail
+ smtp.mailfrom=lists.partners-forum.example; dkim=fail
+ header.d=fabrikam.example; dmarc=fail (p=quarantine dis=quarantine)
+ header.from=fabrikam.example
+From: "Fabrikam Partner News" <news@fabrikam.example>
+To: finance@northwind.example
+Subject: Fabrikam partner newsletter - November
+Date: Tue, 24 Nov 2026 09:13:58 +0000
+Message-ID: <20261124.89340@lists.partners-forum.example>
+List-Id: Partners forum <partners.lists.partners-forum.example>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+SAMPLE DATA - synthetic FailSafe test message (fictional .example domains).
+
+Hello partners,
+
+This month we opened a new warehouse and updated our holiday opening hours.
+Read more on our website: https://www.fabrikam.example/news/november
+
+Best regards,
+Fabrikam team
