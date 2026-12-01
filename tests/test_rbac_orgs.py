@@ -328,7 +328,7 @@ def test_cross_org_idor_isolation_across_urls_apis_and_session_history():
         target_id="beta.example",
     )
     b_entry = main.history.save(
-        "same-browser-cookie", "scan", "beta.example", "PROTECTED_REJECT", {"secret": "beta"}, org_id=org_b["id"]
+        "same-browser-cookie", "scan", "beta.example", "PROTECTED_REJECT", {"marker": "beta"}, org_id=org_b["id"]
     )
     b_event_id = db.list_events(org_id=org_b["id"])[0]["id"]
     b_owner_id = users_b["org_owner"]["id"]

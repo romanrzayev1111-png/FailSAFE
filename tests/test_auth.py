@@ -73,7 +73,7 @@ def test_scrypt_uses_owasp_parameters_and_unique_salts(test_user_credentials):
     assert len(bytes.fromhex(parts[4])) == 16
     assert len(bytes.fromhex(parts[5])) == 32
     assert auth.verify_password(TEST_PASSWORD, h1) is True
-    assert auth.verify_password("wrong-password", h1) is False
+    assert auth.verify_password(password("wrong_verify"), h1) is False
     assert auth.verify_password(TEST_PASSWORD, "not-a-valid-hash") is False
     # Second hash has a different per-user salt
     h2 = auth.hash_password(TEST_PASSWORD)
@@ -283,20 +283,20 @@ def test_wrong_password_lockout_and_open_redirect_protection(monkeypatch, caplog
             # Wrong password and unknown user yield identical generic message
             p1 = await c.get("/login")
             r1 = await c.post("/login", data={
-                "username": TEST_USERNAME, "password": "wrong-password-1", "csrf_token": _extract_csrf(p1.text),
+                "username": TEST_USERNAME, "password": password("wrong_login_1"), "csrf_token": _extract_csrf(p1.text),
             })
             assert r1.status_code == 401 and "Invalid credentials" in r1.text
 
             p2 = await c.get("/login")
             r2 = await c.post("/login", data={
-                "username": "nonexistent_user", "password": "wrong-password-2", "csrf_token": _extract_csrf(p2.text),
+                "username": "nonexistent_user", "password": password("wrong_login_2"), "csrf_token": _extract_csrf(p2.text),
             })
             assert r2.status_code == 401 and "Invalid credentials" in r2.text
 
             # 3rd failure triggers lockout (429)
             p3 = await c.get("/login")
             r3 = await c.post("/login", data={
-                "username": TEST_USERNAME, "password": "wrong-password-3", "csrf_token": _extract_csrf(p3.text),
+                "username": TEST_USERNAME, "password": password("wrong_login_3"), "csrf_token": _extract_csrf(p3.text),
             })
             assert r3.status_code == 429 and "Too many failed login attempts" in r3.text
 
@@ -357,7 +357,7 @@ def test_account_username_password_change_and_session_invalidation():
 
             # Username validation: wrong password, invalid chars, duplicate taken (case-insensitive)
             r_bad_pw = await c1.post("/account/username", data={
-                "csrf_token": s1["csrf"], "current_password": "wrong", "new_username": "analyst01",
+                "csrf_token": s1["csrf"], "current_password": password("wrong_current"), "new_username": "analyst01",
             })
             assert r_bad_pw.status_code == 400
             r_bad_name = await c1.post("/account/username", data={
@@ -379,7 +379,7 @@ def test_account_username_password_change_and_session_invalidation():
             # Password validation: short, mismatch, wrong current
             assert (await c1.post("/account/password", data={
                 "csrf_token": s1["csrf"], "current_password": TEST_PASSWORD,
-                "new_password": "short", "confirm_password": "short",
+                "new_password": password("too_short")[:6], "confirm_password": password("too_short")[:6],
             })).status_code == 400
             assert (await c1.post("/account/password", data={
                 "csrf_token": s1["csrf"], "current_password": TEST_PASSWORD,
