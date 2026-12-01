@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import secrets
 import time
 
 import pytest
@@ -18,6 +19,11 @@ from tests.conftest import session_password_hash
 
 CTX = contract.AnalysisContext(org_id=0, org_domains=ORG_DOMAINS, brand_names=BRAND_NAMES, internal_names=INTERNAL_NAMES,
                                known_sender_domains={"fabrikam.example", "contoso-logistics.example"})
+
+# Credentials used by these tests are generated per run, so no password-like literal lives in the repository.
+FAKE_PW = secrets.token_urlsafe(16)
+TEST_SECRET_KEY = secrets.token_urlsafe(32)
+
 
 
 def _pb(**changes):
@@ -186,7 +192,7 @@ def test_parallel_run_with_timeout_retries_and_not_installed():
 @pytest.fixture
 def org_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "playbooks.db"))
-    monkeypatch.setenv("FAILSAFE_SECRET_KEY", "playbook-test-secret-key-32bytes")
+    monkeypatch.setenv("FAILSAFE_SECRET_KEY", TEST_SECRET_KEY)
     monkeypatch.setenv("FAILSAFE_MONITOR", "0")
     for k in ("HOST", "USER", "PASSWORD"):
         monkeypatch.delenv(f"FAILSAFE_INTAKE_IMAP_{k}", raising=False)
@@ -336,7 +342,7 @@ def test_live_release_moves_the_original_message_back_through_the_mailbox(org_en
     store = {}
     monkeypatch.setenv("FAILSAFE_INTAKE_IMAP_HOST", "imap.example")
     monkeypatch.setenv("FAILSAFE_INTAKE_IMAP_USER", "quarantine@northwind.example")
-    monkeypatch.setenv("FAILSAFE_INTAKE_IMAP_PASSWORD", "x")
+    monkeypatch.setenv("FAILSAFE_INTAKE_IMAP_PASSWORD", FAKE_PW)
     monkeypatch.setenv("FAILSAFE_INTAKE_ORG_ID", str(org["id"]))
     real = intake.ImapMailbox
     monkeypatch.setattr(intake, "ImapMailbox", lambda cfg: real(cfg, factory=lambda: FakeImap(store)))
