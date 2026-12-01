@@ -21,6 +21,8 @@ in plain words and follow the workflow below exactly.
    `bandit -q -r app -x app/static`, `pip-audit -r requirements.txt`, and a **browser check** of every page
    you added or changed (start the app, use the page, no console errors). If bandit or pip-audit is not
    installed, tell the user the install command (`python -m pip install bandit pip-audit`) and ask them to run it.
+   **Secrets check:** `python -m pytest -q tests/test_appsettings.py` passes and `git diff main...HEAD` contains no
+   password, key or token (rules in "Passwords and secrets"). Fix it before you go on.
 7. **Write the report** (format at the end of this file) to `reports/<Tnn>-<name>.md` and commit it.
 8. **Push the task branch and open a Draft PR** (the user authorises this by asking you to do the task):
    `git push -u origin <branch>` then `gh pr create --draft --base main --title "<Tnn>: <title>" --body-file reports/<Tnn>-<name>.md`.
@@ -40,12 +42,31 @@ but keep everything in the repository in English.
 - Short imperative subject lines ("add spf lookup counter"). No body unless asked.
 - Commit after every step that works. Never commit broken code.
 - Never commit secrets (`.env`, keys, tokens), databases (`*.db`), real mail, real leaked data or real malware.
-- No credential values in the code, not even fake or random ones. Tests read every password and key from
-  `tests/appsettings.test.json` (git-ignored; created with random values on the first test run) through
-  `tests/appsettings.py`: `setting("secret_key")`, `setting("admin_password")`, `setting("imap_password")`, or
-  `password("<label>")` for a test that needs its own extra password. A new fixed setting goes into `KEYS` there and into
-  `tests/appsettings.test.example.json` (empty value). `tests/test_appsettings.py` fails if a password-like string
-  appears in test code. The app itself reads secrets only from environment variables (`.env`, git-ignored).
+- No passwords, keys or tokens in any commit, not even fake ones: see "Passwords and secrets" below.
+
+## Passwords and secrets (MANDATORY - GitGuardian scans every push)
+GitGuardian flags every password-like value, even a made-up test value, so these rules have no exceptions:
+- **Never type a password, API key, token, secret key or private key into any file that git tracks**: code, tests,
+  fixtures, docs, scripts, `.env.example`, commit messages, PR text. That includes "fake", "test", "demo" or
+  "example" values: a short word with digits and a symbol, a "changeme"-style placeholder, or a key-looking string.
+- **Tests** read every credential from the git-ignored `tests/appsettings.test.json` through `tests/appsettings.py`:
+  ```python
+  from tests.appsettings import password, setting
+  monkeypatch.setenv("FAILSAFE_SECRET_KEY", setting("secret_key"))
+  login_pw = setting("admin_password")          # shared test user
+  imap_pw = setting("imap_password")            # fake mailbox
+  new_pw = password("rotated")                  # any extra password a test needs: pick a short label
+  ```
+  The file is created with random values on the first test run. A new fixed setting goes into `KEYS` in
+  `tests/appsettings.py` and, with an empty value, into `tests/appsettings.test.example.json` (the only committed copy).
+- **The app** reads secrets only from environment variables (`.env`, git-ignored; `.env.example` lists the names
+  with empty values). Never a default secret in code.
+- **Never commit** `appsettings*.json` (except `*.example.json`), `.env` / `.env.*` (except `.env.example`),
+  `*.key`, `*.pem`, `*.pfx`, `*.p12`, `id_rsa*`, `secrets.json`, `credentials*`. `.gitignore` already blocks them:
+  never force-add them (`git add -f`) and never remove those lines from `.gitignore`.
+- **Before every commit:** `python -m pytest -q tests/test_appsettings.py` (fails on password-like strings in test
+  code) and check `git diff --cached` for anything that looks like a credential. If GitGuardian still reports one,
+  stop and tell the user. Do not "fix" it with a different hard-coded value.
 
 ## Stack - fixed, do not deviate
 Python 3.11+, FastAPI, uvicorn, dnspython, sqlite3 (stdlib), Jinja2,
@@ -75,6 +96,7 @@ cryptography (DKIM key length), aiosmtpd (loopback SMTP demo), tzdata.
 - No network calls in tests. Use fixtures (`tests/fixtures/`, `fixtures/automation/`) and mocks.
 - Every new tab or action: a permission (`app/rbac.py`, checked server-side with `_require_perm`), org scoping
   (another org's id → 404), an audit log entry (`_audit`), a permission-matrix test and an IDOR test.
+- No credential values in tracked files, not even fake ones (section "Passwords and secrets").
 - External services and AI: off by default, per-org config, keys only from environment variables, a timeout on every
   call, "not checked / not analysed" when unavailable, never "safe".
 - Never fetch user-supplied URLs from the FailSafe host (SSRF). Never execute attachments. Sandboxes run only on an

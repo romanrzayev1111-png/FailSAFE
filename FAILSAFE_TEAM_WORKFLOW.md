@@ -92,6 +92,7 @@ shows you in the browser, and read the report.
 | Lint, your files | `ruff check <files you changed>` | "All checks passed!" |
 | Security lint | `bandit -q -r app -x app/static` | no new HIGH/MEDIUM issue from your code (explain any you keep) |
 | Dependency audit | `pip-audit -r requirements.txt` | no known vulnerability, or explained in the report |
+| Secrets check | `python -m pytest -q tests/test_appsettings.py` and read `git diff main...HEAD` | no password, key or token anywhere in your changes |
 | Browser check | start the app (below), open your page, use it | works, no console errors, matches the existing UI |
 
 Start the app for the browser check:
