@@ -451,7 +451,7 @@ python scripts/seed_lookalike.py <domain>    # demo lookalike drift (labelled as
 python -m pytest -q
 ```
 
-601 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
+608 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
 the offline-mode tests replace the resolver, `socket.create_connection` and `socket.getaddrinfo` with
 functions that fail the test if called. `tests/test_simulator.py` blocks `socket.socket` while the
 simulator runs, proving it never opens a connection.
