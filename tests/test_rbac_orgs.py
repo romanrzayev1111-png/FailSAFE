@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import secrets
 import sqlite3
 
 import pytest
@@ -21,7 +22,7 @@ from tests.test_monitor import make_scan
 @pytest.fixture(autouse=True)
 def _isolated_stage2_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "rbac_orgs.db"))
-    monkeypatch.setenv("FAILSAFE_SECRET_KEY", "stage2-test-secret-key-32bytes-ok")
+    monkeypatch.setenv("FAILSAFE_SECRET_KEY", secrets.token_urlsafe(32))
     monkeypatch.setenv("FAILSAFE_MONITOR", "0")
     monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
     monkeypatch.setattr(main, "collect", lambda d: make_scan(domain=d))

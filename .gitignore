@@ -22,3 +22,6 @@ demo-out/
 
 # local credentials note
 credentials.txt
+
+# non-English source material stays local (the project language is English)
+Tasks/*.pdf

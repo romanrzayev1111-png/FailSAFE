@@ -7,13 +7,18 @@ server-side session lookup, and CSRF token check.
 """
 from __future__ import annotations
 
+import os
+import secrets
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app import auth, db
 
 TEST_USERNAME = "testadmin"
-TEST_PASSWORD = "TestAdminPassword!2026"
+# Generated once per test run (no password literal in the repository). Kept in the process environment because
+# pytest imports this file twice (as `conftest` and as `tests.conftest`) and both copies must agree.
+TEST_PASSWORD = os.environ.setdefault("FAILSAFE_TEST_RUN_PASSWORD", "Tp1!" + secrets.token_urlsafe(18))
 
 _SESSION_HASH: str | None = None
 

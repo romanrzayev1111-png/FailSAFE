@@ -29,12 +29,19 @@ in plain words and follow the workflow below exactly.
 9. **Finish** by printing the `=== REPORT ===` block and the PR link in the chat.
 If anything is unclear (task scope, a failing test you did not cause, a merge conflict), stop and ask.
 
+## Language
+English only in the project: code, comments, docs, commit messages, PR text, reports, UI text and every
+committed file. Users may prompt in another language (e.g. Azerbaijani); reply to them in chat however you like,
+but keep everything in the repository in English.
+
 ## Git rules
 - Commit with the user's own git identity. NEVER add "Co-Authored-By: Claude", "Generated with Claude Code",
   session links, or any attribution trailer to commit messages or PR descriptions. Plain messages only.
 - Short imperative subject lines ("add spf lookup counter"). No body unless asked.
 - Commit after every step that works. Never commit broken code.
 - Never commit secrets (`.env`, keys, tokens), databases (`*.db`), real mail, real leaked data or real malware.
+- No credential literals, not even fake ones: tests generate passwords and keys at run time
+  (`secrets.token_urlsafe(...)`), so secret scanners such as GitGuardian stay quiet.
 
 ## Stack - fixed, do not deviate
 Python 3.11+, FastAPI, uvicorn, dnspython, sqlite3 (stdlib), Jinja2,
@@ -116,7 +123,7 @@ docs/                ARCHITECTURE.md, AUTOMATION.md, AUTOMATION_CONTRACT.md, COR
 fixtures/            offline DNS/lookalike caches, sample RUA, holdqueue/*.eml, automation/*.eml (shared synthetic mail)
 reports/             one === REPORT === file per finished task
 scripts/             demo.ps1, cache/seed scripts
-Tasks/               task split: pair task files + overview PDF
+Tasks/               task split: one task file per pair (English only; keep non-English material out of git)
 tests/               pytest suite; tests/automation_fixtures.py loads the shared mail fixtures (+ EICAR in memory)
 FAILSAFE_TEAM_WORKFLOW.md   setup, git, testing standard, report, PR process
 

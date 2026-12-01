@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import secrets
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -18,7 +19,7 @@ from tests.conftest import TEST_PASSWORD, TEST_USERNAME, authenticate_client, en
 @pytest.fixture(autouse=True)
 def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "auth.db"))
-    monkeypatch.setenv("FAILSAFE_SECRET_KEY", "test-secret-key-for-auth-suite-32bytes")
+    monkeypatch.setenv("FAILSAFE_SECRET_KEY", secrets.token_urlsafe(32))
     monkeypatch.setenv("FAILSAFE_MONITOR", "0")
     monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
     monkeypatch.delenv("FAILSAFE_LOGIN_MAX_ATTEMPTS", raising=False)

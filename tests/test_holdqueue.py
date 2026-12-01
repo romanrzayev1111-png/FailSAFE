@@ -5,6 +5,7 @@ Offline: messages are built in memory or read from fixtures/holdqueue/. No DNS, 
 from __future__ import annotations
 
 import asyncio
+import secrets
 import sqlite3
 from pathlib import Path
 
@@ -20,7 +21,7 @@ FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "holdqueue"
 @pytest.fixture(autouse=True)
 def _isolated_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "holdqueue.db"))
-    monkeypatch.setenv("FAILSAFE_SECRET_KEY", "holdqueue-test-secret-key-32bytes")
+    monkeypatch.setenv("FAILSAFE_SECRET_KEY", secrets.token_urlsafe(32))
     monkeypatch.setenv("FAILSAFE_MONITOR", "0")
     monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
     db.init_db()
