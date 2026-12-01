@@ -14,7 +14,7 @@
 {% set crumb_sub = tab.title %}
 {% include "_shell_open.html" %}
 
-<main class="fs-page tpl-reading" id="at-root" data-slug="{{ slug }}">
+<main class="fs-page tpl-reading" id="at-root" data-slug="{{ slug }}" data-input="{{ tab.input }}">
   <div class="tpl-reading-grid">
     <div class="tpl-reading-main">
       <div class="page-bar">
@@ -33,8 +33,12 @@
       <section class="panel panel-pad">
         <form id="at-form" class="ac-tool-form" autocomplete="off">
           <div class="fs-field">
-            <label for="at-text">{{ 'Message headers' if tab.input == 'headers' else 'Message text' }}</label>
+            <label for="at-text">{{ tab.label or ('Message headers' if tab.input == 'headers' else 'Message text') }}</label>
+            {% if tab.input == 'domain' %}
+            <input id="at-text" type="text" class="fs-in" spellcheck="false" maxlength="320" placeholder="{{ tab.placeholder }}">
+            {% else %}
             <textarea id="at-text" class="fs-in" spellcheck="false" placeholder="{{ tab.placeholder }}"></textarea>
+            {% endif %}
           </div>
           <div class="fs-field">
             <label for="at-file">…or upload a raw .eml (up to {{ max_eml_mb }} MB)</label>
@@ -72,11 +76,13 @@
   const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
   const SEV = { critical: "coral", high: "orange", medium: "mustard", low: "sblue", info: "neutral" };
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
+  let typedDomain = false;   // a typed domain becomes a stand-in message: show only the domain, not its made-up headers
   $("at-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     $("at-err").classList.add("hidden");
     const opts = { method: "POST", headers: { "X-CSRF-Token": csrf() } };
     const f = $("at-file").files[0];
+    typedDomain = !f && $("at-root").dataset.input === "domain";
     if (f) { const fd = new FormData(); fd.append("file", f); opts.body = fd; }
     else { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify({ text: $("at-text").value }); }
     $("at-go").disabled = true;
@@ -94,8 +100,10 @@
     $("at-points").className = "badge " + (j.points >= 40 ? "coral" : j.points >= 15 ? "mustard" : "sage");
     const dl = $("at-msg"); dl.replaceChildren();
     const m = j.message || {};
-    for (const [k, v] of [["From", m.from_header], ["Subject", m.subject], ["Recipient", m.rcpt],
-                          ["Authentication", m.auth ? `SPF ${m.auth.spf} · DKIM ${m.auth.dkim} · DMARC ${m.auth.dmarc}` : ""]]) {
+    const rows = typedDomain ? [["Domain", m.from_domain]]
+      : [["From", m.from_header], ["Subject", m.subject], ["Recipient", m.rcpt],
+         ["Authentication", m.auth ? `SPF ${m.auth.spf} · DKIM ${m.auth.dkim} · DMARC ${m.auth.dmarc}` : ""]];
+    for (const [k, v] of rows) {
       if (!v) continue;
       dl.append(el("dt", "", k), el("dd", "", v));
     }

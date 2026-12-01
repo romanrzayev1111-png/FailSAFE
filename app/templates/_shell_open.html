@@ -107,6 +107,10 @@
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
         <span class="fs-nav-lbl">Content analysis + AI</span>
       </a>
+      <a href="/automation/analyse/sender_domain" class="fs-nav-item{{ ' on' if active == 'auto-sender_domain' }}" title="Check a sender domain's protection, age, reputation and resemblance to yours">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>
+        <span class="fs-nav-lbl">Sender domain analysis</span>
+      </a>
       {% endif %}
       {% if 'automation.view' in uperms %}
       <a href="/automation/playbooks" class="fs-nav-item{{ ' on' if active == 'auto-playbooks' }}" title="Playbook, scoring, shadow mode and AI settings">

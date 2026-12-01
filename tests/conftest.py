@@ -53,6 +53,16 @@ def authenticate_client(client: AsyncClient, *, must_change_password: bool = Fal
     return {"user": user, "token": raw_token, "csrf": csrf_token}
 
 
+@pytest.fixture(autouse=True)
+def _sender_domain_no_dns(monkeypatch):
+    """The sender domain analyser (T24) runs FailSafe's live DNS audit inside every playbook run. Tests never touch
+    the network: unless a test injects its own helpers, the analyser sees 'DNS data unavailable' (not_checked)."""
+    from app.automation import sender_domain
+
+    monkeypatch.setattr(sender_domain, "_default_collect",
+                        lambda domain: {"domain": domain, "error": "tests run without DNS"})
+
+
 @pytest.fixture(scope="session")
 def test_user_credentials() -> dict:
     return {

@@ -128,8 +128,8 @@ def test_default_playbook_on_fixtures(name, verdict, action):
     run = playbook.run_playbook(playbook.load_default(), contract.parse_message(load(name)), CTX)
     assert (run.triage.verdict, run.triage.recommended_action) == (verdict, action), run.breakdown
     status = {n.analyser: n.status for n in run.nodes}
-    assert status["header"] == status["content"] == "ok" and status["ai"] == "skipped"
-    for n in ("attachment", "url", "sender_domain"):
+    assert status["header"] == status["content"] == status["sender_domain"] == "ok" and status["ai"] == "skipped"
+    for n in ("attachment", "url"):
         assert status[n] == "not_installed"                    # Pair B's analysers plug in later
     assert [s["id"] for s in run.steps] == ["parse", "analyse", "score", "decide"]
 

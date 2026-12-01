@@ -56,6 +56,7 @@ from app.automation import content as auto_content
 from app.automation import header as auto_header
 from app.automation import playbook as auto_playbook
 from app.automation import intake as auto_intake
+from app.automation import sender_domain as auto_sender
 from app import collector as _collector_mod
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
 from app.dmarc import organizational_domain
@@ -3660,6 +3661,16 @@ ANALYSER_TABS: dict[str, dict] = {
                    "adds one suggestion with limited weight. It never decides on its own.",
         "placeholder": "Paste the message text (or a full message: headers, blank line, body)",
     },
+    "sender_domain": {
+        "title": "Sender domain analysis", "factory": lambda: [auto_sender.make_analyzer()], "input": "domain",
+        "summary": "Enter a sender domain or e-mail address, or upload the .eml. FailSafe checks the domain's own DMARC "
+                   "protection with its audit engine, the domain's age and reputation, whether it resembles your "
+                   "domains, and whether your organisation has received mail from it before. Resemblance and "
+                   "first-time senders are shown here without points, because header analysis already scores them; "
+                   "check the severity of each finding, not only the total. Nothing in the message is opened or fetched.",
+        "placeholder": "billing.example or someone@billing.example",
+        "label": "Sender domain or e-mail address",
+    },
 }
 
 
@@ -3682,6 +3693,8 @@ async def _tool_input(request: Request, tab: dict) -> tuple[bytes | None, str | 
     text = body["text"][:MAX_TOOL_TEXT]
     if tab["input"] == "headers":
         return auto_header.headers_to_eml(text), None
+    if tab["input"] == "domain":
+        return auto_sender.domain_to_eml(text)
     return auto_content.text_to_eml(text), None
 
 
