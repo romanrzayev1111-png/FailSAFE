@@ -21,6 +21,7 @@ KEYS: dict[str, int] = {
     "admin_password": 24,     # password of the shared test user (tests/conftest.py)
     "secret_key": 32,         # FAILSAFE_SECRET_KEY used by HTTP tests
     "imap_password": 16,      # password of the fake quarantine mailbox in automation tests
+    "sandbox_token": 24,      # API token of the fake CAPE sandbox in sandbox tests
 }
 
 _cache: dict[str, str] | None = None
