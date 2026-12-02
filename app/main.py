@@ -56,6 +56,7 @@ from app.automation import content as auto_content
 from app.automation import header as auto_header
 from app.automation import playbook as auto_playbook
 from app.automation import intake as auto_intake
+from app.automation import sandbox as auto_sandbox
 from app import collector as _collector_mod
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
 from app.dmarc import organizational_domain
@@ -3660,22 +3661,44 @@ ANALYSER_TABS: dict[str, dict] = {
                    "adds one suggestion with limited weight. It never decides on its own.",
         "placeholder": "Paste the message text (or a full message: headers, blank line, body)",
     },
+    # T22. "input": "file" and "perm" are generic, so the T21 attachment tab can reuse them (or absorb this tab).
+    "sandbox": {
+        "title": "Attachment sandbox", "factory": lambda: [auto_sandbox.make_analyzer()], "input": "file",
+        "perm": "sandbox.submit",
+        "summary": "Upload a file, or an .eml to check all of its attachments. FailSafe sends each attachment to the "
+                   "organisation's isolated sandbox, a separate machine where the file is run and watched, then shows "
+                   "what the sandbox observed: its score, the behaviour behind it, processes, network contacts and "
+                   "dropped files. FailSafe never opens or runs the file itself. Only the file's SHA-256 is written to "
+                   "the audit log.",
+        "placeholder": "",
+    },
 }
+
+# An uploaded plain file is wrapped into a message (base64 grows it by about a third), so it must stay below this.
+MAX_TOOL_FILE_BYTES = auto_contract.MAX_MESSAGE_BYTES * 7 // 10
 
 
 async def _tool_input(request: Request, tab: dict) -> tuple[bytes | None, str | None]:
-    """Raw .eml from a multipart 'file' field, or pasted text from JSON {"text": ...}."""
+    """Raw .eml from a multipart 'file' field, or pasted text from JSON {"text": ...}.
+    A tab with input "file" also takes any file and wraps it into a message as the only attachment."""
     ctype = request.headers.get("content-type", "")
     if ctype.startswith("multipart/form-data"):
         try:
             async with request.form(max_files=1) as form:
                 up = form.get("file")
                 if not up or not hasattr(up, "read"):
-                    return None, "choose a raw .eml file"
+                    return None, "choose a file to upload"
                 data = await up.read(auto_contract.MAX_MESSAGE_BYTES + 1)
+                filename = str(getattr(up, "filename", "") or "")
         except Exception:
             return None, "upload must be multipart/form-data with a 'file' field"
+        if tab["input"] == "file" and not filename.lower().endswith(".eml"):
+            if len(data) > MAX_TOOL_FILE_BYTES:
+                return None, f"the file is larger than {MAX_TOOL_FILE_BYTES // (1024 * 1024)} MB"
+            return auto_sandbox.file_to_eml(filename, data), None
         return data, None
+    if tab["input"] == "file":
+        return None, "upload a file or an .eml message"
     body = await _json_object(request)
     if body is None or not isinstance(body.get("text"), str) or not body["text"].strip():
         return None, "paste the text to analyse, or upload an .eml file"
@@ -3690,11 +3713,12 @@ async def automation_tool_page(request: Request, slug: str):
     tab = ANALYSER_TABS.get(slug)
     if not tab:
         return JSONResponse({"error": "analyser not found"}, status_code=404)
-    denied = await _require_perm(request, "analysis.submit")
+    denied = await _require_perm(request, "analysis.submit") or (tab.get("perm") and await _require_perm(request, tab["perm"]))
     if denied:
         return denied
     return _page(request, "automation_tool.html", {"slug": slug, "tab": tab,
-                                                   "max_eml_mb": auto_contract.MAX_MESSAGE_BYTES // (1024 * 1024)})
+                                                   "max_eml_mb": auto_contract.MAX_MESSAGE_BYTES // (1024 * 1024),
+                                                   "max_file_mb": MAX_TOOL_FILE_BYTES // (1024 * 1024)})
 
 
 @app.post("/api/automation/analyse/{slug}")
@@ -3703,7 +3727,7 @@ async def api_automation_tool(request: Request, slug: str):
     tab = ANALYSER_TABS.get(slug)
     if not tab:
         return JSONResponse({"error": "analyser not found"}, status_code=404)
-    denied = await _require_perm(request, "analysis.submit")
+    denied = await _require_perm(request, "analysis.submit") or (tab.get("perm") and await _require_perm(request, tab["perm"]))
     if denied:
         return denied
     org_id, _, _ = _actor(request)
@@ -3714,7 +3738,12 @@ async def api_automation_tool(request: Request, slug: str):
     if pm.error and not pm.sha256:
         return JSONResponse({"error": pm.error}, status_code=400)
     ctx = await run_in_threadpool(lambda: _analysis_context(org_id, exclude_sha256=pm.sha256))
-    runs = [await run_in_threadpool(lambda a=a: auto_contract.run_analyzer(a, pm, ctx)) for a in tab["factory"]()]
+    analysers = tab["factory"]()
+    runs = [await run_in_threadpool(lambda a=a: auto_contract.run_analyzer(a, pm, ctx)) for a in analysers]
+    for a in analysers:          # files sent to an external sandbox (T22): one audit entry each, hash only
+        for sub in getattr(a, "submissions", None) or []:
+            await _audit(request, "sandbox.submit", target_type="attachment", target_id=sub.sha256[:16],
+                         detail={"sha256": sub.sha256, "size": sub.size, "task_id": sub.task_id})
     await _audit(request, f"analysis.{slug}", target_type="analysis", target_id=pm.sha256[:16],
                  detail={"sha256": pm.sha256, "runs": {r.analyser: r.status for r in runs},
                          "findings": sum(r.findings for r in runs)})

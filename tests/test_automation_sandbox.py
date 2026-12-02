@@ -5,16 +5,21 @@ EICAR only). No sandbox, no network. The API token comes from the git-ignored te
 """
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import time
 from pathlib import Path
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 
+from app import auth, db, main, rbac
 from app.automation import contract, sandbox
 from app.automation.sandbox import SandboxAnalyzer, SandboxConfig, SandboxUnavailable, map_report
 from tests.appsettings import setting
 from tests.automation_fixtures import eicar_bytes, load
+from tests.conftest import session_password_hash
 
 REPORTS = Path(__file__).resolve().parent.parent / "fixtures" / "automation" / "sandbox"
 CTX = contract.AnalysisContext(org_id=1, org_domains=["northwind.example"])
@@ -297,3 +302,147 @@ def test_file_to_eml_wraps_a_plain_file_and_keeps_an_eml():
     assert [a.filename for a in pm.attachments] == ["invoice.pdf"] and pm.attachments[0].data == b"%PDF-1.4 synthetic"
     raw = load("eicar")
     assert sandbox.file_to_eml("held.EML", raw) is raw
+
+
+# ---------------------------------------------------------------- standalone tab (HTTP): permissions, audit, org scope
+
+TAB, API = "/automation/analyse/sandbox", "/api/automation/analyse/sandbox"
+
+
+@pytest.fixture
+def orgs(tmp_path, monkeypatch):
+    monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "sandbox.db"))
+    monkeypatch.setenv("FAILSAFE_SECRET_KEY", setting("secret_key"))
+    monkeypatch.setenv("FAILSAFE_MONITOR", "0")
+    monkeypatch.setenv("FAILSAFE_OFFLINE", "1")
+    monkeypatch.setenv("FAILSAFE_SANDBOX_URL", URL)
+    monkeypatch.setenv("FAILSAFE_SANDBOX_TOKEN", setting("sandbox_token"))
+    fake = FakeCape(new_report=report("benign"), statuses=["reported"])
+    monkeypatch.setattr(sandbox, "urllib_transport", fake)
+    db.init_db()
+    a = db.create_org("Northwind Traders", "northwind-org")
+    db.upsert_verified_domain(a["id"], "northwind.example", seeded_demo=False)
+    users = {}
+    for r in db.list_roles(a["id"]):
+        u, err = db.create_org_user(a["id"], f"{r['slug']}@northwind.example", r["name"], session_password_hash(),
+                                    role_id=r["id"], must_change_password=False)
+        assert err is None
+        users[r["slug"]] = u
+    role, err = db.create_role(a["id"], "Analyser only", "analyser_only", "analysis.submit without sandbox",
+                               ("automation.view", "analysis.submit"))
+    assert err is None
+    users["analyser_only"], err = db.create_org_user(a["id"], "analyser.only@northwind.example", "Analyser Only",
+                                                     session_password_hash(), role_id=role["id"],
+                                                     must_change_password=False)
+    assert err is None
+    b = db.create_org("Contoso Ltd", "contoso-org")
+    owner_b = next(r for r in db.list_roles(b["id"]) if r["slug"] == "org_owner")
+    ub, err = db.create_org_user(b["id"], "owner@contoso.example", "Contoso Owner", session_password_hash(),
+                                 role_id=owner_b["id"], must_change_password=False)
+    assert err is None
+    return a, b, users, ub, fake
+
+
+def _client(uid):
+    c = AsyncClient(transport=ASGITransport(app=main.app), base_url="http://127.0.0.1:8765")
+    raw, csrf, _ = auth.create_session(uid)
+    c.cookies.set(auth.AUTH_COOKIE_NAME, raw)
+    c.headers["X-CSRF-Token"] = csrf
+    return c
+
+
+def _upload(name: str, data: bytes) -> dict:
+    return {"files": {"file": (name, data, "application/octet-stream")}}
+
+
+def _audits(org_id: int, action: str) -> list[dict]:
+    return [e for e in db.list_audit_log(org_id, limit=200) if e["action"] == action]
+
+
+def test_new_permission_is_known_and_granted_by_default():
+    assert "sandbox.submit" in rbac.ALL_PERMISSIONS and "sandbox.submit" in rbac.BACKFILL_PERMISSIONS
+    by_slug = {r["slug"]: set(r["permissions"]) for r in rbac.DEFAULT_ROLES}
+    assert {s for s, p in by_slug.items() if "sandbox.submit" in p} == {"org_owner", "security_engineer"}
+
+
+def test_tab_needs_analysis_submit_and_sandbox_submit(orgs):
+    _, _, users, _, _ = orgs
+
+    async def go():
+        for slug, user in users.items():
+            perms = db.user_permissions(user["id"])
+            want = 200 if {"analysis.submit", "sandbox.submit"} <= perms else 403
+            async with _client(user["id"]) as c:
+                page = await c.get(TAB)
+                api = await c.post(API, **_upload("schedule.txt", b"delivery at 09:00"))
+                assert page.status_code == want and api.status_code == want, slug
+                nav = await c.get("/automation/analyse/header") if "analysis.submit" in perms else None
+                if nav is not None:
+                    assert ('href="/automation/analyse/sandbox"' in nav.text) == ("sandbox.submit" in perms), slug
+        assert "sandbox.submit" not in db.user_permissions(users["analyser_only"]["id"])
+
+    asyncio.run(go())
+
+
+def test_upload_runs_the_sandbox_and_audits_the_hash_only(orgs):
+    a, b, users, _, fake = orgs
+    data = b"delivery schedule: Monday 09:00\n"
+
+    async def go():
+        async with _client(users["org_owner"]["id"]) as c:
+            r = await c.post(API, **_upload("delivery-schedule.txt", data))
+            assert r.status_code == 200, r.text
+            names = {s["name"] for s in r.json()["run"]["signals"]}
+            assert names == {"sandbox_no_detections", "sandbox_processes"}
+            assert (await c.post(API, json={"text": "x"})).status_code == 400
+            big = b"0" * (main.MAX_TOOL_FILE_BYTES + 1)
+            assert (await c.post(API, **_upload("big.bin", big))).status_code == 400
+
+    asyncio.run(go())
+    entries = _audits(a["id"], "sandbox.submit")
+    assert len(entries) == 1 and entries[0]["detail"]["sha256"] == hashlib.sha256(data).hexdigest()
+    assert set(entries[0]["detail"]) == {"sha256", "size", "task_id"}
+    assert "delivery" not in json.dumps(entries)                                   # no file name, no content
+    assert _audits(a["id"], "analysis.sandbox") and _audits(b["id"], "sandbox.submit") == []
+    assert db.list_automation_cases(a["id"]) == []                                 # standalone: nothing stored
+    assert sum("create/file" in p for p in fake.paths()) == 1
+
+
+def test_eicar_eml_upload_is_critical(orgs, monkeypatch):
+    a, _, users, _, _ = orgs
+    msg = _eicar_msg()
+    monkeypatch.setattr(sandbox, "urllib_transport", FakeCape(known={msg.attachments[0].sha256: report("eicar")}))
+
+    async def go():
+        async with _client(users["security_engineer"]["id"]) as c:
+            r = await c.post(API, **_upload("held.eml", load("eicar")))
+        sig = {s["name"]: s for s in r.json()["run"]["signals"]}["sandbox_malicious"]
+        assert sig["severity"] == "critical" and "antivirus_detection" in sig["evidence"]
+        assert "EICAR-STANDARD" not in r.text
+
+    asyncio.run(go())
+    assert _audits(a["id"], "sandbox.submit") == []                               # found by hash: nothing sent
+
+
+def test_sandbox_off_is_not_checked_and_nothing_is_sent(orgs, monkeypatch):
+    a, _, users, _, fake = orgs
+    monkeypatch.setenv("FAILSAFE_SANDBOX_URL", "")
+
+    async def go():
+        async with _client(users["org_owner"]["id"]) as c:
+            r = await c.post(API, **_upload("schedule.txt", b"plain text"))
+        assert r.status_code == 200 and [s["name"] for s in r.json()["run"]["signals"]] == ["not_checked"]
+
+    asyncio.run(go())
+    assert fake.calls == [] and _audits(a["id"], "sandbox.submit") == []
+
+
+def test_submissions_are_audited_in_the_submitters_org_only(orgs):
+    a, b, _, owner_b, _ = orgs
+
+    async def go():
+        async with _client(owner_b["id"]) as c:
+            assert (await c.post(API, **_upload("notes.txt", b"contoso notes"))).status_code == 200
+
+    asyncio.run(go())
+    assert len(_audits(b["id"], "sandbox.submit")) == 1 and _audits(a["id"], "sandbox.submit") == []
