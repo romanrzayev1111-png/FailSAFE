@@ -28,7 +28,7 @@ VERIFIED:
 - security tests: permission matrix over the 6 default roles plus a custom role with analysis.submit but no sandbox.submit (403); cross-org audit isolation; EICAR bytes never reach evidence or the API response
 - live app on an isolated test DB with a local fake CAPE API (recorded reports, runs nothing): tab loads, text file -> no detections, EICAR .eml -> critical +60 with its signatures, read_only and soc_analyst 403, security_engineer 200, audit rows hash-only in the right org, no server errors
 ISSUES:
-- visual browser click-through and 1280/1440/2560 breakpoints not done by the agent (headless Firefox could not reuse a session); to be checked by hand before the PR
+- visual browser check done by hand (Nuray): an .eml with an attachment shows sandbox_no_detections and sandbox_processes, the sidebar link works, no errors; breakpoints 1280 and 2560 px not checked
 - CAPE endpoints follow the CAPEv2 apiv2 layout but were not tried against a real CAPE (no sandbox VM yet); verify per docs/SANDBOX_SETUP.md section 5
 - a CAPE analysis takes minutes, one run waits FAILSAFE_SANDBOX_WAIT_SECONDS (15): the first run of a new file usually ends "not ready" (not_analysed -> review); a rerun finds the report by hash. Background waiting belongs to Phase 2
 - the playbook does not run the sandbox yet (KNOWN_ANALYSERS unchanged); Phase 2: T21 calls sandbox.analyse_attachments() and the caller audits analyzer.submissions
