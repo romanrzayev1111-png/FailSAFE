@@ -143,9 +143,11 @@ app/automation/content.py    T13 content analyser
 app/automation/ai.py         T13 AI analyst service (Ollama / Claude), injection-safe, capped
 app/automation/playbook.py   T14 playbook engine + scoring rules R1-R8
 app/automation/playbooks/default.json   default playbook (data)
+app/automation/sandbox.py    T22 CAPEv2 sandbox adapter (off unless FAILSAFE_SANDBOX_URL; docs/SANDBOX_SETUP.md)
 app/templates/       Jinja pages; automation_cases/_tool/_playbooks/_workflow.html; _shell_open.html = sidebar
 app/static/          failsafe.css (design system), brand/, vendor/
-docs/                ARCHITECTURE.md, AUTOMATION.md, AUTOMATION_CONTRACT.md, CORE_V2.md, DEPLOYMENT.md, screenshots/
+docs/                ARCHITECTURE.md, AUTOMATION.md, AUTOMATION_CONTRACT.md, CORE_V2.md, DEPLOYMENT.md,
+                     SANDBOX_SETUP.md, screenshots/
 fixtures/            offline DNS/lookalike caches, sample RUA, holdqueue/*.eml, automation/*.eml (shared synthetic mail)
 reports/             one === REPORT === file per finished task
 scripts/             demo.ps1, cache/seed scripts

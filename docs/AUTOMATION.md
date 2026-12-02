@@ -22,6 +22,7 @@ The shared types are specified in [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT
 | Header analysis | `/automation/analyse/header` | `analysis.submit` | T12 |
 | Content analysis + AI | `/automation/analyse/content` | `analysis.submit` | T13 |
 | Attachment / URL / Sender domain | (Pair B, registered in `ANALYSER_TABS` in `app/main.py`) | `analysis.submit` | T21–T24 |
+| Attachment sandbox | `/automation/analyse/sandbox` | `analysis.submit` + `sandbox.submit` | T22 |
 | Playbooks | `/automation/playbooks` | `automation.view` (edit: `automation.manage`) | T14 |
 | Workflow map | `/automation/workflow[?case=N]` | `automation.view` | T15 |
 
@@ -54,6 +55,7 @@ The shared types are specified in [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT
 | content | `app/automation/content.py` | urgency, payment/bank change, credential request, secrecy, brand impersonation, homoglyphs and invisible characters, hidden HTML text, language mismatch, prompt injection aimed at an AI |
 | ai | `app/automation/ai.py` | one capped suggestion from the AI analyst (below) |
 | attachment, url, sender_domain | Pair B | add `app/automation/<name>.py` with `def make_analyzer()`; the playbook picks it up automatically |
+| sandbox | `app/automation/sandbox.py` (T22) | what the isolated CAPEv2 sandbox observed when it ran each attachment: score (critical / high / medium, with the CAPE signatures behind it), processes, defanged network contacts, dropped files. Off until `FAILSAFE_SANDBOX_URL` is set. Not in the playbook yet: T21 calls `sandbox.analyse_attachments()` (Phase 2). Setup: [`SANDBOX_SETUP.md`](SANDBOX_SETUP.md) |
 
 ## AI analyst (T13), `app/automation/ai.py`
 
@@ -135,6 +137,7 @@ agreements, false positives / negatives and their rates.
 | POST | `/api/automation/cases/{id}/decide` `{decision: block\|release\|review, note}` | triage.decide |
 | POST | `/api/automation/intake/poll` · `/api/automation/run` | automation.run |
 | POST | `/api/automation/analyse/{header\|content}` (JSON `{text}` or multipart `file`) | analysis.submit |
+| POST | `/api/automation/analyse/sandbox` (multipart `file`: any file, or an .eml) | analysis.submit + sandbox.submit |
 | GET / PUT | `/api/automation/settings` | automation.view / automation.manage |
 | GET / PUT / DELETE | `/api/automation/playbook` | automation.view / automation.manage |
 | GET | `/api/automation/stats` | automation.view |
@@ -143,13 +146,14 @@ Every route is org-scoped: another organisation's case id returns 404.
 
 ## Default role permissions
 
-| Role | view | run | manage | triage.decide | analysis.submit |
-|---|---|---|---|---|---|
-| Org owner | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Security engineer | ✓ | ✓ | ✓ | ✓ | ✓ |
-| SOC admin | ✓ | | | | |
-| Read-only auditor | ✓ | | | | |
-| SOC analyst, System admin | | | | | |
+| Role | view | run | manage | triage.decide | analysis.submit | sandbox.submit |
+|---|---|---|---|---|---|---|
+| Org owner | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Security engineer | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| SOC admin | ✓ | | | | | |
+| Read-only auditor | ✓ | | | | | |
+| SOC analyst, System admin | | | | | | |
 
 The SOC analyst role was deliberately limited to working pages (no automation) in an earlier change.
 An admin can grant `automation.view`, `triage.decide` and `analysis.submit` to it, or to a custom role.
+`sandbox.submit` (T22) sends attachments to the isolated sandbox; each file sent is audit-logged as `sandbox.submit` with its SHA-256 only.
