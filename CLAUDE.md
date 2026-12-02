@@ -146,9 +146,8 @@ app/automation/playbooks/default.json   default playbook (data)
 app/automation/sandbox.py    T22 CAPEv2 sandbox adapter (off unless FAILSAFE_SANDBOX_URL; docs/SANDBOX_SETUP.md)
 app/templates/       Jinja pages; automation_cases/_tool/_playbooks/_workflow.html; _shell_open.html = sidebar
 app/static/          failsafe.css (design system), brand/, vendor/
-docs/                ARCHITECTURE.md, AUTOMATION.md, AUTOMATION_CONTRACT.md, CORE_V2.md, DEPLOYMENT.md,
-                     SANDBOX_SETUP.md, screenshots/
-fixtures/            offline DNS/lookalike caches, sample RUA, holdqueue/*.eml, automation/*.eml (shared synthetic mail)
+docs/                ARCHITECTURE.md, AUTOMATION.md, AUTOMATION_CONTRACT.md, CORE_V2.md, DEPLOYMENT.md, SANDBOX_SETUP.md, screenshots/
+fixtures/            offline DNS/lookalike caches, sample RUA, holdqueue/*.eml, automation/*.eml (shared synthetic mail), automation/sandbox/*.json (recorded CAPE reports)
 reports/             one === REPORT === file per finished task
 scripts/             demo.ps1, cache/seed scripts
 Tasks/               task split: one task file per pair (English only; keep non-English material out of git)
