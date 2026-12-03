@@ -1,0 +1,25 @@
+Return-Path: <bounce@freemail.example>
+Delivered-To: finance@northwind.example
+Received: from mail.freemail.example (mail.freemail.example [203.0.113.20]) by
+ mx1.northwind.example with ESMTPS id A1; Tue, 24 Nov 2026 09:13:58 +0000
+Authentication-Results: mx1.northwind.example; spf=softfail
+ smtp.mailfrom=freemail.example; dkim=none; dmarc=fail (p=quarantine
+ dis=quarantine) header.from=freemail.example
+From: "Dana Whitfield (CEO)" <dana.whitfield.ceo@freemail.example>
+To: finance@northwind.example
+Subject: Urgent wire transfer today
+Date: Tue, 24 Nov 2026 09:13:58 +0000
+Message-ID: <20261124.17041@freemail.example>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+SAMPLE DATA - synthetic FailSafe test message (fictional .example domains).
+
+Hi,
+
+I need you to process an urgent wire transfer today before 3 pm. I am in a me=
+eting and cannot talk.
+Reply to this email only and keep this confidential.
+
+Dana

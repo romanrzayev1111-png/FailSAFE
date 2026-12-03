@@ -24,6 +24,8 @@ ALL_PERMISSIONS: tuple[str, ...] = (
     "automation.view",
     "automation.run",
     "automation.manage",
+    "triage.decide",
+    "analysis.submit",
     "holdqueue.view",
     "holdqueue.manage",
     "user.manage",
@@ -56,10 +58,12 @@ PERMISSION_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         ("report.view", "View executive spoofing risk reports and roadmaps"),
         ("report.export", "Export downloadable A4 PDF audit reports"),
     )),
-    ("Automation (Planned)", (
-        ("automation.view", "View planned automation workflows"),
-        ("automation.run", "Execute automation playbooks"),
-        ("automation.manage", "Create and configure automation playbooks"),
+    ("Automation (SOAR)", (
+        ("automation.view", "View automation cases, analyser results, playbooks and the workflow map"),
+        ("automation.run", "Add mail to automation and run playbooks on cases"),
+        ("automation.manage", "Configure playbooks, shadow mode, mail intake and the AI analyst"),
+        ("triage.decide", "Decide a case: block, release to the original recipient, or send to review (overrides the engine)"),
+        ("analysis.submit", "Submit an .eml, headers, file, URL or domain to a standalone analyser tab"),
     )),
     ("Reject hold queue", (
         ("holdqueue.view", "View inbound DMARC-fail mail held for review (headers and metadata)"),
@@ -123,6 +127,8 @@ DEFAULT_ROLES: tuple[dict, ...] = (
             "validation.run",
             "automation.run",
             "automation.manage",
+            "triage.decide",
+            "analysis.submit",
             "holdqueue.view",
         })),
     },
@@ -166,7 +172,7 @@ DEFAULT_ROLES: tuple[dict, ...] = (
 
 # Permissions added after the first release. init_db() adds each one once to existing orgs' system roles
 # whose DEFAULT_ROLES entry holds it (an admin can still remove it afterwards).
-BACKFILL_PERMISSIONS: tuple[str, ...] = ("holdqueue.view", "holdqueue.manage")
+BACKFILL_PERMISSIONS: tuple[str, ...] = ("holdqueue.view", "holdqueue.manage", "triage.decide", "analysis.submit")
 
 # (role slug, permission) taken out of a default role after the first release. init_db() removes each one
 # once from existing orgs' system roles (an admin can grant it again afterwards).

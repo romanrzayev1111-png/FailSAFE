@@ -1,0 +1,26 @@
+Return-Path: <bounce@fabrikam.example>
+Delivered-To: finance@northwind.example
+Received: from mail.fabrikam.example (mail.fabrikam.example [203.0.113.20]) by
+ mx1.northwind.example with ESMTPS id A1; Tue, 24 Nov 2026 09:13:58 +0000
+Authentication-Results: mx1.northwind.example; spf=fail
+ smtp.mailfrom=fabrikam.example; dkim=none; dmarc=fail (p=quarantine
+ dis=quarantine) header.from=fabrikam.example
+From: "Fabrikam Billing" <billing@fabrikam.example>
+To: finance@northwind.example
+Reply-To: fabrikam.billing.team@freemail.example
+Subject: Invoice FAB-7731 payment details
+Date: Tue, 24 Nov 2026 09:13:58 +0000
+Message-ID: <20261124.76208@fabrikam.example>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+SAMPLE DATA - synthetic FailSafe test message (fictional .example domains).
+
+Dear customer,
+
+Please find the payment details for invoice FAB-7731. Our bank account has ch=
+anged,
+please reply with a confirmation before paying.
+
+Fabrikam Billing

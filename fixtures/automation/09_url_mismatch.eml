@@ -1,0 +1,36 @@
+Return-Path: <bounce@northwind-notify.example>
+Delivered-To: finance@northwind.example
+Received: from mail.northwind-notify.example (mail.northwind-notify.example
+ [203.0.113.20]) by mx1.northwind.example with ESMTPS id A1; Tue, 24 Nov 2026
+ 09:13:58 +0000
+Authentication-Results: mx1.northwind.example; spf=fail
+ smtp.mailfrom=northwind-notify.example; dkim=none; dmarc=fail (p=quarantine
+ dis=quarantine) header.from=northwind-notify.example
+From: "Northwind Portal" <portal@northwind-notify.example>
+To: finance@northwind.example
+Subject: Action required: review your document
+Date: Tue, 24 Nov 2026 09:13:58 +0000
+Message-ID: <20261124.90460@northwind-notify.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============7823854720051665455=="
+
+--===============7823854720051665455==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+SAMPLE DATA - synthetic FailSafe test message (fictional .example domains).
+
+A document was shared with you. Open the portal to review it.
+
+--===============7823854720051665455==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><body><p>SAMPLE DATA - synthetic FailSafe test message.</p><p>A documen=
+t was shared with you.</p><p><a href=3D"http://login.northwind-secure.example=
+/verify?u=3Dfinance">https://portal.northwind.example/documents</a></p></body=
+></html>
+
+--===============7823854720051665455==--

@@ -1,0 +1,24 @@
+Return-Path: <bounce@northwlnd.example>
+Delivered-To: finance@northwind.example
+Received: from mail.northwlnd.example (mail.northwlnd.example [203.0.113.20])
+ by mx1.northwind.example with ESMTPS id A1; Tue, 24 Nov 2026 09:13:58 +0000
+Authentication-Results: mx1.northwind.example; spf=softfail
+ smtp.mailfrom=northwlnd.example; dkim=none; dmarc=fail (p=quarantine
+ dis=quarantine) header.from=northwlnd.example
+From: "Northwind IT Support" <it-support@northwlnd.example>
+To: finance@northwind.example
+Subject: Your password expires today
+Date: Tue, 24 Nov 2026 09:13:58 +0000
+Message-ID: <20261124.88359@northwlnd.example>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+SAMPLE DATA - synthetic FailSafe test message (fictional .example domains).
+
+Your Northwind password expires today. To keep access, verify your account an=
+d confirm your password
+at https://northwlnd.example/verify within 24 hours or your mailbox will be s=
+uspended.
+
+IT Support
