@@ -96,8 +96,16 @@
   });
   function render(j) {
     $("at-result").classList.remove("hidden");
-    $("at-points").textContent = `${j.points >= 0 ? "+" : ""}${j.points} risk points`;
-    $("at-points").className = "badge " + (j.points >= 40 ? "coral" : j.points >= 15 ? "mustard" : "sage");
+    // The colour follows the worse of the total and the most serious single finding: a high finding worth 0 points
+    // here (scored once, in another analyser) must not look safe.
+    const RANK = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };
+    const worst = (j.runs || [j.run]).flatMap((r) => r.signals)
+      .filter((s) => s.name !== "not_checked" && s.name !== "not_analysed")
+      .reduce((m, s) => Math.max(m, RANK[s.severity] || 0), 0);
+    const tone = Math.max(j.points >= 40 ? 3 : j.points >= 15 ? 2 : 0, worst >= 3 ? 3 : worst === 2 ? 2 : 0);
+    const worstName = Object.keys(RANK).find((k) => RANK[k] === worst);
+    $("at-points").textContent = `${j.points >= 0 ? "+" : ""}${j.points} risk points` + (worst >= 2 ? ` · highest finding: ${worstName}` : "");
+    $("at-points").className = "badge " + (tone === 3 ? "coral" : tone === 2 ? "mustard" : "sage");
     const dl = $("at-msg"); dl.replaceChildren();
     const m = j.message || {};
     const rows = typedDomain ? [["Domain", m.from_domain]]

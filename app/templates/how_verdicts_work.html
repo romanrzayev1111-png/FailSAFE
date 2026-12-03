@@ -21,9 +21,86 @@
       <div class="page-bar">
         <div class="page-bar-left">
           <h1 class="page-title">How verdicts work</h1>
-          <span class="cap-12">Plain-language guide to FailSafe protection verdicts, posture scores, and p=reject readiness</span>
+          <span class="cap-12">Plain-language guide to FailSafe pages, protection verdicts, posture scores, and p=reject readiness</span>
         </div>
       </div>
+
+      <section id="pages" class="panel panel-pad">
+        <div class="panel-head">
+          <h2 class="panel-title">What each page is for</h2>
+          <span class="cap-12">Sidebar order · pages you cannot open are hidden</span>
+        </div>
+        <div class="table-wrap" style="border-bottom:0">
+          <table class="qtbl">
+            <colgroup>
+              <col style="width:22%">
+              <col style="width:52%">
+              <col style="width:26%">
+            </colgroup>
+            <thead>
+              <tr><th>Page</th><th>What you do there</th><th>Access</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><a href="/" class="link"><strong>Overview</strong></a></td>
+                <td class="tx-2">Portfolio at a glance: how many domains are spoofable, the mean posture score, the DMARC pass rate and drift you have not acknowledged yet. Start here.</td>
+                <td class="tx-2">All users</td>
+              </tr>
+              <tr>
+                <td><a href="/domains" class="link"><strong>Domains</strong></a></td>
+                <td class="tx-2">Add and verify your organisation's domains, then open one for its verdict, score, findings, <em>Ready for p=reject?</em>, spoof proof, roadmap and lookalikes.</td>
+                <td class="tx-2">All users</td>
+              </tr>
+              <tr>
+                <td><a href="/quick-check" class="link"><strong>Quick check</strong></a></td>
+                <td class="tx-2">One-off passive DNS check of any domain (not saved), plus the supplier &amp; partner check that rates invoice-spoofing risk and re-checks saved suppliers daily.</td>
+                <td class="tx-2">Permission required</td>
+              </tr>
+              <tr>
+                <td><a href="/senders" class="link"><strong>Senders</strong></a></td>
+                <td class="tx-2">Upload DMARC aggregate (RUA) reports and see who really sends as your domain, sorted into Authorized, Forwarder, Unknown and Unauthorized. This is the list to clear before <span class="mono">p=reject</span>.</td>
+                <td class="tx-2">All users</td>
+              </tr>
+              <tr>
+                <td><a href="/monitoring" class="link"><strong>Monitoring</strong></a></td>
+                <td class="tx-2">Scheduled re-scans of watched domains. Any DNS posture change becomes a drift event with evidence that you acknowledge here.</td>
+                <td class="tx-2">All users</td>
+              </tr>
+              <tr>
+                <td><a href="/hold-queue" class="link"><strong>Hold queue</strong></a></td>
+                <td class="tx-2">Inbound mail that failed DMARC, held for review instead of refused. Inspect headers and authentication results, then discard or approve for release. Release is recorded only; FailSafe never delivers mail.</td>
+                <td class="tx-2">Permission required</td>
+              </tr>
+              <tr>
+                <td><a href="/reports" class="link"><strong>Reports</strong></a></td>
+                <td class="tx-2">Executive posture report per domain, downloadable as PDF, for management and auditors.</td>
+                <td class="tx-2">All users</td>
+              </tr>
+              <tr>
+                <td><strong>How verdicts work</strong></td>
+                <td class="tx-2">This guide: the pages, the verdict decision tree, scoring, p=reject readiness and sender reputation.</td>
+                <td class="tx-2">All users</td>
+              </tr>
+              <tr>
+                <td><a href="/team" class="link"><strong>Team &amp; access</strong></a></td>
+                <td class="tx-2">Organisation settings, users, roles and the activity (audit) log. Destructive changes ask for confirmation.</td>
+                <td class="tx-2">Permission required</td>
+              </tr>
+              <tr>
+                <td><a href="/account" class="link"><strong>My account</strong></a></td>
+                <td class="tx-2">Change your own username and password.</td>
+                <td class="tx-2">All users</td>
+              </tr>
+              <tr>
+                <td><strong>Planned</strong></td>
+                <td class="tx-2">Placeholders for modules not built yet (email analysis, inbox triage, attachments, credential leaks, integrations, automation). Each page says what it will do.</td>
+                <td class="tx-2">All users · some items need permission</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="cap-12 tx-2" style="margin:8px 0 0">Access depends on your role. If you need a page you cannot see, ask your organisation admin.</p>
+      </section>
 
       <section id="two-stage" class="panel panel-pad" style="display:flex;flex-direction:column;gap:12px">
         <h2 class="panel-title">Two-stage evaluation: decision tree first, score inside the band second</h2>
@@ -211,6 +288,7 @@
           <h2 class="panel-title">On this page</h2>
         </div>
         <ul class="toc-list">
+          <li><a href="#pages">What each page is for</a></li>
           <li><a href="#two-stage">Two-stage evaluation</a></li>
           <li><a href="#decision-tree">1. Verdict decision tree</a></li>
           <li><a href="#spf-nuance">p=quarantine &amp; SPF under enforcement</a></li>

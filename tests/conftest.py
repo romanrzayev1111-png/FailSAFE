@@ -11,9 +11,11 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app import auth, db
+from tests.appsettings import setting
 
 TEST_USERNAME = "testadmin"
-TEST_PASSWORD = "TestAdminPassword!2026"
+# From tests/appsettings.test.json (git-ignored), never from the code.
+TEST_PASSWORD = setting("admin_password")
 
 _SESSION_HASH: str | None = None
 

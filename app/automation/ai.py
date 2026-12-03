@@ -93,7 +93,8 @@ class OllamaProvider:
                                                                        {"role": "user", "content": user}]}).encode()
         req = urllib.request.Request(f"{self.base_url}/api/chat", data=body, method="POST",
                                      headers={"Content-Type": "application/json"})
-        with self._open(req, timeout=timeout) as resp:  # nosec B310 - operator-configured local model URL, scheme checked
+        # The URL is operator configuration (env), and its scheme is checked above.
+        with self._open(req, timeout=timeout) as resp:  # nosec B310
             data = json.loads(resp.read(1_000_000).decode("utf-8", errors="replace"))
         return str(((data or {}).get("message") or {}).get("content") or "")
 
