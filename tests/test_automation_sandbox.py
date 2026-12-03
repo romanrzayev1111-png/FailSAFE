@@ -264,6 +264,31 @@ def test_hanging_sandbox_becomes_timeout():
     assert run.status == "timeout" and run.signals[0].not_analysed
 
 
+def test_request_timeout_is_not_analysed_not_not_checked(monkeypatch):
+    # review fix (task card: "timeouts -> not analysed"): a configured sandbox that stops answering is never "not checked"
+    def timing_out(*a):
+        raise TimeoutError("timed out")
+    run = contract.run_analyzer(_analyzer(timing_out), _benign_msg(), CTX)
+    assert run.signals[0].not_analysed and "did not answer" in run.signals[0].evidence
+
+    import urllib.error
+    import urllib.request
+
+    from app.automation import sandbox
+
+    def urlopen(req, timeout):
+        raise urllib.error.URLError(TimeoutError("timed out"))
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    with pytest.raises(sandbox.SandboxError):
+        sandbox.urllib_transport("GET", URL + "/apiv2/tasks/status/1/", {}, None, 5)
+
+    def refused(req, timeout):
+        raise urllib.error.URLError(ConnectionRefusedError())
+    monkeypatch.setattr(urllib.request, "urlopen", refused)
+    with pytest.raises(sandbox.SandboxUnavailable):
+        sandbox.urllib_transport("GET", URL + "/apiv2/tasks/status/1/", {}, None, 5)
+
+
 def test_size_and_count_limits_are_reported():
     big = contract.Attachment("big.bin", "application/octet-stream", 3 * 1024 * 1024, "11" * 32, b"x")
     small = [contract.Attachment(f"f{i}.bin", "application/octet-stream", 4, f"{i:02d}" * 32, b"data")

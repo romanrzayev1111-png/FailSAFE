@@ -24,7 +24,7 @@ A file the sandbox has already analysed is found by its SHA-256 and not sent aga
 
 Result rules (docs/AUTOMATION_CONTRACT.md):
   sandbox off, misconfigured or not reachable   -> not_checked  (optional check: 0 points, informational)
-  report not ready in time, task failed, error
+  request timed out, report not ready in time, task failed, error
   answer, refused token or unreadable report    -> not_analysed (never treated as safe: the case goes to review)
 
 Only the sandbox score adds points (critical / high / medium), so one finding is never counted twice. Processes,
@@ -140,7 +140,11 @@ def urllib_transport(method: str, url: str, headers: dict, body: bytes | None, t
     except urllib.error.HTTPError as exc:
         return exc.code, b""
     except (urllib.error.URLError, OSError) as exc:
-        raise SandboxUnavailable(type(getattr(exc, "reason", exc)).__name__) from exc
+        reason = getattr(exc, "reason", exc)
+        if isinstance(exc, TimeoutError) or isinstance(reason, TimeoutError):
+            # a configured sandbox that stops answering is a timeout: not analysed (never safe), not "not checked"
+            raise SandboxError(f"the sandbox did not answer within {timeout:g} s") from exc
+        raise SandboxUnavailable(type(reason).__name__) from exc
 
 
 # ---------------------------------------------------------------- CAPE v2 API client
@@ -161,8 +165,10 @@ class CapeClient:
             headers["Content-Type"] = ctype
         try:
             status, raw = self._transport(method, self.cfg.url + path, headers, body, self.cfg.http_timeout)
-        except SandboxUnavailable:
+        except (SandboxUnavailable, SandboxError):
             raise
+        except TimeoutError as exc:
+            raise SandboxError(f"the sandbox did not answer within {self.cfg.http_timeout:g} s") from exc
         except OSError as exc:
             raise SandboxUnavailable(type(exc).__name__) from exc
         if status in (401, 403):
