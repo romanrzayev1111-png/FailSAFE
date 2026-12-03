@@ -143,6 +143,7 @@
       {% if can_run %}
       <label class="cap-12" for="acd-assign" style="align-self:center">Analyst</label>
       <select id="acd-assign" class="fs-in" style="max-width:220px"></select>
+      <button type="button" class="btn" id="acd-rerun" title="Run the playbook again on this case">Re-run playbook</button>
       {% endif %}
       {% if can_decide %}
       <span id="acd-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto">
@@ -290,7 +291,7 @@
       for (const s of list) {
         const li = el("li");
         const top = el("div", "ac-sig-top");
-        top.append(el("span", "badge " + (SEV[s.severity] || "neutral"), s.name === "not_analysed" ? "not analysed" : s.severity),
+        top.append(el("span", "badge " + (SEV[s.severity] || "neutral"), { not_analysed: "not analysed", not_checked: "not checked" }[s.name] || s.severity),
                    el("span", "mono", s.name), el("span", "cap-12", `${s.score_delta >= 0 ? "+" : ""}${s.score_delta} · confidence ${Math.round((s.confidence || 0) * 100)}%`));
         li.append(top, el("div", "body-14", s.explanation));
         if (s.evidence) li.append(el("div", "cap-12 mono ac-evidence", s.evidence));
@@ -350,6 +351,7 @@
       : "";
     const final = ["blocked", "released", "closed"].includes(c.status);
     if ($("acd-actions")) $("acd-actions").classList.toggle("hidden", final);
+    if ($("acd-rerun")) $("acd-rerun").classList.toggle("hidden", final);
     if ($("acd-assign")) {
       if (!assignees) {
         try { assignees = (await api("GET", "/api/automation/assignees")).users; } catch (_) { assignees = []; }
@@ -402,6 +404,13 @@
     } catch (e) { say(e.message, true); }
     load();
   }
+  if ($("acd-rerun")) $("acd-rerun").onclick = async () => {
+    if (!current) return;
+    $("acd-rerun").disabled = true;
+    try { const r = await api("POST", `/api/automation/cases/${current.id}/run`); say(`Case #${current.id}: ${r.action_result}.`); openDetail(current.id); load(); }
+    catch (e) { say(e.message, true); }
+    $("acd-rerun").disabled = false;
+  };
   if ($("acd-block")) $("acd-block").onclick = () => decide("block");
   if ($("acd-release")) $("acd-release").onclick = () => decide("release");
   if ($("acd-review")) $("acd-review").onclick = () => decide("review");

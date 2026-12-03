@@ -2588,6 +2588,24 @@ CREATE TABLE IF NOT EXISTS automation_case_events (
 );
 CREATE INDEX IF NOT EXISTS automation_case_events_case ON automation_case_events (org_id, case_id, id);
 
+CREATE TABLE IF NOT EXISTS automation_runs (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id           INTEGER NOT NULL,
+    org_id            INTEGER NOT NULL,
+    playbook_id       TEXT NOT NULL,
+    playbook_version  INTEGER NOT NULL,
+    started_at        TEXT NOT NULL,
+    duration_ms       INTEGER NOT NULL DEFAULT 0,
+    trigger           TEXT NOT NULL,
+    shadow            INTEGER NOT NULL DEFAULT 1,
+    verdict           TEXT,
+    score             INTEGER,
+    action            TEXT,
+    action_result     TEXT,
+    run_json          TEXT
+);
+CREATE INDEX IF NOT EXISTS automation_runs_case ON automation_runs (org_id, case_id, id DESC);
+
 CREATE TABLE IF NOT EXISTS automation_settings (
     org_id            INTEGER PRIMARY KEY,
     intake_enabled    INTEGER NOT NULL DEFAULT 0,
@@ -2860,3 +2878,41 @@ def known_sender_domains(org_id: int, exclude_sha256: str | None = None) -> set[
            (_execute("SELECT DISTINCT from_domain FROM held_messages WHERE org_id = ? AND sha256 != ? AND from_domain != ''",
                      (org_id, ex), fetch="all") or [])
     return {r["from_domain"].lower() for r in rows if r["from_domain"]}
+
+
+def add_automation_run(org_id: int, case_id: int, run: dict, *, trigger: str, shadow: bool, action: str,
+                       action_result: str) -> int | None:
+    _ensure_automation_schema()
+    t = run.get("triage") or {}
+    return _execute(
+        "INSERT INTO automation_runs (case_id, org_id, playbook_id, playbook_version, started_at, duration_ms, trigger, "
+        "shadow, verdict, score, action, action_result, run_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (case_id, org_id, run.get("playbook_id", ""), int(run.get("playbook_version") or 1), _now(),
+         int(run.get("duration_ms") or 0), trigger, int(bool(shadow)), t.get("verdict"), t.get("score"), action,
+         action_result, json.dumps(run)))
+
+
+def list_automation_runs(org_id: int, case_id: int, limit: int = 20) -> list[dict]:
+    _ensure_automation_schema()
+    rows = _execute("SELECT * FROM automation_runs WHERE org_id = ? AND case_id = ? ORDER BY id DESC LIMIT ?",
+                    (org_id, case_id, limit), fetch="all") or []
+    out = []
+    for r in rows:
+        d = dict(r)
+        try:
+            d["run"] = json.loads(d.pop("run_json") or "{}")
+        except ValueError:
+            d["run"] = {}
+        d["shadow"] = bool(d["shadow"])
+        out.append(d)
+    return out
+
+
+def latest_runs_for_org(org_id: int, limit: int = 200) -> list[dict]:
+    """Latest run per case (without the full JSON) for the playbook overview."""
+    _ensure_automation_schema()
+    rows = _execute("SELECT r.id, r.case_id, r.started_at, r.duration_ms, r.shadow, r.verdict, r.score, r.action, "
+                    "r.action_result, r.playbook_version FROM automation_runs r WHERE r.org_id = ? AND r.id IN "
+                    "(SELECT MAX(id) FROM automation_runs WHERE org_id = ? GROUP BY case_id) ORDER BY r.id DESC LIMIT ?",
+                    (org_id, org_id, limit), fetch="all") or []
+    return [{**dict(r), "shadow": bool(r["shadow"])} for r in rows]

@@ -32,6 +32,7 @@ Every scan is saved to SQLite (app/db.py). FAILSAFE_OFFLINE=1 serves cached DNS 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import secrets
@@ -53,6 +54,7 @@ from app.automation import contract as auto_contract
 from app.automation import ai as auto_ai
 from app.automation import content as auto_content
 from app.automation import header as auto_header
+from app.automation import playbook as auto_playbook
 from app.automation import intake as auto_intake
 from app import collector as _collector_mod
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
@@ -2609,20 +2611,28 @@ async def planned_module_page(request: Request, slug: str):
 
 @app.post("/api/automation/run")
 async def api_automation_run(request: Request):
+    """Run the playbook on every case that has not been triaged yet (status 'new')."""
     denied = await _require_perm(request, "automation.run")
     if denied:
         return denied
+    org_id, user, _ = _actor(request)
     await _audit(request, "automation.run", target_type="automation")
-    return {"status": "planned", "message": "Automation engine is scheduled for a future milestone.", "error": None}
+    pending = [c["id"] for c in await run_in_threadpool(lambda: db.list_automation_cases(org_id, status="new"))]
+    audit = _request_audit(request)
+    results = [await _triage_case(org_id, cid, trigger="manual", actor_email=_user_email(user), audit=audit)
+               for cid in pending]
+    return {"status": "done", "ran": sum(1 for r in results if not r.get("error")), "error": None}
 
 
 @app.post("/api/automation/playbooks")
 async def api_automation_playbooks(request: Request):
+    """The organisation's playbook (POST kept for older clients; GET/PUT /api/automation/playbook is the main API)."""
     denied = await _require_perm(request, "automation.manage")
     if denied:
         return denied
+    org_id, _, _ = _actor(request)
     await _audit(request, "automation.manage", target_type="automation")
-    return {"status": "planned", "message": "Playbook management is scheduled for a future milestone.", "error": None}
+    return {"playbook": await run_in_threadpool(_org_playbook, org_id), "error": None}
 
 
 # ---------------------------------------------------------------- quick check (ephemeral, never stored)
@@ -3083,8 +3093,82 @@ def _automation_settings(org_id: int) -> dict:
 
 
 async def _after_case_created(org_id: int, case_id: int, actor_email: str | None, audit) -> None:
-    """Hook run after every new case. The T14 playbook engine replaces this to triage the case automatically."""
-    return None
+    """Trigger "case.created": run the organisation's playbook on every new case (T14)."""
+    await _triage_case(org_id, case_id, trigger="case.created", actor_email=actor_email, audit=audit)
+
+
+def _org_playbook(org_id: int) -> dict:
+    """The organisation's own playbook when it has a valid one, else the default (app/automation/playbooks)."""
+    raw = db.get_automation_settings(org_id).get("playbook_json")
+    if raw:
+        try:
+            pb, err = auto_playbook.validate_playbook(json.loads(raw))
+            if not err:
+                return pb
+        except ValueError:
+            pass
+    return auto_playbook.load_default()
+
+
+async def _triage_case(org_id: int, case_id: int, *, trigger: str, actor_email: str | None, audit) -> dict:
+    """Run the playbook on a case: analyse, score, decide; then act (live) or only record (shadow mode).
+    Returns {"run": ..., "action_result": ...} or {"error": ...}. Never raises for analyser problems."""
+    case = await run_in_threadpool(db.get_automation_case, org_id, case_id)
+    if not case:
+        return {"error": "case not found"}
+    if case["status"] in ("blocked", "released", "closed"):
+        return {"error": "this case is already closed"}
+    held = None
+    if case.get("held_message_id"):
+        held = await run_in_threadpool(lambda: db.get_held_message(org_id, case["held_message_id"], with_raw=True))
+    if not held or not held.get("raw"):
+        await run_in_threadpool(lambda: db.update_automation_case(org_id, case_id, status="review"))
+        await run_in_threadpool(lambda: db.add_case_event(org_id, case_id, "not_analysed",
+                                                          {"reason": "raw message no longer stored"}, actor_email))
+        return {"error": "the raw message is no longer stored, so the case cannot be analysed; it was sent to review"}
+    await run_in_threadpool(lambda: db.update_automation_case(org_id, case_id, status="analysing"))
+    pm = await run_in_threadpool(auto_contract.parse_message, held["raw"])
+    ctx = await run_in_threadpool(lambda: _analysis_context(org_id, exclude_sha256=case["sha256"]))
+    pb = await run_in_threadpool(_org_playbook, org_id)
+    run = await run_in_threadpool(lambda: auto_playbook.run_playbook(pb, pm, ctx))
+    await _audit_ai_calls(audit, ctx, str(case_id))
+    settings = await run_in_threadpool(_automation_settings, org_id)
+    shadow = bool(settings["shadow_mode"])
+    t = run.triage
+    engine = f"engine (playbook {run.playbook_id} v{run.playbook_version})"
+    if shadow:
+        status, action_result = "review", f"shadow mode: would {t.recommended_action}; no action taken"
+        act_status = "shadow"
+    elif t.recommended_action == "review":
+        status, action_result, act_status = "review", "sent to human review", "done"
+    else:
+        status = CASE_DECISIONS[t.recommended_action]
+        await run_in_threadpool(lambda: db.decide_automation_case(
+            org_id, case_id, decision=t.recommended_action, status=status, actor_email=engine, note=t.explanation[:300]))
+        outcome = await _case_action(org_id, case, t.recommended_action)
+        action_result, act_status = outcome["done"], ("failed" if outcome.get("error") else "done")
+        if outcome.get("error"):
+            action_result += f" ({outcome['error']})"
+    run.steps.append({"id": "act", "status": act_status, "detail": action_result})
+    run_dict = run.to_dict()
+    triage = {**t.to_dict(), "breakdown": run.breakdown, "playbook_id": run.playbook_id,
+              "playbook_version": run.playbook_version}
+    fields = {"verdict": t.verdict, "score": t.score, "engine_action": t.recommended_action, "shadow": shadow,
+              "triage": triage}
+    if shadow or t.recommended_action == "review":
+        fields["status"] = status
+    await run_in_threadpool(lambda: db.update_automation_case(org_id, case_id, **fields))
+    run_id = await run_in_threadpool(lambda: db.add_automation_run(
+        org_id, case_id, run_dict, trigger=trigger, shadow=shadow, action=t.recommended_action, action_result=action_result))
+    await run_in_threadpool(lambda: db.add_case_event(org_id, case_id, "triaged", {
+        "verdict": t.verdict, "score": t.score, "action": t.recommended_action, "shadow": shadow,
+        "rule": run.breakdown["rule"], "run": run_id}, actor_email))
+    await audit("automation.engine_decision", target_type="automation_case", target_id=str(case_id),
+                detail={"verdict": t.verdict, "score": t.score, "recommended_action": t.recommended_action,
+                        "shadow": shadow, "rule": run.breakdown["rule"], "playbook": run.playbook_id,
+                        "playbook_version": run.playbook_version, "action_result": action_result, "trigger": trigger,
+                        "nodes": {n.analyser: n.status for n in run.nodes}})
+    return {"run": run_dict, "run_id": run_id, "action_result": action_result}
 
 
 async def _case_ingest(org_id: int, files: list[tuple[str, bytes, str | None]], source: str, *,
@@ -3377,11 +3461,20 @@ async def _case_action(org_id: int, case: dict, decision: str) -> dict:
     if decision == "block" and held_id:
         await run_in_threadpool(db.extend_held_message_retention, org_id, held_id, EVIDENCE_RETENTION_DAYS)
         return {"done": "kept as evidence", "evidence_days": EVIDENCE_RETENTION_DAYS}
-    if decision == "release" and held_id:
-        held = await run_in_threadpool(db.get_held_message, org_id, held_id)
-        if held and held["status"] == "held":
-            await run_in_threadpool(lambda: db.decide_held_message(
-                org_id, held_id, status="release_approved", user_id=None, user_email="automation", note=f"case {case['id']}"))
+    if decision == "release":
+        if held_id:
+            held = await run_in_threadpool(db.get_held_message, org_id, held_id)
+            if held and held["status"] == "held":
+                await run_in_threadpool(lambda: db.decide_held_message(
+                    org_id, held_id, status="release_approved", user_id=None, user_email="automation",
+                    note=f"case {case['id']}"))
+        cfg = auto_intake.ImapConfig.from_env()
+        if case.get("mailbox_ref") and case.get("source") == "imap" and cfg and cfg.org_id == org_id:
+            err = await run_in_threadpool(auto_intake.ImapMailbox(cfg).release, case["mailbox_ref"])
+            if err:
+                return {"done": "release approved, but moving the message back to the inbox failed", "delivered": False,
+                        "error": err}
+            return {"done": "original message moved back to the recipient's inbox", "delivered": True}
         return {"done": "approved for release to the original recipient", "delivered": False}
     return {"done": "sent to human review"}
 
@@ -3630,6 +3723,94 @@ async def api_automation_tool(request: Request, slug: str):
     return {"runs": [r.to_dict() for r in runs], "run": runs[0].to_dict(), "points": points,
             "ai": ctx.ai.status_text() if ctx.ai else "off",
             "message": {k: v for k, v in pm.summary().items() if k != "attachments"}, "error": None}
+
+
+# ---------------------------------------------------------------- automation (SOAR): playbook engine (T14)
+
+@app.post("/api/automation/cases/{case_id}/run")
+async def api_automation_case_run(request: Request, case_id: int):
+    denied = await _require_perm(request, "automation.run")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    if not await run_in_threadpool(db.get_automation_case, org_id, case_id):
+        return JSONResponse({"error": "case not found"}, status_code=404)
+    res = await _triage_case(org_id, case_id, trigger="manual", actor_email=_user_email(user), audit=_request_audit(request))
+    if res.get("error"):
+        return JSONResponse(res, status_code=409)
+    return {"case": await run_in_threadpool(db.get_automation_case, org_id, case_id), **res, "error": None}
+
+
+@app.get("/api/automation/cases/{case_id}/runs")
+async def api_automation_case_runs(request: Request, case_id: int):
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    if not await run_in_threadpool(db.get_automation_case, org_id, case_id):
+        return JSONResponse({"error": "case not found"}, status_code=404)
+    return {"runs": await run_in_threadpool(db.list_automation_runs, org_id, case_id), "error": None}
+
+
+@app.get("/automation/playbooks", response_class=HTMLResponse)
+async def automation_playbooks_page(request: Request):
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    settings = await run_in_threadpool(_automation_settings, org_id)
+    settings.pop("playbook_json", None)
+    return _page(request, "automation_playbooks.html", {
+        "auto_settings": settings, "playbook": await run_in_threadpool(_org_playbook, org_id),
+        "analysers": auto_playbook.analyser_status(), "ai_providers": auto_ai.PROVIDERS,
+        "ai_default_models": auto_ai.DEFAULT_MODELS, "ai_max_delta": auto_ai.AI_MAX_DELTA,
+    })
+
+
+@app.get("/api/automation/playbook")
+async def api_automation_playbook_get(request: Request):
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    pb = await run_in_threadpool(_org_playbook, org_id)
+    return {"playbook": pb, "is_default": pb == auto_playbook.load_default(), "analysers": auto_playbook.analyser_status(),
+            "stats": await run_in_threadpool(db.automation_case_stats, org_id),
+            "recent_runs": await run_in_threadpool(lambda: db.latest_runs_for_org(org_id, 25)), "error": None}
+
+
+@app.put("/api/automation/playbook")
+async def api_automation_playbook_put(request: Request):
+    denied = await _require_perm(request, "automation.manage")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    body = await _json_object(request)
+    if body is None or not isinstance(body.get("playbook"), dict):
+        return JSONResponse({"error": "send {\"playbook\": {...}}"}, status_code=400)
+    pb, err = auto_playbook.validate_playbook(body["playbook"])
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    current = await run_in_threadpool(_org_playbook, org_id)
+    pb["version"] = int(current.get("version") or 1) + 1
+    if not await run_in_threadpool(lambda: db.set_automation_settings(org_id, {"playbook_json": json.dumps(pb)},
+                                                                      user["id"] if user else None)):
+        return JSONResponse({"error": "could not save the playbook"}, status_code=500)
+    await _audit(request, "automation.playbook_saved", target_type="automation", target_id=pb["id"],
+                 detail={"version": pb["version"], "analysers": pb["steps"][1]["analysers"],
+                         "thresholds": pb["steps"][2]["thresholds"]})
+    return {"playbook": pb, "error": None}
+
+
+@app.delete("/api/automation/playbook")
+async def api_automation_playbook_reset(request: Request):
+    denied = await _require_perm(request, "automation.manage")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    await run_in_threadpool(lambda: db.set_automation_settings(org_id, {"playbook_json": None}, user["id"] if user else None))
+    await _audit(request, "automation.playbook_reset", target_type="automation")
+    return {"playbook": auto_playbook.load_default(), "error": None}
 
 
 # ---------------------------------------------------------------- organisation, domain verification, users, roles & audit

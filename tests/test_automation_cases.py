@@ -200,7 +200,7 @@ def test_intake_off_by_default_then_cases_open_and_are_decided(monkeypatch):
             assert demo["created"] == len(NAMES) - 2               # reply_to already a case; EICAR is test-only
 
             lst = (await eng.get("/api/automation/cases?status=all")).json()
-            assert lst["counts"]["new"] == len(NAMES) - 1 and "summary" not in lst["cases"][0]
+            assert lst["counts"]["review"] == len(NAMES) - 1 and "summary" not in lst["cases"][0]   # triaged on arrival (shadow)
             det = (await eng.get(f"/api/automation/cases/{cid}")).json()["case"]
             assert det["summary"]["reply_to"] == ["fabrikam.billing.team@freemail.example"]
             assert any(k == "Reply-To" for k, _ in det["headers"]) and det["events"][0]["kind"] == "created"
