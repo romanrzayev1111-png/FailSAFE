@@ -399,7 +399,9 @@ UI / UI2 browser scenarios for all 13 requested flows.
   #8 → `5210e98`. Before each merge, the branch's full test suite passed (section 5). GitGuardian passed on #7, #8 and #9.
 - #2–#8 were retargeted to `main` before merging, because their stacked base branches were not deleted.
   #7 needed `main` merged into it first (the merge brought no content change).
-- **Open:** PR #10 (Nuray's T22 attachment sandbox) is not reviewed and not merged. Its base is
-  `aslan/team-workflow-docs`, so keep that branch until #10 is retargeted to `main`. OBS-01 (manual test guide
-  expectation for `github.com`) and OBS-04 (live-mode false blocks cannot be undone in the UI) need a team decision.
-- The merged branches still exist on GitHub. Delete them once PR #10 is retargeted.
+- **Update (same day):** PR #10 (Nuray's T22 attachment sandbox) was retargeted to `main` and reviewed. The review
+  fixes went in through PR #12: a sandbox request timeout is now `not_analysed`, and `*.eml` fixtures stay CRLF on
+  every OS (details in `reports/T22-nuray.md`). #10 was then merged → `ee9ee4e`. `main`: 677 tests pass. The merged
+  branches were deleted afterwards.
+- **Open:** OBS-01 (manual test guide expectation for `github.com`) and OBS-04 (live-mode false blocks cannot be
+  undone in the UI) need a team decision.

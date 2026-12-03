@@ -24,6 +24,7 @@ and recommends **block**, **release** or **review**. A person can always overrul
 | T13 | **Content analysis + AI**: urgency, payment changes, password requests, hidden text, prompt injection; an optional AI analyst (local Ollama or Claude) with capped weight that never decides alone | *Content analysis + AI* |
 | T14 | **Playbook engine**: versioned JSON playbooks, analysers in parallel with timeout and retry, transparent scoring rules R1–R8, shadow mode, live actions | *Playbooks* |
 | T15 | **Workflow map**: every run as intake → parse → analysers → score → decide → act | *Workflow map* |
+| T22 | **Attachment sandbox** (Pair B): sends attachments to the organisation's isolated CAPE sandbox (its own VM, never this host) and shows the score, behaviour, processes, defanged network contacts and dropped files; separate `sandbox.submit` permission, hash-only audit, off until configured | *Attachment sandbox*, [`docs/SANDBOX_SETUP.md`](docs/SANDBOX_SETUP.md) |
 | T24 | **Sender domain analysis** (Pair B): the sender domain's own DMARC posture, age, reputation, resemblance to your domains, first-time senders | *Sender domain analysis* |
 
 Safe by default: intake is off, shadow mode is on (decisions are logged, no action is taken), the AI is off, and
@@ -66,7 +67,7 @@ at monitoring-only and the domain stays spoofable.
 | 9. **Organisations and roles** | Local login, verified domains per organisation, six default roles (org owner, SOC admin, security engineer, SOC analyst, system admin, read-only auditor) and custom roles; every sensitive action lands in an append-only audit log. *My account* (own username and password) is separate from *Team & access* (organisation, users, roles, activity log), and every destructive change asks for confirmation. The SOC analyst is the entry-level role: no administration, integrations or automation. |
 | 10. **Reject hold queue** | Inbound mail that failed DMARC can be held for review instead of refused: per-organisation on/off switch, retention limit, header and authentication view, discard or approve-for-release, each decision in the audit log. Release delivery is disabled (FailSafe never sends mail). |
 | 11. **Supplier and partner check** | Saved supplier domains are rated for invoice-spoofing risk and re-checked daily; each row shows when the next check runs. |
-| 12. **Automation (SOAR)** | Inbound mail that failed SPF, DKIM or DMARC becomes a **case**. A versioned playbook runs the header, content, sender-domain and (optional) AI analysers in parallel, scores every finding transparently, and decides: **block** and keep as evidence, **release** to the inbox, or **review**. Shadow mode (the default) only logs decisions until the false-positive and false-negative rates are measured. A person can always override. Standalone *Header analysis*, *Content analysis + AI* and *Sender domain analysis* tabs, and a *Workflow map* of every run. See [`docs/AUTOMATION.md`](docs/AUTOMATION.md). |
+| 12. **Automation (SOAR)** | Inbound mail that failed SPF, DKIM or DMARC becomes a **case**. A versioned playbook runs the header, content, sender-domain and (optional) AI analysers in parallel, scores every finding transparently, and decides: **block** and keep as evidence, **release** to the inbox, or **review**. Shadow mode (the default) only logs decisions until the false-positive and false-negative rates are measured. A person can always override. Standalone *Header analysis*, *Content analysis + AI*, *Sender domain analysis* and *Attachment sandbox* tabs, and a *Workflow map* of every run. See [`docs/AUTOMATION.md`](docs/AUTOMATION.md). |
 
 > [!NOTE]
 > Screenshots come from offline demo mode (`scripts/demo.ps1`). Real domain names from the demo DNS cache are
@@ -151,6 +152,12 @@ at monitoring-only and the domain stays spoofable.
 be checked offline are listed as *not checked*, never as safe
 
 ![Sender domain analysis](docs/screenshots/automation-sender-domain.png)
+
+**Automation: Attachment sandbox** (`/automation/analyse/sandbox`, needs `sandbox.submit`): each attachment runs in the
+organisation's isolated CAPE sandbox and its observed behaviour becomes findings; a quiet file is never called safe.
+(Screenshot: a recorded CAPE report served by a loopback stand-in, not a real sandbox.)
+
+![Attachment sandbox](docs/screenshots/automation-sandbox.png)
 </details>
 
 ## The differentiator: the sender inventory
@@ -385,7 +392,7 @@ Run every command from the repository root.
    python -m pytest -q
    ```
 
-   Expected: `637 passed`.
+   Expected: `677 passed`.
 
 5. **Run it with live DNS** (development, loopback only)
 
@@ -478,7 +485,7 @@ python scripts/seed_lookalike.py <domain>    # demo lookalike drift (labelled as
 python -m pytest -q
 ```
 
-637 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
+677 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
 the offline-mode tests replace the resolver, `socket.create_connection` and `socket.getaddrinfo` with
 functions that fail the test if called. `tests/test_simulator.py` blocks `socket.socket` while the
 simulator runs, proving it never opens a connection.
@@ -613,12 +620,12 @@ Every held message (item 1) and every message an employee reports goes through o
 The verdict thresholds start strict (more messages to the analyst queue) and loosen only as analyst
 decisions show the automatic verdicts are right.
 
-**Status: core built (T10–T15) and sender-domain analysis (T24), merged into `main`.** *Automation (SOAR)* in the sidebar: intake from an IMAPS quarantine
+**Status: core built (T10–T15), attachment sandbox (T22) and sender-domain analysis (T24), merged into `main`.** *Automation (SOAR)* in the sidebar: intake from an IMAPS quarantine
 mailbox, `.eml` upload or the hold queue; header, content and sender-domain analysers; the optional AI analyst
 (local Ollama or Claude, off by default, capped weight); the playbook engine with scoring rules R1–R8,
 shadow mode, live block/release/review and human override; the workflow map; FP/FN statistics. Details:
 [`docs/AUTOMATION.md`](docs/AUTOMATION.md). In progress with the rest of the team: attachment static
-and sandbox analysis and URL analysis (T21–T23), plus Microsoft Graph and Gmail
+analysis and URL analysis (T21, T23), running the sandbox inside the playbook, plus Microsoft Graph and Gmail
 API intake.
 
 ### 3. Playbooks and integrations (SOAR-style)
