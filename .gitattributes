@@ -1,0 +1,2 @@
+# mail fixtures keep CRLF line endings on every OS (tests search for CRLF)
+*.eml eol=crlf
