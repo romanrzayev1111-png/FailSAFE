@@ -24,7 +24,8 @@ demo-out/
 credentials.txt
 
 # non-English source material stays local (the project language is English)
-Tasks/*.pdf
+# task files are shared privately with each pair, never committed
+Tasks/
 
 # local settings and secrets: never commit them (commit only the *.example.* templates)
 appsettings*.json

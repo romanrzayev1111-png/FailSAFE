@@ -5,7 +5,9 @@ in plain words and follow the workflow below exactly.
 
 ## FIRST: agent workflow for every session (team members)
 1. **Find out who the user is and which task.** If the user did not say, ask: "What is your name and which
-   task (Tnn)?" Then open their pair's file:
+   task (Tnn)?" Then open their pair's file. Task files are **not in the repository**: Aslan shares them privately,
+   and each person keeps them in a local `Tasks/` folder (git-ignored, never commit it). If the file is missing,
+   ask the user to get it from Aslan and put it there:
    - Roman, Aslan → `Tasks/TASKS_PAIR_A_Roman_Aslan.md` (T10–T15, done)
    - Raul, Nuray → `Tasks/TASKS_PAIR_B_Raul_Nuray.md` (T21–T24)
    - Sevinc, Selcan → `Tasks/TASKS_PAIR_C_Sevinc_Selcan.md` (T31–T33)
@@ -151,7 +153,7 @@ docs/                ARCHITECTURE.md, AUTOMATION.md, AUTOMATION_CONTRACT.md, COR
 fixtures/            offline DNS/lookalike caches, sample RUA, holdqueue/*.eml, automation/*.eml (shared synthetic mail), automation/sandbox/*.json (recorded CAPE reports)
 reports/             one === REPORT === file per finished task
 scripts/             demo.ps1, cache/seed scripts
-Tasks/               task split: one task file per pair (English only; keep non-English material out of git)
+Tasks/               local only, git-ignored: the pair task files Aslan shares privately (never commit them)
 tests/               pytest suite; tests/automation_fixtures.py loads the shared mail fixtures (+ EICAR in memory)
 FAILSAFE_TEAM_WORKFLOW.md   setup, git, testing standard, report, PR process
 

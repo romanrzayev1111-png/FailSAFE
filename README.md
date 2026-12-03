@@ -532,7 +532,6 @@ docs/brand/          banner, verdict and bucket badges, palette strip
 docs/screenshots/    README screenshots
 fixtures/            offline DNS and lookalike caches, sample RUA reports, holdqueue/ and automation/ synthetic .eml
 reports/             one === REPORT === per finished task
-Tasks/               task files per pair (Automation, Brand protection)
 scripts/             demo launcher, report renderer, cache refresh, seed scripts
 tests/               pytest suite (tests/fixtures/: fake DNS answers)
 .env.example         configuration variables with defaults
