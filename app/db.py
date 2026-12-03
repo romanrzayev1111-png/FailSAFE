@@ -366,6 +366,7 @@ def init_db() -> bool:
             conn.executescript(ORG_RBAC_SCHEMA)
             conn.executescript(SUPPLIER_SCHEMA)
             conn.executescript(HOLDQUEUE_SCHEMA)
+            conn.executescript(AUTOMATION_SCHEMA)
             if "seeded" not in [row[1] for row in conn.execute("PRAGMA table_info(scans)")]:
                 conn.execute("ALTER TABLE scans ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0")
             for table, columns in MIGRATIONS.items():
@@ -2536,3 +2537,315 @@ def purge_expired_held_messages(org_id: int, now: str | None = None) -> int:
     except sqlite3.Error as exc:
         log.error("db error: %s", exc)
         return 0
+
+
+# ---------------------------------------------------------------- automation (SOAR) cases, settings, history
+
+AUTOMATION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS automation_cases (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    org_id              INTEGER NOT NULL,
+    held_message_id     INTEGER,
+    created_at          TEXT NOT NULL,
+    updated_at          TEXT NOT NULL,
+    source              TEXT NOT NULL,
+    mailbox_ref         TEXT,
+    status              TEXT NOT NULL DEFAULT 'new'
+                        CHECK (status IN ('new', 'analysing', 'review', 'blocked', 'released', 'closed')),
+    verdict             TEXT,
+    score               INTEGER,
+    engine_action       TEXT,
+    shadow              INTEGER NOT NULL DEFAULT 1,
+    assigned_to         INTEGER,
+    assigned_email      TEXT,
+    header_from         TEXT,
+    from_domain         TEXT,
+    rcpt                TEXT,
+    rcpt_domain         TEXT,
+    subject             TEXT,
+    sha256              TEXT NOT NULL,
+    spf                 TEXT,
+    dkim                TEXT,
+    dmarc               TEXT,
+    summary_json        TEXT,
+    triage_json         TEXT,
+    final_decision      TEXT,
+    decided_by_email    TEXT,
+    decided_at          TEXT,
+    decision_note       TEXT,
+    UNIQUE (org_id, sha256)
+);
+CREATE INDEX IF NOT EXISTS automation_cases_org_status ON automation_cases (org_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS automation_case_events (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id      INTEGER NOT NULL,
+    org_id       INTEGER NOT NULL,
+    at           TEXT NOT NULL,
+    actor_email  TEXT,
+    kind         TEXT NOT NULL,
+    detail_json  TEXT
+);
+CREATE INDEX IF NOT EXISTS automation_case_events_case ON automation_case_events (org_id, case_id, id);
+
+CREATE TABLE IF NOT EXISTS automation_settings (
+    org_id            INTEGER PRIMARY KEY,
+    intake_enabled    INTEGER NOT NULL DEFAULT 0,
+    shadow_mode       INTEGER NOT NULL DEFAULT 1,
+    ai_provider       TEXT NOT NULL DEFAULT 'off',
+    ai_model          TEXT NOT NULL DEFAULT '',
+    ai_approved       INTEGER NOT NULL DEFAULT 0,
+    ai_redact_pii     INTEGER NOT NULL DEFAULT 1,
+    ai_daily_limit    INTEGER NOT NULL DEFAULT 200,
+    playbook_json     TEXT,
+    updated_at        TEXT,
+    updated_by        INTEGER
+);
+"""
+
+CASE_STATUSES = ("new", "analysing", "review", "blocked", "released", "closed")
+AUTOMATION_SETTING_DEFAULTS = {
+    "intake_enabled": False, "shadow_mode": True, "ai_provider": "off", "ai_model": "",
+    "ai_approved": False, "ai_redact_pii": True, "ai_daily_limit": 200, "playbook_json": None,
+}
+_BOOL_SETTINGS = ("intake_enabled", "shadow_mode", "ai_approved", "ai_redact_pii")
+_CASE_JSON = {"summary_json": {}, "triage_json": None}
+
+
+def _ensure_automation_schema() -> None:
+    try:
+        with closing(_connect()) as conn:
+            conn.executescript(AUTOMATION_SCHEMA)
+            conn.commit()
+    except sqlite3.Error as exc:
+        log.error("could not create automation tables: %s", exc)
+
+
+def _case_row(r) -> dict:
+    d = dict(r)
+    for key, default in _CASE_JSON.items():
+        if key not in d:
+            continue
+        raw = d.pop(key)
+        try:
+            d[key[:-5]] = json.loads(raw) if raw else default
+        except ValueError:
+            d[key[:-5]] = default
+    d["shadow"] = bool(d.get("shadow"))
+    return d
+
+
+def get_automation_settings(org_id: int) -> dict:
+    _ensure_automation_schema()
+    r = _execute("SELECT * FROM automation_settings WHERE org_id = ?", (org_id,), fetch="one")
+    out = dict(AUTOMATION_SETTING_DEFAULTS)
+    out["updated_at"] = None
+    if r:
+        d = dict(r)
+        for k in AUTOMATION_SETTING_DEFAULTS:
+            if k in d and d[k] is not None:
+                out[k] = bool(d[k]) if k in _BOOL_SETTINGS else d[k]
+        out["updated_at"] = d.get("updated_at")
+    return out
+
+
+def set_automation_settings(org_id: int, values: dict, user_id: int | None) -> bool:
+    current = get_automation_settings(org_id)
+    cols = list(AUTOMATION_SETTING_DEFAULTS)
+    merged = {k: values.get(k, current[k]) for k in cols}
+    params = [org_id] + [int(bool(merged[k])) if k in _BOOL_SETTINGS else merged[k] for k in cols] + [_now(), user_id]
+    sql = (f"INSERT INTO automation_settings (org_id, {', '.join(cols)}, updated_at, updated_by) "
+           f"VALUES ({', '.join('?' * (len(cols) + 3))}) ON CONFLICT(org_id) DO UPDATE SET "
+           + ", ".join(f"{c} = excluded.{c}" for c in cols + ["updated_at", "updated_by"]))
+    return _execute(sql, tuple(params)) is not None
+
+
+def add_automation_case(org_id: int, summary: dict, *, source: str, held_message_id: int | None,
+                        actor_email: str | None = None, mailbox_ref: str | None = None) -> tuple[int | None, str | None]:
+    """Create a case for a parsed message. Returns (id, None), (existing_id, "duplicate") or (None, "db_error")."""
+    _ensure_automation_schema()
+    now = _now()
+    auth = summary.get("auth") or {}
+    try:
+        with closing(_connect()) as conn:
+            dup = conn.execute("SELECT id FROM automation_cases WHERE org_id = ? AND sha256 = ?",
+                               (org_id, summary["sha256"])).fetchone()
+            if dup:
+                return dup["id"], "duplicate"
+            cur = conn.execute(
+                "INSERT INTO automation_cases (org_id, held_message_id, created_at, updated_at, source, mailbox_ref, status, "
+                "header_from, from_domain, rcpt, rcpt_domain, subject, sha256, spf, dkim, dmarc, summary_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (org_id, held_message_id, now, now, source, mailbox_ref, summary.get("from_header", ""), summary.get("from_domain", ""),
+                 summary.get("rcpt", ""), summary.get("rcpt_domain", ""), summary.get("subject", ""), summary["sha256"],
+                 auth.get("spf", "none"), auth.get("dkim", "none"), auth.get("dmarc", "none"), json.dumps(summary)),
+            )
+            case_id = cur.lastrowid
+            conn.execute("INSERT INTO automation_case_events (case_id, org_id, at, actor_email, kind, detail_json) "
+                         "VALUES (?, ?, ?, ?, 'created', ?)",
+                         (case_id, org_id, now, actor_email, json.dumps({"source": source})))
+            conn.commit()
+            return case_id, None
+    except sqlite3.Error as exc:
+        log.error("db error: %s", exc)
+        return None, "db_error"
+
+
+_CASE_LIST_COLS = ("id, org_id, held_message_id, created_at, updated_at, source, mailbox_ref, status, verdict, score, engine_action, "
+                   "shadow, assigned_to, assigned_email, header_from, from_domain, rcpt, rcpt_domain, subject, sha256, "
+                   "spf, dkim, dmarc, final_decision, decided_by_email, decided_at, decision_note")
+
+
+def list_automation_cases(org_id: int, *, status: str | None = None, limit: int = 200) -> list[dict]:
+    _ensure_automation_schema()
+    if status:
+        rows = _execute(f"SELECT {_CASE_LIST_COLS} FROM automation_cases WHERE org_id = ? AND status = ? "
+                        "ORDER BY created_at DESC, id DESC LIMIT ?", (org_id, status, limit), fetch="all")
+    else:
+        rows = _execute(f"SELECT {_CASE_LIST_COLS} FROM automation_cases WHERE org_id = ? "
+                        "ORDER BY created_at DESC, id DESC LIMIT ?", (org_id, limit), fetch="all")
+    return [_case_row(r) for r in rows or []]
+
+
+def count_automation_cases(org_id: int) -> dict:
+    _ensure_automation_schema()
+    rows = _execute("SELECT status, COUNT(*) AS n FROM automation_cases WHERE org_id = ? GROUP BY status",
+                    (org_id,), fetch="all") or []
+    out = {s: 0 for s in CASE_STATUSES}
+    for r in rows:
+        out[r["status"]] = int(r["n"])
+    return out
+
+
+def get_automation_case(org_id: int, case_id: int) -> dict | None:
+    _ensure_automation_schema()
+    r = _execute(f"SELECT {_CASE_LIST_COLS}, summary_json, triage_json FROM automation_cases WHERE org_id = ? AND id = ?",
+                 (org_id, case_id), fetch="one")
+    return _case_row(r) if r else None
+
+
+def list_case_events(org_id: int, case_id: int, limit: int = 200) -> list[dict]:
+    _ensure_automation_schema()
+    rows = _execute("SELECT id, at, actor_email, kind, detail_json FROM automation_case_events "
+                    "WHERE org_id = ? AND case_id = ? ORDER BY id ASC LIMIT ?", (org_id, case_id, limit), fetch="all") or []
+    out = []
+    for r in rows:
+        d = dict(r)
+        try:
+            d["detail"] = json.loads(d.pop("detail_json") or "{}")
+        except ValueError:
+            d["detail"] = {}
+        out.append(d)
+    return out
+
+
+def add_case_event(org_id: int, case_id: int, kind: str, detail: dict | None = None, actor_email: str | None = None) -> bool:
+    _ensure_automation_schema()
+    return _execute(
+        "INSERT INTO automation_case_events (case_id, org_id, at, actor_email, kind, detail_json) VALUES (?, ?, ?, ?, ?, ?)",
+        (case_id, org_id, _now(), actor_email, kind, json.dumps(detail or {}))) is not None
+
+
+def update_automation_case(org_id: int, case_id: int, **fields) -> bool:
+    """Set selected columns. `triage` and `summary` are stored as JSON."""
+    allowed = {"status", "verdict", "score", "engine_action", "shadow", "assigned_to", "assigned_email", "final_decision",
+               "decided_by_email", "decided_at", "decision_note", "triage", "summary"}
+    sets, params = [], []
+    for k, v in fields.items():
+        if k not in allowed:
+            raise ValueError(f"unknown case field {k}")
+        col = f"{k}_json" if k in ("triage", "summary") else k
+        sets.append(f"{col} = ?")
+        params.append(json.dumps(v) if k in ("triage", "summary") else (int(v) if isinstance(v, bool) else v))
+    if not sets:
+        return True
+    sets.append("updated_at = ?")
+    params += [_now(), org_id, case_id]
+    _ensure_automation_schema()
+    try:
+        with closing(_connect()) as conn:
+            cur = conn.execute(f"UPDATE automation_cases SET {', '.join(sets)} WHERE org_id = ? AND id = ?", params)
+            conn.commit()
+            return cur.rowcount == 1
+    except sqlite3.Error as exc:
+        log.error("db error: %s", exc)
+        return False
+
+
+def decide_automation_case(org_id: int, case_id: int, *, decision: str, status: str, actor_email: str | None,
+                           note: str) -> str | None:
+    """Record a human decision on an open case. Returns None, "not_found", "already_decided" or "db_error"."""
+    _ensure_automation_schema()
+    try:
+        with closing(_connect()) as conn:
+            row = conn.execute("SELECT status FROM automation_cases WHERE org_id = ? AND id = ?",
+                               (org_id, case_id)).fetchone()
+            if not row:
+                return "not_found"
+            now = _now()
+            cur = conn.execute(
+                "UPDATE automation_cases SET status = ?, final_decision = ?, decided_by_email = ?, decided_at = ?, "
+                "decision_note = ?, updated_at = ? WHERE org_id = ? AND id = ? "
+                "AND status NOT IN ('blocked', 'released', 'closed')",
+                (status, decision, actor_email, now, note, now, org_id, case_id))
+            if cur.rowcount != 1:
+                return "already_decided"
+            conn.execute("INSERT INTO automation_case_events (case_id, org_id, at, actor_email, kind, detail_json) "
+                         "VALUES (?, ?, ?, ?, 'decided', ?)",
+                         (case_id, org_id, now, actor_email, json.dumps({"decision": decision, "note": note})))
+            conn.commit()
+            return None
+    except sqlite3.Error as exc:
+        log.error("db error: %s", exc)
+        return "db_error"
+
+
+def case_for_held_message(org_id: int, held_message_id: int) -> dict | None:
+    _ensure_automation_schema()
+    r = _execute(f"SELECT {_CASE_LIST_COLS} FROM automation_cases WHERE org_id = ? AND held_message_id = ?",
+                 (org_id, held_message_id), fetch="one")
+    return _case_row(r) if r else None
+
+
+def extend_held_message_retention(org_id: int, message_id: int, days: int) -> bool:
+    """Keep a held message (evidence of a blocked case) for `days` from now."""
+    until = (datetime.now(timezone.utc) + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return _execute("UPDATE held_messages SET expires_at = ? WHERE org_id = ? AND id = ? AND expires_at < ?",
+                    (until, org_id, message_id, until)) is not None
+
+
+def automation_case_stats(org_id: int, since: str | None = None) -> dict:
+    """Counts for reports and alerts (Pair C): by status, engine action, and engine-vs-human disagreement.
+    A false positive is a case the engine would block that a human released; a false negative the reverse."""
+    _ensure_automation_schema()
+    where, params = "org_id = ?", [org_id]
+    if since:
+        where += " AND created_at >= ?"
+        params.append(since)
+    rows = _execute(f"SELECT status, engine_action, final_decision FROM automation_cases WHERE {where}",
+                    tuple(params), fetch="all") or []
+    out = {"total": 0, "blocked": 0, "released": 0, "review": 0, "open": 0,
+           "engine": {"block": 0, "release": 0, "review": 0}, "human_decided": 0,
+           "false_positives": 0, "false_negatives": 0, "agreements": 0, "since": since}
+    for r in rows:
+        out["total"] += 1
+        st = r["status"]
+        if st in ("blocked", "released", "review"):
+            out[st] += 1
+        if st in ("new", "analysing", "review"):
+            out["open"] += 1
+        ea, fd = r["engine_action"], r["final_decision"]
+        if ea in out["engine"]:
+            out["engine"][ea] += 1
+        if fd in ("block", "release") and ea in ("block", "release"):
+            out["human_decided"] += 1
+            if ea == fd:
+                out["agreements"] += 1
+            elif ea == "block":
+                out["false_positives"] += 1
+            else:
+                out["false_negatives"] += 1
+    decided = out["human_decided"]
+    out["fp_rate"] = round(out["false_positives"] / decided, 3) if decided else None
+    out["fn_rate"] = round(out["false_negatives"] / decided, 3) if decided else None
+    return out

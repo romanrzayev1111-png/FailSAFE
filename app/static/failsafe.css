@@ -1605,3 +1605,17 @@ table.qtbl.hq-table td.sup-actions { text-align: right; }
   table.qtbl.hq-table td.sup-actions { text-align: left; }
   .hq-dl { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------------------------------------------------------------- automation (SOAR): cases and analyser results */
+.ac-verdict { padding: 10px 12px; border: 1px solid var(--divider); border-left: 3px solid var(--sblue); border-radius: 8px; background: var(--bg); }
+.ac-verdict p { margin: 4px 0 0; color: var(--tx-2); }
+.ac-signals { display: flex; flex-direction: column; gap: 10px; }
+.ac-sig-group { border: 1px solid var(--divider); border-radius: 8px; padding: 8px 10px; scroll-margin-top: 16px; }
+.ac-sig-group:target { border-color: var(--accent-fill); }
+.ac-sig-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; text-transform: capitalize; }
+.ac-sig-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.ac-sig-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 2px; }
+.ac-evidence { overflow-wrap: anywhere; color: var(--tx-3); }
+.ac-history { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; overflow-wrap: anywhere; }
+.ac-tool-form { display: flex; flex-direction: column; gap: 10px; }
+.ac-tool-form textarea { min-height: 180px; font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; }

@@ -49,6 +49,8 @@ from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
 from app import auth, db, holdqueue, rbac, smtp_demo
+from app.automation import contract as auto_contract
+from app.automation import intake as auto_intake
 from app import collector as _collector_mod
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
 from app.dmarc import organizational_domain
@@ -106,9 +108,12 @@ async def lifespan(_app):
         except Exception:  # the web app must come up even if the scheduler cannot
             log.exception("could not start the monitor; continuing without it")
             monitor = None
+    intake_task = asyncio.create_task(_intake_loop()) if auto_intake.ImapConfig.from_env() else None
     try:
         yield
     finally:
+        if intake_task:
+            intake_task.cancel()
         if monitor:
             await monitor.stop()
             monitor = None
@@ -285,7 +290,9 @@ def _nav_context(org_id: int = 1) -> dict:
         scored.sort(key=lambda d: (_PORTFOLIO_RISK_ORDER.get(d["verdict"], 9), d.get("score") if d.get("score") is not None else 999, d["domain"]))
         default_dom = scored[0]["domain"] if scored else (doms[0]["domain"] if doms else "")
         held_cnt = int(db.count_held_messages(org_id).get("held") or 0)
+        case_counts = db.count_automation_cases(org_id)
         return {
+            "open_cases": sum(int(case_counts.get(k) or 0) for k in ("new", "analysing", "review")),
             "domains_count": len(doms),
             "senders_count": senders_cnt,
             "unauthorized_senders": unauth,
@@ -307,6 +314,7 @@ def _nav_context(org_id: int = 1) -> dict:
             "primary_lookalike_domain": "",
             "quick_domains": [],
             "held_messages": 0,
+            "open_cases": 0,
         }
 
 
@@ -2995,6 +3003,10 @@ async def _hold_decide(request: Request, message_id: int, status: str):
     row = await run_in_threadpool(lambda: db.get_held_message(org_id, message_id))
     if not row:
         return JSONResponse({"error": "held message not found"}, status_code=404)
+    case = await run_in_threadpool(db.case_for_held_message, org_id, message_id)
+    if case:
+        return JSONResponse({"error": f"this message is Automation case #{case['id']}; decide it on the Cases page",
+                             "case_id": case["id"]}, status_code=409)
     err = await run_in_threadpool(lambda: db.decide_held_message(
         org_id, message_id, status=status, user_id=user["id"] if user else None,
         user_email=(user.get("email") or user.get("username")) if user else None, note=note))
@@ -3048,6 +3060,450 @@ async def api_holdqueue_settings(request: Request):
                  detail={"enabled": enabled, "retention_days": days,
                          "was_enabled": current["enabled"], "was_retention_days": current["retention_days"]})
     return {"settings": await run_in_threadpool(_hold_settings, org_id), "error": None}
+
+
+# ---------------------------------------------------------------- automation (SOAR): mail intake and cases (T11)
+
+MAX_CASE_UPLOAD_FILES = 20
+CASE_DEMO_DOMAIN = "northwind.example"
+CASE_DECISIONS = {"block": "blocked", "release": "released", "review": "review"}
+EVIDENCE_RETENTION_DAYS = holdqueue.MAX_RETENTION_DAYS
+_intake_state: dict = {"last_poll": None, "last_error": None, "last_created": 0}
+
+
+def _user_email(user: dict | None) -> str | None:
+    return (user.get("email") or user.get("username")) if user else None
+
+
+def _automation_settings(org_id: int) -> dict:
+    return db.get_automation_settings(org_id)
+
+
+async def _after_case_created(org_id: int, case_id: int, actor_email: str | None, audit) -> None:
+    """Hook run after every new case. The T14 playbook engine replaces this to triage the case automatically."""
+    return None
+
+
+async def _case_ingest(org_id: int, files: list[tuple[str, bytes, str | None]], source: str, *,
+                       actor_email: str | None, audit) -> list[dict]:
+    """Parse each message; keep it (raw in the hold queue store) and open a case when it failed SPF/DKIM/DMARC and is
+    addressed to a verified org domain. `files` = [(name, raw, mailbox_ref)]. `audit(action, **kw)` writes the audit log."""
+    hq = await run_in_threadpool(_hold_settings, org_id)
+    results = []
+    for name, data, ref in files:
+        entry = {"file": name, "id": None, "status": "rejected", "error": None}
+        pm = await run_in_threadpool(auto_contract.parse_message, data)
+        reason = auto_intake.intake_decision(pm)
+        if reason is None and not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, pm.rcpt_domain):
+            reason = (f"recipient domain {pm.rcpt_domain} is not a verified domain in your organisation; "
+                      "only mail to your own domains enters Automation")
+        if reason:
+            entry["error"] = reason
+            results.append(entry)
+            continue
+        held_id, err = await run_in_threadpool(lambda: db.add_held_message(
+            org_id, auto_intake.held_message_fields(pm), data, source=f"automation:{source}",
+            retention_days=hq["retention_days"]))
+        if err not in (None, "duplicate") or held_id is None:
+            entry["error"] = "could not store the message"
+            results.append(entry)
+            continue
+        case_id, cerr = await run_in_threadpool(lambda: db.add_automation_case(
+            org_id, pm.summary(), source=source, held_message_id=held_id, actor_email=actor_email, mailbox_ref=ref))
+        if cerr == "duplicate":
+            entry.update(id=case_id, status="duplicate", error="this exact message already has a case")
+        elif cerr or case_id is None:
+            entry["error"] = "could not create the case"
+        else:
+            entry.update(id=case_id, status="created")
+            await audit("automation.case_created", target_type="automation_case", target_id=str(case_id),
+                        detail={"source": source, "rcpt": pm.rcpt, "from_domain": pm.from_domain, "sha256": pm.sha256,
+                                "spf": pm.auth.get("spf"), "dkim": pm.auth.get("dkim"), "dmarc": pm.auth.get("dmarc")})
+            await _after_case_created(org_id, case_id, actor_email, audit)
+        results.append(entry)
+    return results
+
+
+def _request_audit(request: Request):
+    async def audit(action, **kw):
+        await _audit(request, action, **kw)
+    return audit
+
+
+def _system_audit(org_id: int):
+    async def audit(action, **kw):
+        await run_in_threadpool(lambda: db.append_audit_log(
+            org_id, None, "system:intake", action, target_type=kw.get("target_type"), target_id=kw.get("target_id"),
+            ip_address="local", detail=kw.get("detail")))
+    return audit
+
+
+async def _intake_poll(mailbox, org_id: int, audit, actor_email: str | None) -> dict:
+    """One poll of the quarantine mailbox: fetch unseen mail, open cases, flag processed messages as seen."""
+    msgs, err = await run_in_threadpool(auto_intake.fetch_from, mailbox)
+    _intake_state.update(last_poll=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), last_error=err)
+    if err:
+        await audit("automation.intake_error", target_type="automation", detail={"error": err})
+        return {"fetched": 0, "created": 0, "results": [], "error": err}
+    results = await _case_ingest(org_id, [(f"{mailbox.name}:{m.ref}", m.raw, m.ref) for m in msgs], mailbox.name,
+                                 actor_email=actor_email, audit=audit)
+    for m in msgs:
+        try:
+            await run_in_threadpool(mailbox.mark_processed, m.ref)
+        except Exception:
+            pass
+    created = sum(1 for r in results if r["status"] == "created")
+    _intake_state["last_created"] = created
+    return {"fetched": len(msgs), "created": created, "results": results, "error": None}
+
+
+async def _intake_loop() -> None:
+    """Background poll of the configured quarantine mailbox (only when FAILSAFE_INTAKE_IMAP_* is set and the org has
+    intake switched on)."""
+    cfg = auto_intake.ImapConfig.from_env()
+    if not cfg:
+        return
+    mailbox = auto_intake.ImapMailbox(cfg)
+    while True:
+        try:
+            if (await run_in_threadpool(_automation_settings, cfg.org_id))["intake_enabled"]:
+                await _intake_poll(mailbox, cfg.org_id, _system_audit(cfg.org_id), "system:intake")
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("automation intake poll failed")
+        await asyncio.sleep(cfg.poll_seconds)
+
+
+def _intake_info() -> dict:
+    cfg = auto_intake.ImapConfig.from_env()
+    return {"mailbox": cfg.describe() if cfg else None, **_intake_state}
+
+
+async def _require_intake_on(org_id: int) -> Response | None:
+    if not (await run_in_threadpool(_automation_settings, org_id))["intake_enabled"]:
+        return JSONResponse({"error": "mail intake is off for this organisation. Turn it on in the Automation settings "
+                                      "first."}, status_code=409)
+    return None
+
+
+@app.get("/automation", response_class=HTMLResponse)
+async def automation_home(request: Request):
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    return RedirectResponse("/automation/cases", status_code=302)
+
+
+@app.get("/automation/cases", response_class=HTMLResponse)
+async def automation_cases_page(request: Request):
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    settings = await run_in_threadpool(_automation_settings, org_id)
+    return _page(request, "automation_cases.html", {
+        "auto_settings": settings,
+        "intake": _intake_info(),
+        "max_eml_mb": auto_contract.MAX_MESSAGE_BYTES // (1024 * 1024),
+        "delivery_enabled": holdqueue.DELIVERY_ENABLED,
+    })
+
+
+@app.get("/api/automation/cases")
+async def api_automation_cases(request: Request, status: str = "open"):
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    if status not in (*db.CASE_STATUSES, "all", "open"):
+        return JSONResponse({"error": "status must be open, all, or one of " + ", ".join(db.CASE_STATUSES)}, status_code=400)
+    await _hold_purge(request, org_id)
+    if status == "open":
+        rows = [r for r in await run_in_threadpool(lambda: db.list_automation_cases(org_id))
+                if r["status"] in ("new", "analysing", "review")]
+    else:
+        rows = await run_in_threadpool(lambda: db.list_automation_cases(org_id, status=None if status == "all" else status))
+    counts = await run_in_threadpool(db.count_automation_cases, org_id)
+    return {"cases": rows, "counts": counts, "error": None}
+
+
+@app.get("/api/automation/cases/{case_id}")
+async def api_automation_case_detail(request: Request, case_id: int):
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    case = await run_in_threadpool(db.get_automation_case, org_id, case_id)
+    if not case:
+        return JSONResponse({"error": "case not found"}, status_code=404)
+    case["events"] = await run_in_threadpool(db.list_case_events, org_id, case_id)
+    held = None
+    if case.get("held_message_id"):
+        held = await run_in_threadpool(lambda: db.get_held_message(org_id, case["held_message_id"], with_raw=True))
+    case["message_available"] = bool(held and held.get("raw"))
+    case["headers"] = holdqueue.header_list(held.pop("raw", None)) if held else []
+    case["preview"] = (held or {}).get("preview") or ""
+    case["evidence_expires_at"] = (held or {}).get("expires_at")
+    return {"case": case, "error": None}
+
+
+@app.post("/api/automation/cases/ingest")
+async def api_automation_ingest(request: Request):
+    """Add raw .eml files as cases (stands in for the gateway feed; the IMAP poller uses the same path)."""
+    denied = await _require_perm(request, "automation.run")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    off = await _require_intake_on(org_id)
+    if off:
+        return off
+    try:
+        async with request.form(max_files=MAX_CASE_UPLOAD_FILES) as form:
+            files = []
+            for upload in [u for u in form.getlist("file") if hasattr(u, "read")]:
+                data = await upload.read(auto_contract.MAX_MESSAGE_BYTES + 1)
+                files.append(((upload.filename or "message.eml")[-200:], data, None))
+    except Exception:
+        return JSONResponse({"error": "upload must be multipart/form-data with a 'file' field"}, status_code=400)
+    if not files:
+        return JSONResponse({"error": "choose one or more raw .eml messages"}, status_code=400)
+    results = await _case_ingest(org_id, files, "upload", actor_email=_user_email(user), audit=_request_audit(request))
+    return {"results": results, "created": sum(1 for r in results if r["status"] == "created"), "error": None}
+
+
+@app.post("/api/automation/cases/demo")
+async def api_automation_demo(request: Request):
+    """Open cases for the bundled synthetic northwind.example messages (fixtures/automation)."""
+    denied = await _require_perm(request, "automation.run")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    off = await _require_intake_on(org_id)
+    if off:
+        return off
+    if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, CASE_DEMO_DOMAIN):
+        return JSONResponse({"error": f"demo messages are addressed to {CASE_DEMO_DOMAIN}, which is not a verified "
+                                      "domain in your organisation"}, status_code=403)
+    paths = sorted((APP_DIR.parent / "fixtures" / "automation").glob("*.eml"))
+    if not paths:
+        return JSONResponse({"error": "demo fixtures not found"}, status_code=404)
+    results = await _case_ingest(org_id, [(p.name, p.read_bytes(), None) for p in paths], "demo",
+                                 actor_email=_user_email(user), audit=_request_audit(request))
+    return {"results": results, "created": sum(1 for r in results if r["status"] == "created"), "error": None}
+
+
+@app.post("/api/automation/cases/from-held/{message_id}")
+async def api_automation_from_held(request: Request, message_id: int):
+    """Open an Automation case for a message already in the hold queue (same stored raw mail, no copy)."""
+    denied = await _require_perm(request, "automation.run")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    held = await run_in_threadpool(lambda: db.get_held_message(org_id, message_id, with_raw=True))
+    if not held:
+        return JSONResponse({"error": "held message not found"}, status_code=404)
+    if held["status"] != "held" or not held.get("raw"):
+        return JSONResponse({"error": "only a message still waiting in the hold queue can become a case"}, status_code=409)
+    pm = await run_in_threadpool(auto_contract.parse_message, held["raw"])
+    case_id, err = await run_in_threadpool(lambda: db.add_automation_case(
+        org_id, pm.summary(), source="holdqueue", held_message_id=message_id, actor_email=_user_email(user)))
+    if err == "duplicate":
+        return JSONResponse({"error": "this message already has a case", "id": case_id}, status_code=409)
+    if err or case_id is None:
+        return JSONResponse({"error": "could not create the case"}, status_code=500)
+    audit = _request_audit(request)
+    await audit("automation.case_created", target_type="automation_case", target_id=str(case_id),
+                detail={"source": "holdqueue", "held_message_id": message_id, "sha256": pm.sha256})
+    await _after_case_created(org_id, case_id, _user_email(user), audit)
+    return {"id": case_id, "error": None}
+
+
+@app.get("/api/automation/assignees")
+async def api_automation_assignees(request: Request):
+    denied = await _require_perm(request, "automation.run")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    users = await run_in_threadpool(db.list_org_users, org_id)
+    out = []
+    for u in users:
+        if u["disabled"]:
+            continue
+        perms = await run_in_threadpool(db.user_permissions, u["id"])
+        if "triage.decide" in perms:
+            out.append({"id": u["id"], "email": u["email"], "display_name": u["display_name"]})
+    return {"users": out, "error": None}
+
+
+@app.post("/api/automation/cases/{case_id}/assign")
+async def api_automation_assign(request: Request, case_id: int):
+    denied = await _require_perm(request, "automation.run")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    body = await _json_object(request)
+    if body is None:
+        return JSONResponse({"error": "request body must be a JSON object"}, status_code=400)
+    case = await run_in_threadpool(db.get_automation_case, org_id, case_id)
+    if not case:
+        return JSONResponse({"error": "case not found"}, status_code=404)
+    uid = body.get("user_id")
+    if uid is None:
+        email = None
+    else:
+        if not isinstance(uid, int) or isinstance(uid, bool):
+            return JSONResponse({"error": "user_id must be a number or null"}, status_code=400)
+        target = await run_in_threadpool(lambda: db.get_user_by_id(uid, org_id=org_id))
+        if not target or target.get("disabled"):
+            return JSONResponse({"error": "user not found in your organisation"}, status_code=404)
+        if "triage.decide" not in await run_in_threadpool(db.user_permissions, uid):
+            return JSONResponse({"error": "this user cannot decide cases (needs triage.decide)"}, status_code=400)
+        email = target.get("email") or target.get("username")
+    await run_in_threadpool(lambda: db.update_automation_case(org_id, case_id, assigned_to=uid, assigned_email=email))
+    await run_in_threadpool(lambda: db.add_case_event(org_id, case_id, "assigned", {"to": email}, _user_email(user)))
+    await _audit(request, "automation.case_assigned", target_type="automation_case", target_id=str(case_id),
+                 detail={"assigned_to": email})
+    return {"case": await run_in_threadpool(db.get_automation_case, org_id, case_id), "error": None}
+
+
+async def _case_action(org_id: int, case: dict, decision: str) -> dict:
+    """Carry out a decision on the stored message. Release never sends mail: it is recorded (and, with a quarantine
+    mailbox, the original message is moved back to the inbox by the T14 action step)."""
+    held_id = case.get("held_message_id")
+    if decision == "block" and held_id:
+        await run_in_threadpool(db.extend_held_message_retention, org_id, held_id, EVIDENCE_RETENTION_DAYS)
+        return {"done": "kept as evidence", "evidence_days": EVIDENCE_RETENTION_DAYS}
+    if decision == "release" and held_id:
+        held = await run_in_threadpool(db.get_held_message, org_id, held_id)
+        if held and held["status"] == "held":
+            await run_in_threadpool(lambda: db.decide_held_message(
+                org_id, held_id, status="release_approved", user_id=None, user_email="automation", note=f"case {case['id']}"))
+        return {"done": "approved for release to the original recipient", "delivered": False}
+    return {"done": "sent to human review"}
+
+
+@app.post("/api/automation/cases/{case_id}/decide")
+async def api_automation_decide(request: Request, case_id: int):
+    """Human decision (always possible, overrides the engine): block, release or review."""
+    denied = await _require_perm(request, "triage.decide")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    body = await _json_object(request)
+    if body is None:
+        return JSONResponse({"error": "request body must be a JSON object"}, status_code=400)
+    decision, note = body.get("decision"), body.get("note", "")
+    if decision not in CASE_DECISIONS:
+        return JSONResponse({"error": "decision must be block, release or review"}, status_code=400)
+    if not isinstance(note, str):
+        return JSONResponse({"error": "note must be text"}, status_code=400)
+    note = " ".join(note.split())[:300]
+    case = await run_in_threadpool(db.get_automation_case, org_id, case_id)
+    if not case:
+        return JSONResponse({"error": "case not found"}, status_code=404)
+    if case.get("held_message_id") and decision == "release":
+        held = await run_in_threadpool(db.get_held_message, org_id, case["held_message_id"])
+        if held and held["status"] == "discarded":
+            return JSONResponse({"error": "the message was discarded in the hold queue and can no longer be released"},
+                                status_code=409)
+    err = await run_in_threadpool(lambda: db.decide_automation_case(
+        org_id, case_id, decision=decision, status=CASE_DECISIONS[decision], actor_email=_user_email(user), note=note))
+    if err == "already_decided":
+        return JSONResponse({"error": "this case is already closed"}, status_code=409)
+    if err:
+        return JSONResponse({"error": "could not update the case"}, status_code=500)
+    outcome = await _case_action(org_id, case, decision)
+    await _audit(request, f"automation.case_{decision}", target_type="automation_case", target_id=str(case_id),
+                 detail={"rcpt": case["rcpt"], "from_domain": case["from_domain"], "sha256": case["sha256"], "note": note,
+                         "engine_action": case.get("engine_action"), "override": bool(case.get("engine_action")
+                                                                                     and case["engine_action"] != decision),
+                         **outcome})
+    out = {"case": await run_in_threadpool(db.get_automation_case, org_id, case_id), "outcome": outcome, "error": None}
+    if decision == "release":
+        out["notice"] = (f"Approved for release to {case['rcpt']} only. FailSafe never sends mail: with a quarantine "
+                         "mailbox the original message is moved back to the inbox; otherwise nothing was delivered.")
+    return out
+
+
+@app.post("/api/automation/intake/poll")
+async def api_automation_poll(request: Request):
+    denied = await _require_perm(request, "automation.run")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    off = await _require_intake_on(org_id)
+    if off:
+        return off
+    cfg = auto_intake.ImapConfig.from_env()
+    if not cfg:
+        return JSONResponse({"error": "no quarantine mailbox is configured (set FAILSAFE_INTAKE_IMAP_HOST, _USER and "
+                                      "_PASSWORD in the environment)"}, status_code=409)
+    if cfg.org_id != org_id:
+        return JSONResponse({"error": "the configured quarantine mailbox belongs to another organisation"}, status_code=403)
+    res = await _intake_poll(auto_intake.ImapMailbox(cfg), org_id, _request_audit(request), _user_email(user))
+    return res if not res["error"] else JSONResponse(res, status_code=502)
+
+
+@app.get("/api/automation/settings")
+async def api_automation_settings_get(request: Request):
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    s = await run_in_threadpool(_automation_settings, org_id)
+    s.pop("playbook_json", None)
+    return {"settings": s, "intake": _intake_info(), "error": None}
+
+
+_AUTOMATION_SETTING_TYPES = {"intake_enabled": bool, "shadow_mode": bool}
+
+
+async def _validate_automation_settings(body: dict, current: dict) -> tuple[dict | None, str | None]:
+    """Validate a settings change. Later tasks extend _AUTOMATION_SETTING_TYPES and this function."""
+    values = {}
+    for k, v in body.items():
+        typ = _AUTOMATION_SETTING_TYPES.get(k)
+        if typ is None:
+            return None, f"unknown setting: {k}"
+        if typ is bool and not isinstance(v, bool):
+            return None, f"{k} must be true or false"
+        values[k] = v
+    return values, None
+
+
+@app.put("/api/automation/settings")
+async def api_automation_settings_put(request: Request):
+    denied = await _require_perm(request, "automation.manage")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    body = await _json_object(request)
+    if body is None:
+        return JSONResponse({"error": "request body must be a JSON object"}, status_code=400)
+    current = await run_in_threadpool(_automation_settings, org_id)
+    values, err = await _validate_automation_settings(body, current)
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    if not await run_in_threadpool(lambda: db.set_automation_settings(org_id, values, user["id"] if user else None)):
+        return JSONResponse({"error": "could not save the settings"}, status_code=500)
+    await _audit(request, "automation.settings", target_type="automation",
+                 detail={"changed": {k: v for k, v in values.items() if current.get(k) != v}})
+    s = await run_in_threadpool(_automation_settings, org_id)
+    s.pop("playbook_json", None)
+    return {"settings": s, "error": None}
+
+
+@app.get("/api/automation/stats")
+async def api_automation_stats(request: Request, since: str = ""):
+    """Automation statistics for reports and alerts (blocked / released / reviewed, engine-vs-human FP/FN)."""
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    if since and not re.fullmatch(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}Z)?", since):
+        return JSONResponse({"error": "since must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ"}, status_code=400)
+    return {"stats": await run_in_threadpool(lambda: db.automation_case_stats(org_id, since or None)), "error": None}
 
 
 # ---------------------------------------------------------------- organisation, domain verification, users, roles & audit

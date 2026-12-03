@@ -153,7 +153,7 @@ def test_six_default_roles_permission_matrix_across_all_routes(monkeypatch):
                 ov = await c.get("/")
                 assert ov.status_code == (200 if "domain.view" in held else 403), rslug
                 if ov.status_code == 200:
-                    assert ('href="/planned/automation"' in ov.text) == ("automation.view" in held), rslug
+                    assert ('href="/automation/cases"' in ov.text) == ("automation.view" in held), rslug
                     assert ('href="/quick-check"' in ov.text) == ("quickcheck.run" in held), rslug
 
                 checks = [
@@ -616,7 +616,7 @@ def test_entry_level_analyst_sees_only_working_pages():
     async def go():
         async with _client_for_user(users["soc_analyst"]["id"])[0] as analyst_c:
             page = (await analyst_c.get("/")).text
-            for hidden in ('href="/planned/automation"', 'href="/planned/integrations"', 'href="/team"'):
+            for hidden in ('href="/automation/cases"', 'href="/planned/integrations"', 'href="/team"'):
                 assert hidden not in page, hidden
             for shown in ('href="/senders"', 'href="/hold-queue"', 'href="/monitoring"'):
                 assert shown in page, shown
@@ -626,7 +626,7 @@ def test_entry_level_analyst_sees_only_working_pages():
             assert 'href="/planned/integrations"' not in planned
         async with _client_for_user(users["org_owner"]["id"])[0] as owner_c:
             page = (await owner_c.get("/")).text
-            assert 'href="/planned/integrations"' in page and 'href="/planned/automation"' in page
+            assert 'href="/planned/integrations"' in page and 'href="/automation/cases"' in page
             assert (await owner_c.get("/planned/integrations")).status_code == 200
 
     _run(go())
