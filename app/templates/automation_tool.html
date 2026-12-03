@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{{ tab.title }} — Automation — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=9">
+</head>
+<body>
+{% set active = 'auto-' ~ slug %}
+{% set crumb = 'Automation' %}
+{% set crumb_sub = tab.title %}
+{% include "_shell_open.html" %}
+
+<main class="fs-page tpl-reading" id="at-root" data-slug="{{ slug }}">
+  <div class="tpl-reading-grid">
+    <div class="tpl-reading-main">
+      <div class="page-bar">
+        <div class="page-bar-left">
+          <h1 class="page-title">{{ tab.title }}</h1>
+          <span class="badge neutral">Standalone tool · nothing is stored</span>
+        </div>
+      </div>
+
+      <section class="panel panel-pad" style="border-left:3px solid var(--sblue)">
+        <p class="body-14 tx-2" style="margin:0">{{ tab.summary }}</p>
+      </section>
+
+      <div id="at-err" class="fs-error hidden" role="alert"></div>
+
+      <section class="panel panel-pad">
+        <form id="at-form" class="ac-tool-form" autocomplete="off">
+          <div class="fs-field">
+            <label for="at-text">{{ 'Message headers' if tab.input == 'headers' else 'Message text' }}</label>
+            <textarea id="at-text" class="fs-in" spellcheck="false" placeholder="{{ tab.placeholder }}"></textarea>
+          </div>
+          <div class="fs-field">
+            <label for="at-file">…or upload a raw .eml (up to {{ max_eml_mb }} MB)</label>
+            <input id="at-file" type="file" class="fs-in" accept=".eml,message/rfc822">
+          </div>
+          <div><button type="submit" class="btn primary" id="at-go">Analyse</button></div>
+        </form>
+      </section>
+
+      <section class="panel panel-pad hidden" id="at-result" aria-live="polite">
+        <div class="panel-head" style="margin-bottom:8px">
+          <h2 class="panel-title">Findings</h2>
+          <span id="at-points" class="badge neutral"></span>
+        </div>
+        <dl id="at-msg" class="hq-dl" style="margin-bottom:10px"></dl>
+        <div id="at-signals" class="ac-signals"></div>
+      </section>
+    </div>
+    <aside class="tpl-reading-rail no-print">
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">How to read this</h2></div>
+        <p class="body-14 tx-2" style="margin:0 0 6px">Each finding adds risk points (or removes them, when it reassures). The playbook adds up
+          the points from every analyser to reach a verdict: <b>block</b>, <b>review</b> or <b>release</b>.</p>
+        <p class="body-14 tx-2" style="margin:0">"Not analysed" means the check could not run. FailSafe never treats an unchecked part as safe.</p>
+      </section>
+    </aside>
+  </div>
+</main>
+
+{% include "_shell_close.html" %}
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const slug = $("at-root").dataset.slug;
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const SEV = { critical: "coral", high: "orange", medium: "mustard", low: "sblue", info: "neutral" };
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
+  $("at-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    $("at-err").classList.add("hidden");
+    const opts = { method: "POST", headers: { "X-CSRF-Token": csrf() } };
+    const f = $("at-file").files[0];
+    if (f) { const fd = new FormData(); fd.append("file", f); opts.body = fd; }
+    else { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify({ text: $("at-text").value }); }
+    $("at-go").disabled = true;
+    try {
+      const r = await fetch(`/api/automation/analyse/${slug}`, opts);
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j || j.error) throw new Error((j && j.error) || `Request failed (HTTP ${r.status})`);
+      render(j);
+    } catch (e) { $("at-err").textContent = e.message; $("at-err").classList.remove("hidden"); }
+    $("at-go").disabled = false;
+  });
+  function render(j) {
+    $("at-result").classList.remove("hidden");
+    $("at-points").textContent = `${j.points >= 0 ? "+" : ""}${j.points} risk points · ${j.run.status}`;
+    $("at-points").className = "badge " + (j.points >= 40 ? "coral" : j.points >= 15 ? "mustard" : "sage");
+    const dl = $("at-msg"); dl.replaceChildren();
+    const m = j.message || {};
+    for (const [k, v] of [["From", m.from_header], ["Subject", m.subject], ["Recipient", m.rcpt],
+                          ["Authentication", m.auth ? `SPF ${m.auth.spf} · DKIM ${m.auth.dkim} · DMARC ${m.auth.dmarc}` : ""]]) {
+      if (!v) continue;
+      dl.append(el("dt", "", k), el("dd", "", v));
+    }
+    $("at-signals").replaceChildren(...j.run.signals.map((s) => {
+      const box = el("div", "ac-sig-group");
+      const top = el("div", "ac-sig-top");
+      top.append(el("span", "badge " + (SEV[s.severity] || "neutral"), s.name === "not_analysed" ? "not analysed" : s.severity),
+                 el("span", "mono", s.name), el("span", "cap-12", `${s.score_delta >= 0 ? "+" : ""}${s.score_delta} · confidence ${Math.round(s.confidence * 100)}%`));
+      box.append(top, el("div", "body-14", s.explanation));
+      if (s.evidence) box.append(el("div", "cap-12 mono ac-evidence", s.evidence));
+      return box;
+    }));
+  }
+})();
+</script>
+</body>
+</html>

@@ -2849,3 +2849,14 @@ def automation_case_stats(org_id: int, since: str | None = None) -> dict:
     out["fp_rate"] = round(out["false_positives"] / decided, 3) if decided else None
     out["fn_rate"] = round(out["false_negatives"] / decided, 3) if decided else None
     return out
+
+
+def known_sender_domains(org_id: int, exclude_sha256: str | None = None) -> set[str]:
+    """Sender domains this organisation has received automation or hold-queue mail from (minus one message)."""
+    _ensure_automation_schema()
+    ex = exclude_sha256 or ""
+    rows = (_execute("SELECT DISTINCT from_domain FROM automation_cases WHERE org_id = ? AND sha256 != ? AND from_domain != ''",
+                     (org_id, ex), fetch="all") or []) + \
+           (_execute("SELECT DISTINCT from_domain FROM held_messages WHERE org_id = ? AND sha256 != ? AND from_domain != ''",
+                     (org_id, ex), fetch="all") or [])
+    return {r["from_domain"].lower() for r in rows if r["from_domain"]}
