@@ -4,6 +4,9 @@ This file is for every team member **and** their AI agent. Read it with your pai
 (`Tasks/TASKS_PAIR_*.md`). `CLAUDE.md` holds the product and code rules, and Claude Code loads it
 automatically.
 
+Task files are **not in the repository**. Aslan shares them privately; put yours in a local `Tasks/` folder in the
+project. Git ignores that folder: never commit it, and never force-add it.
+
 | Pair | Task file | Tasks |
 |---|---|---|
 | Roman + Aslan | `Tasks/TASKS_PAIR_A_Roman_Aslan.md` | T10–T15 Automation core (**done**, see `docs/AUTOMATION.md`) |
