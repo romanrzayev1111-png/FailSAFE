@@ -61,6 +61,28 @@ def test_brand_from_own_domain_is_not_impersonation():
     assert "brand_impersonation" not in _content(load("return_path_mismatch"))
 
 
+def _brand(sender: str, body: str, brands=("northwind",), domains=("northwind.example",)) -> bool:
+    ctx = contract.AnalysisContext(org_id=7, org_domains=list(domains), brand_names=list(brands), internal_names=[],
+                                   known_sender_domains=set())
+    raw = text_to_eml(f"From: Billing <billing@{sender}>\nSubject: Invoice\n\n{body}")
+    run = contract.run_analyzer(ContentAnalyzer(), contract.parse_message(raw), ctx)
+    return any(s.name == "brand_impersonation" for s in run.signals)
+
+
+def test_sender_domain_that_only_ends_like_ours_is_not_our_domain():
+    # QA BUG-02: "notnorthwind.example" ends with "northwind.example" but is someone else's domain
+    assert _brand("notnorthwind.example", "Northwind invoice attached, please pay.")
+    assert not _brand("billing.northwind.example", "Northwind invoice attached, please pay.")   # real subdomain
+
+
+def test_brand_word_only_inside_domains_links_or_generic_words_is_not_impersonation():
+    # QA BUG-01: a verified example.com made "example" a brand, so every *.example message got +10
+    assert not _brand("fabrikam.example", "Read more on https://www.fabrikam.example/news (fictional .example domains).",
+                      brands=("example", "northwind"), domains=("example.com", "northwind.example"))
+    assert not _brand("fabrikam.example", "Please write to finance@northwind.example or see www.northwind.example.")
+    assert _brand("fabrikam.example", "Payment for Northwind Traders is due.", brands=("example", "northwind"))
+
+
 def test_homoglyphs_invisible_characters_and_language_mismatch():
     raw = text_to_eml("From: a@x.example\nSubject: Account notice\n\nYour Nоrthwind account (the o is Cyrillic) needs​ review.")
     s = _content(raw)["homoglyph_words"]

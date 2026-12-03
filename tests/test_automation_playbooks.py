@@ -129,6 +129,10 @@ def test_default_playbook_on_fixtures(name, verdict, action):
     assert (run.triage.verdict, run.triage.recommended_action) == (verdict, action), run.breakdown
     status = {n.analyser: n.status for n in run.nodes}
     assert status["header"] == status["content"] == status["sender_domain"] == "ok" and status["ai"] == "skipped"
+    # QA BUG-03: a switched-off AI is shown to the analyst as "not checked" (0 points, never safe)
+    ai_node = next(n for n in run.nodes if n.analyser == "ai")
+    assert [(s.name, s.score_delta) for s in ai_node.signals] == [("not_checked", 0)]
+    assert any(s.analyser == "ai" and s.not_checked for s in run.triage.signals)
     for n in ("attachment", "url"):
         assert status[n] == "not_installed"                    # Pair B's analysers plug in later
     assert [s["id"] for s in run.steps] == ["parse", "analyse", "score", "decide"]
