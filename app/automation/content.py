@@ -46,6 +46,11 @@ _HIDDEN_STYLE = re.compile(
     re.I | re.S)
 _INVISIBLE = re.compile("[​‌‍⁠﻿­]")
 _WORD = re.compile(r"[^\W\d_]{3,}", re.U)
+# E-mail addresses, links and dotted names (fabrikam.example, www.northwind.example/news) are removed before the brand
+# check; words that are not a brand (reserved or generic domain labels) never count as one.
+_DOMAIN_LIKE = re.compile(r"\S+@\S+|https?://\S+|www\.\S+|[\w-]*(?:\.[\w-]+)+", re.U)
+GENERIC_BRAND_WORDS = frozenset({"example", "test", "invalid", "localhost", "local", "mail", "email", "webmail", "info",
+                                 "online", "home", "domain", "server", "admin", "support", "office", "demo"})
 
 
 def _norm(text: str) -> str:
@@ -112,9 +117,12 @@ class ContentAnalyzer:
             out.append(Signal(NAME, "secrecy", "medium", 10, 0.65, _quote(sec),
                               "The message asks you to keep it secret or not to check through other channels."))
 
-        own = any((msg.from_domain or "").endswith(d) for d in ctx.org_domains)
-        if not own and msg.from_domain:
-            brand = next((b for b in ctx.brand_names if len(b) >= 4 and re.search(r"(?<![a-z0-9])" + re.escape(b.lower()) + r"(?![a-z0-9])", text)), None)
+        sender = (msg.from_domain or "").lower()
+        own = any(sender == o or sender.endswith("." + o) for o in (d.lower() for d in ctx.org_domains))
+        if not own and sender:
+            words = _DOMAIN_LIKE.sub(" ", text)   # a brand inside an address, link or domain name is not "using the name"
+            brand = next((b for b in ctx.brand_names if len(b) >= 4 and b.lower() not in GENERIC_BRAND_WORDS
+                          and re.search(r"(?<![a-z0-9.@])" + re.escape(b.lower()) + r"(?![a-z0-9])", words)), None)
             if brand:
                 out.append(Signal(NAME, "brand_impersonation", "medium", 10, 0.6, f'"{brand}" from {msg.from_domain}',
                                   f"The message uses your organisation's name ({brand}) but comes from {msg.from_domain}, "
