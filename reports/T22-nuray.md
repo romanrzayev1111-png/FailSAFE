@@ -37,3 +37,21 @@ ISSUES:
 NEXT: T21 (Raul) calls the sandbox from the attachment analyser; Phase 2 playbook integration and background waiting for slow reports; AI summary of sandbox findings once the team picks the provider; Phase 3 workflow-map nodes and shadow-mode evaluation
 === END ===
 ```
+
+## Review (Aslan, 2026-12-03)
+
+Reviewed on `aslan/T22-attachment-dynamic-review`, on top of Nuray's commits (hers are unchanged).
+
+- **Accepted as built:** the adapter only talks to the sandbox's REST API, and its URL is set only in the environment.
+  Responses are size-capped, network indicators are defanged, and evidence never contains file content.
+  `sandbox.submit` is a separate permission checked together with `analysis.submit`. Each submission is audit-logged
+  by hash only. The test token comes from the git-ignored settings file.
+- **Fixed:** the task card says "timeouts → not analysed", but an HTTP request that timed out was classed as
+  "unreachable" and reported as `not_checked` (0 points, no review). A configured sandbox that stops answering is now
+  `not_analysed`. Connection refused, DNS failure and the sandbox switched off are still `not_checked`. Regression test:
+  `test_request_timeout_is_not_analysed_not_not_checked`.
+- **Fixed:** `.gitattributes` now keeps `*.eml` fixtures at CRLF on every OS, so the two header tests noted above also
+  pass on Linux.
+- **Merged** the new `main` (T10–T15, T24 and the QA fixes) into the review branch. Conflicts in `ANALYSER_TABS`, the
+  sidebar and `docs/AUTOMATION.md` were resolved by keeping both the Sender domain and Attachment sandbox entries.
+- Full suite: 677 passed. ruff and bandit: 0 findings in `sandbox.py`.
