@@ -32,6 +32,12 @@
 
       <section class="panel panel-pad">
         <form id="at-form" class="ac-tool-form" autocomplete="off">
+          {% if tab.input == 'file' %}
+          <div class="fs-field">
+            <label for="at-file">File (up to {{ max_file_mb }} MB), or a raw .eml to check all its attachments (up to {{ max_eml_mb }} MB)</label>
+            <input id="at-file" type="file" class="fs-in">
+          </div>
+          {% else %}
           <div class="fs-field">
             <label for="at-text">{{ tab.label or ('Message headers' if tab.input == 'headers' else 'Message text') }}</label>
             {% if tab.input == 'domain' %}
@@ -44,6 +50,7 @@
             <label for="at-file">…or upload a raw .eml (up to {{ max_eml_mb }} MB)</label>
             <input id="at-file" type="file" class="fs-in" accept=".eml,message/rfc822">
           </div>
+          {% endif %}
           <div><button type="submit" class="btn primary" id="at-go">Analyse</button></div>
         </form>
       </section>
@@ -84,7 +91,7 @@
     const f = $("at-file").files[0];
     typedDomain = !f && $("at-root").dataset.input === "domain";
     if (f) { const fd = new FormData(); fd.append("file", f); opts.body = fd; }
-    else { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify({ text: $("at-text").value }); }
+    else { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify({ text: $("at-text")?.value || "" }); }
     $("at-go").disabled = true;
     try {
       const r = await fetch(`/api/automation/analyse/${slug}`, opts);

@@ -1,0 +1,19 @@
+{
+  "_note": "Synthetic CAPEv2-style report for the EICAR anti-virus test file. Not produced by a real sandbox run. Domains are .example names and addresses are RFC 5737 documentation ranges.",
+  "info": {"id": 202, "category": "file", "package": "exe"},
+  "target": {"file": {"name": "remittance.com", "type": "DOS executable (COM)"}},
+  "malscore": 10.0,
+  "signatures": [
+    {"name": "antivirus_detection", "description": "The file is detected by anti-virus engines as the EICAR test file", "severity": 3},
+    {"name": "network_contacts_unknown_host", "description": "Contacted a host that is not in the allow list", "severity": 2},
+    {"name": "drops_executable", "description": "Wrote an executable file to disk", "severity": 2},
+    {"name": "process_started", "description": "Started a child process", "severity": 1}
+  ],
+  "behavior": {"processes": [{"process_name": "remittance.com", "pid": 3100}, {"process_name": "cmd.exe", "pid": 3104}]},
+  "network": {
+    "domains": [{"domain": "update.payload-test.example", "ip": "192.0.2.44"}],
+    "hosts": [{"ip": "198.51.100.23"}],
+    "http": [{"uri": "http://update.payload-test.example/stage2"}]
+  },
+  "dropped": [{"name": "stage2.tmp", "sha256": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"}]
+}
