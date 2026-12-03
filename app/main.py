@@ -3813,6 +3813,24 @@ async def api_automation_playbook_reset(request: Request):
     return {"playbook": auto_playbook.load_default(), "error": None}
 
 
+# ---------------------------------------------------------------- automation (SOAR): workflow map (T15)
+
+@app.get("/automation/workflow", response_class=HTMLResponse)
+async def automation_workflow_page(request: Request, case: str = "", run: str = ""):
+    """Pipeline view per playbook (no case) or per case run: intake -> analysers -> score -> decide -> act."""
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    case_id = int(case) if case.isdigit() and len(case) < 12 else None
+    run_id = int(run) if run.isdigit() and len(run) < 12 else None
+    if case_id and not await run_in_threadpool(db.get_automation_case, org_id, case_id):
+        return JSONResponse({"error": "case not found"}, status_code=404)
+    return _page(request, "automation_workflow.html", {
+        "case_id": case_id, "run_id": run_id, "playbook": await run_in_threadpool(_org_playbook, org_id),
+        "analysers": auto_playbook.analyser_status()})
+
+
 # ---------------------------------------------------------------- organisation, domain verification, users, roles & audit
 
 @app.get("/api/org")
