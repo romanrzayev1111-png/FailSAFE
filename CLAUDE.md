@@ -142,6 +142,7 @@ app/automation/header.py     T12 header analyser
 app/automation/content.py    T13 content analyser
 app/automation/ai.py         T13 AI analyst service (Ollama / Claude), injection-safe, capped
 app/automation/playbook.py   T14 playbook engine + scoring rules R1-R8
+app/automation/sender_domain.py  T24 sender domain analyser (posture, age, reputation, lookalike, first seen)
 app/automation/playbooks/default.json   default playbook (data)
 app/automation/sandbox.py    T22 CAPEv2 sandbox adapter (off unless FAILSAFE_SANDBOX_URL; docs/SANDBOX_SETUP.md)
 app/templates/       Jinja pages; automation_cases/_tool/_playbooks/_workflow.html; _shell_open.html = sidebar

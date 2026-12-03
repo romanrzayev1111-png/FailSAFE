@@ -277,6 +277,8 @@
     dl.append(el("dd", mono ? "mono" : "", v || "—"));
   }
 
+  const ANALYSER_LABEL = { header: "Header", content: "Content", attachment: "Attachment", url: "URL",
+                           sender_domain: "Sender domain", ai: "AI analyst" };
   function renderSignals(triage) {
     const wrap = $("acd-signals-wrap");
     const box = $("acd-signals");
@@ -289,7 +291,7 @@
       sec.id = `analyser-${name}`;
       const head = el("div", "ac-sig-head");
       const pts = list.reduce((a, s) => a + (s.score_delta || 0), 0);
-      head.append(el("b", "", name), el("span", "cap-12", `${pts >= 0 ? "+" : ""}${pts} points`));
+      head.append(el("b", "", ANALYSER_LABEL[name] || name), el("span", "cap-12", `${pts >= 0 ? "+" : ""}${pts} points`));
       sec.append(head);
       const ul = el("ul", "ac-sig-list");
       for (const s of list) {

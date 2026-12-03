@@ -11,7 +11,7 @@ The shared types are specified in [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT
  quarantine mailbox (IMAPS) ─┐
  .eml upload / demo ─────────┼─► intake ─► case ─► playbook: parse ─► analysers in parallel ─► score ─► decide ─► act
  hold-queue message ─────────┘                                         header · content · AI                     shadow: log only
-                                                                        attachment · URL · sender domain (Pair B) live: block / release / review
+                                                                        sender domain · attachment · URL (Pair B)   live: block / release / review
 ```
 
 ## Sidebar
@@ -21,7 +21,8 @@ The shared types are specified in [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT
 | Cases | `/automation/cases` | `automation.view` | T11 |
 | Header analysis | `/automation/analyse/header` | `analysis.submit` | T12 |
 | Content analysis + AI | `/automation/analyse/content` | `analysis.submit` | T13 |
-| Attachment / URL / Sender domain | (Pair B, registered in `ANALYSER_TABS` in `app/main.py`) | `analysis.submit` | T21–T24 |
+| Sender domain analysis | `/automation/analyse/sender_domain` | `analysis.submit` | T24 |
+| Attachment / URL | (Pair B, registered in `ANALYSER_TABS` in `app/main.py`) | `analysis.submit` | T21–T23 |
 | Attachment sandbox | `/automation/analyse/sandbox` | `analysis.submit` + `sandbox.submit` | T22 |
 | Playbooks | `/automation/playbooks` | `automation.view` (edit: `automation.manage`) | T14 |
 | Workflow map | `/automation/workflow[?case=N]` | `automation.view` | T15 |
@@ -54,7 +55,8 @@ The shared types are specified in [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT
 | header | `app/automation/header.py` | SPF/DKIM/DMARC results and alignment, mailing-list reassurance, Return-Path and Reply-To mismatch, display-name impersonation (people and brand), an address in the display name, Received chain (missing, too long, backwards), Message-ID, first-time sender, sender lookalike (`lookalike_score`) |
 | content | `app/automation/content.py` | urgency, payment/bank change, credential request, secrecy, brand impersonation, homoglyphs and invisible characters, hidden HTML text, language mismatch, prompt injection aimed at an AI |
 | ai | `app/automation/ai.py` | one capped suggestion from the AI analyst (below) |
-| attachment, url, sender_domain | Pair B | add `app/automation/<name>.py` with `def make_analyzer()`; the playbook picks it up automatically |
+| sender_domain | `app/automation/sender_domain.py` (T24) | the From domain's own DMARC posture (FailSafe's audit engine), domain age, TLD risk feed and opt-in blocklists (sender reputation), an uncommon-TLD hint, resemblance to the org's domains and first-seen. Resemblance and first-seen carry 0 points here because header analysis already scores them. Parts it cannot check (offline, no DNS, not configured) are listed in one `not_checked` signal |
+| attachment, url | Pair B | add `app/automation/<name>.py` with `def make_analyzer()`; the playbook picks it up automatically |
 | sandbox | `app/automation/sandbox.py` (T22) | what the isolated CAPEv2 sandbox observed when it ran each attachment: score (critical / high / medium, with the CAPE signatures behind it), processes, defanged network contacts, dropped files. Off until `FAILSAFE_SANDBOX_URL` is set. Not in the playbook yet: T21 calls `sandbox.analyse_attachments()` (Phase 2). Setup: [`SANDBOX_SETUP.md`](SANDBOX_SETUP.md) |
 
 ## AI analyst (T13), `app/automation/ai.py`
