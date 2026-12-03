@@ -828,8 +828,8 @@ def _eval_dns_hygiene(
             fair_notes.append("Missing MTA-STS (_mta-sts TXT)")
 
         # MX reverse DNS (PTR) — check when live or injected
-        mx_ips = list((mx_addr_lookup or collector.get_mx_addresses)(domain) or [])
-        ipv4s = [ip for ip in mx_ips if ":" not in ip][:3]
+        mx_ips = mx_addr_lookup(domain) if mx_addr_lookup is not None else collector.get_mx_addresses(domain, offline=is_offline)
+        ipv4s = [ip for ip in (mx_ips or []) if ":" not in ip][:3]
         if ipv4s and (not is_offline or ptr_lookup is not None):
             p_fn = ptr_lookup or collector.get_ptr
             ptrs = [p_fn(ip) for ip in ipv4s]

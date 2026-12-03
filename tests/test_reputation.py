@@ -17,6 +17,7 @@ import json
 import socket
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import Mock
 
 from app import collector, db, main
 from app.reputation import (
@@ -405,6 +406,19 @@ def test_offline_mode_opens_zero_sockets_or_dns_queries(monkeypatch):
         rep = assess_reputation(dom, scan, now=FIXED_NOW)
         assert rep["error"] is None
         assert rep["offline"] is True
+
+
+def test_explicit_offline_reputation_does_not_query_dns(monkeypatch):
+    monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
+    resolve = Mock(side_effect=AssertionError("offline reputation attempted a DNS lookup"))
+    monkeypatch.setattr(collector._resolver, "resolve", resolve)
+
+    domain = "brand.example"
+    rep = assess_reputation(domain, _clean_scan(domain), now=FIXED_NOW, offline=True, dnsbl_enabled=True)
+
+    assert rep["error"] is None
+    assert rep["offline"] is True
+    resolve.assert_not_called()
 
 
 # ---------------------------------------------------------------- 3. TLD Feed Validation, UI Surfaces & Multi-Org Isolation
