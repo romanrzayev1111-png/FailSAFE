@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import secrets
 import time
 
 import pytest
@@ -14,15 +13,16 @@ from httpx import ASGITransport, AsyncClient
 
 from app import auth, db, main, smtp_demo
 from app.automation import ai, contract, intake, playbook
+from tests.appsettings import setting
 from tests.automation_fixtures import BRAND_NAMES, INTERNAL_NAMES, ORG_DOMAINS, load
 from tests.conftest import session_password_hash
 
 CTX = contract.AnalysisContext(org_id=0, org_domains=ORG_DOMAINS, brand_names=BRAND_NAMES, internal_names=INTERNAL_NAMES,
                                known_sender_domains={"fabrikam.example", "contoso-logistics.example"})
 
-# Credentials used by these tests are generated per run, so no password-like literal lives in the repository.
-FAKE_PW = secrets.token_urlsafe(16)
-TEST_SECRET_KEY = secrets.token_urlsafe(32)
+# Credentials come from tests/appsettings.test.json (git-ignored), never from the code.
+FAKE_PW = setting("imap_password")
+TEST_SECRET_KEY = setting("secret_key")
 
 
 
@@ -129,6 +129,10 @@ def test_default_playbook_on_fixtures(name, verdict, action):
     assert (run.triage.verdict, run.triage.recommended_action) == (verdict, action), run.breakdown
     status = {n.analyser: n.status for n in run.nodes}
     assert status["header"] == status["content"] == "ok" and status["ai"] == "skipped"
+    # QA BUG-03: a switched-off AI is shown to the analyst as "not checked" (0 points, never safe)
+    ai_node = next(n for n in run.nodes if n.analyser == "ai")
+    assert [(s.name, s.score_delta) for s in ai_node.signals] == [("not_checked", 0)]
+    assert any(s.analyser == "ai" and s.not_checked for s in run.triage.signals)
     for n in ("attachment", "url", "sender_domain"):
         assert status[n] == "not_installed"                    # Pair B's analysers plug in later
     assert [s["id"] for s in run.steps] == ["parse", "analyse", "score", "decide"]

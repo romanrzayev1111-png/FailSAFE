@@ -3237,8 +3237,8 @@ async def _intake_poll(mailbox, org_id: int, audit, actor_email: str | None) -> 
     for m in msgs:
         try:
             await run_in_threadpool(mailbox.mark_processed, m.ref)
-        except Exception:
-            pass
+        except Exception as exc:   # the case exists; the message may be fetched again and is then a duplicate
+            log.warning("could not flag mailbox message %s as processed: %s", m.ref, type(exc).__name__)
     created = sum(1 for r in results if r["status"] == "created")
     _intake_state["last_created"] = created
     return {"fetched": len(msgs), "created": created, "results": results, "error": None}

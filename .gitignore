@@ -22,3 +22,21 @@ demo-out/
 
 # local credentials note
 credentials.txt
+
+# non-English source material stays local (the project language is English)
+Tasks/*.pdf
+
+# local settings and secrets: never commit them (commit only the *.example.* templates)
+appsettings*.json
+!appsettings*.example.json
+tests/appsettings*.json
+!tests/appsettings*.example.json
+*.local.json
+secrets.json
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+id_rsa*

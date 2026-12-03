@@ -14,6 +14,7 @@ from httpx import ASGITransport, AsyncClient
 from app import auth, db, main, rbac, smtp_demo
 from app.monitor import Monitor
 from app.verdict import evaluate
+from tests.appsettings import password, setting
 from tests.conftest import session_password_hash
 from tests.test_monitor import make_scan
 
@@ -21,7 +22,7 @@ from tests.test_monitor import make_scan
 @pytest.fixture(autouse=True)
 def _isolated_stage2_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "rbac_orgs.db"))
-    monkeypatch.setenv("FAILSAFE_SECRET_KEY", "stage2-test-secret-key-32bytes-ok")
+    monkeypatch.setenv("FAILSAFE_SECRET_KEY", setting("secret_key"))
     monkeypatch.setenv("FAILSAFE_MONITOR", "0")
     monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
     monkeypatch.setattr(main, "collect", lambda d: make_scan(domain=d))
@@ -327,7 +328,7 @@ def test_cross_org_idor_isolation_across_urls_apis_and_session_history():
         target_id="beta.example",
     )
     b_entry = main.history.save(
-        "same-browser-cookie", "scan", "beta.example", "PROTECTED_REJECT", {"secret": "beta"}, org_id=org_b["id"]
+        "same-browser-cookie", "scan", "beta.example", "PROTECTED_REJECT", {"marker": "beta"}, org_id=org_b["id"]
     )
     b_event_id = db.list_events(org_id=org_b["id"])[0]["id"]
     b_owner_id = users_b["org_owner"]["id"]
@@ -504,8 +505,8 @@ def test_disabled_session_death_email_domain_rules_invite_single_use_and_append_
                 icsrf = re.search(r'name="csrf_token"\s+value="([^"]+)"', inv_get.text).group(1)
                 inv_post = await inv_c.post(invite_url, data={
                     "csrf_token": icsrf,
-                    "new_password": "InvitedUserStrong!2026",
-                    "confirm_password": "InvitedUserStrong!2026",
+                    "new_password": password("invited_user"),
+                    "confirm_password": password("invited_user"),
                 })
                 assert inv_post.status_code == 303
                 assert (await inv_c.get("/api/overview")).status_code == 200
@@ -519,7 +520,7 @@ def test_disabled_session_death_email_domain_rules_invite_single_use_and_append_
                 assert (await inv_c.get("/domains")).status_code == 303
 
             # Disabled user cannot log in even with valid password
-            assert auth.authenticate_user("newanalyst@sec.example", "InvitedUserStrong!2026") is None
+            assert auth.authenticate_user("newanalyst@sec.example", password("invited_user")) is None
 
             # Cannot remove verified domain while active org users use it for login email (409)
             assert (await admin_c.delete("/api/org/domains/sec.example")).status_code == 409

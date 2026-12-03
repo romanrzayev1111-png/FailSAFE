@@ -28,7 +28,7 @@ from pathlib import Path
 
 from app.automation import ai as ai_mod
 from app.automation.content import ContentAnalyzer
-from app.automation.contract import AnalysisContext, AnalyzerRun, ParsedMessage, Signal, TriageResult, run_analyzer
+from app.automation.contract import AnalysisContext, AnalyzerRun, ParsedMessage, Signal, TriageResult, not_checked, run_analyzer
 from app.automation.header import HeaderAnalyzer
 
 DEFAULT_PATH = Path(__file__).parent / "playbooks" / "default.json"
@@ -137,7 +137,8 @@ def _run_one(name: str, factory, msg: ParsedMessage, ctx: AnalysisContext, timeo
     if factory is None:
         return Node(name, "not_installed", error="analyser not installed yet")
     if name == AI and not (isinstance(ctx.ai, ai_mod.AIService) and ctx.ai.enabled):
-        return Node(name, "skipped", error="AI analyst is off for this organisation")
+        return Node(name, "skipped", error="AI analyst is off for this organisation",
+                    signals=[not_checked(AI, "the AI analyst is off for this organisation")])
     started = time.monotonic()
     run: AnalyzerRun | None = None
     attempts = 0
