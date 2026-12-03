@@ -50,6 +50,8 @@ from starlette.concurrency import run_in_threadpool
 
 from app import auth, db, holdqueue, rbac, smtp_demo
 from app.automation import contract as auto_contract
+from app.automation import ai as auto_ai
+from app.automation import content as auto_content
 from app.automation import header as auto_header
 from app.automation import intake as auto_intake
 from app import collector as _collector_mod
@@ -3457,7 +3459,8 @@ async def api_automation_settings_get(request: Request):
     return {"settings": s, "intake": _intake_info(), "error": None}
 
 
-_AUTOMATION_SETTING_TYPES = {"intake_enabled": bool, "shadow_mode": bool}
+_AUTOMATION_SETTING_TYPES = {"intake_enabled": bool, "shadow_mode": bool, "ai_provider": str, "ai_model": str,
+                             "ai_approved": bool, "ai_redact_pii": bool, "ai_daily_limit": int}
 
 
 async def _validate_automation_settings(body: dict, current: dict) -> tuple[dict | None, str | None]:
@@ -3469,7 +3472,14 @@ async def _validate_automation_settings(body: dict, current: dict) -> tuple[dict
             return None, f"unknown setting: {k}"
         if typ is bool and not isinstance(v, bool):
             return None, f"{k} must be true or false"
-        values[k] = v
+        if typ is str and not isinstance(v, str):
+            return None, f"{k} must be text"
+        if typ is int and (isinstance(v, bool) or not isinstance(v, int)):
+            return None, f"{k} must be a whole number"
+        values[k] = v.strip() if isinstance(v, str) else v
+    ai_err = auto_ai.validate_settings(values, current)
+    if ai_err:
+        return None, ai_err
     return values, None
 
 
@@ -3522,17 +3532,40 @@ def _analysis_context(org_id: int, *, exclude_sha256: str | None = None) -> auto
                      if u.get("display_name") and len(u["display_name"].split()) >= 2 and not u.get("disabled")})
     return auto_contract.AnalysisContext(
         org_id=org_id, org_domains=domains, brand_names=sorted(brands, key=str.lower), internal_names=people,
-        known_sender_domains=db.known_sender_domains(org_id, exclude_sha256), offline=offline_mode())
+        known_sender_domains=db.known_sender_domains(org_id, exclude_sha256), offline=offline_mode(),
+        ai=auto_ai.AIService.for_org(org_id, db.get_automation_settings(org_id)))
+
+
+async def _audit_ai_calls(audit, ctx, target_id: str) -> None:
+    """Every model call is logged with prompt/output SHA-256 only (never the mail text or the answer)."""
+    svc = getattr(ctx, "ai", None)
+    for call in getattr(svc, "calls", []) or []:
+        if call.status == "off":
+            continue
+        await audit("automation.ai_call", target_type="automation_case", target_id=target_id,
+                    detail={"provider": call.provider, "model": call.model, "status": call.status, "reason": call.reason,
+                            "prompt_sha256": call.prompt_sha256, "output_sha256": call.output_sha256,
+                            "duration_ms": call.duration_ms})
+    if svc is not None:
+        svc.calls.clear()
 
 
 # Standalone tabs: slug -> (title, analyser factory, input kind). Later tasks register more tabs here.
 ANALYSER_TABS: dict[str, dict] = {
     "header": {
-        "title": "Header analysis", "factory": lambda: auto_header.HeaderAnalyzer(), "input": "headers",
+        "title": "Header analysis", "factory": lambda: [auto_header.HeaderAnalyzer()], "input": "headers",
         "summary": "Paste the headers of a message, or upload the .eml. FailSafe checks Authentication-Results, "
                    "Return-Path, Reply-To, the sender name, the Received chain, the Message-ID and whether the sender "
                    "domain resembles yours. Nothing in the message is opened or fetched.",
         "placeholder": "Return-Path: <...>\nReceived: from ...\nAuthentication-Results: ...\nFrom: ...\nReply-To: ...",
+    },
+    "content": {
+        "title": "Content analysis", "factory": lambda: [auto_content.ContentAnalyzer(), auto_ai.AIAnalyzer()], "input": "body",
+        "summary": "Paste the text of a message, or upload the .eml. FailSafe looks for pressure to hurry, payment or bank "
+                   "changes, requests for passwords, secrecy, use of your organisation's name, look-alike letters, hidden "
+                   "text and instructions aimed at an AI. When the organisation has switched the AI analyst on, the AI "
+                   "adds one suggestion with limited weight. It never decides on its own.",
+        "placeholder": "Paste the message text (or a full message: headers, blank line, body)",
     },
 }
 
@@ -3556,7 +3589,7 @@ async def _tool_input(request: Request, tab: dict) -> tuple[bytes | None, str | 
     text = body["text"][:MAX_TOOL_TEXT]
     if tab["input"] == "headers":
         return auto_header.headers_to_eml(text), None
-    return text.encode("utf-8", errors="replace"), None
+    return auto_content.text_to_eml(text), None
 
 
 @app.get("/automation/analyse/{slug}", response_class=HTMLResponse)
@@ -3584,24 +3617,19 @@ async def api_automation_tool(request: Request, slug: str):
     raw, err = await _tool_input(request, tab)
     if err:
         return JSONResponse({"error": err}, status_code=400)
-    if tab["input"] == "body" and not raw.lstrip()[:200].count(b":"):
-        raw = b"Content-Type: text/plain; charset=utf-8\r\n\r\n" + raw
     pm = await run_in_threadpool(auto_contract.parse_message, raw)
     if pm.error and not pm.sha256:
         return JSONResponse({"error": pm.error}, status_code=400)
     ctx = await run_in_threadpool(lambda: _analysis_context(org_id, exclude_sha256=pm.sha256))
-    ctx = await _tool_context(org_id, ctx, slug)
-    run = await run_in_threadpool(lambda: auto_contract.run_analyzer(tab["factory"](), pm, ctx))
+    runs = [await run_in_threadpool(lambda a=a: auto_contract.run_analyzer(a, pm, ctx)) for a in tab["factory"]()]
     await _audit(request, f"analysis.{slug}", target_type="analysis", target_id=pm.sha256[:16],
-                 detail={"sha256": pm.sha256, "status": run.status, "findings": run.findings})
-    points = sum(s.score_delta for s in run.signals)
-    return {"run": run.to_dict(), "points": points, "message": {k: v for k, v in pm.summary().items() if k != "attachments"},
-            "error": None}
-
-
-async def _tool_context(org_id: int, ctx, slug: str):
-    """Hook for tabs that need more context (the content tab adds the AI service in T13)."""
-    return ctx
+                 detail={"sha256": pm.sha256, "runs": {r.analyser: r.status for r in runs},
+                         "findings": sum(r.findings for r in runs)})
+    await _audit_ai_calls(_request_audit(request), ctx, pm.sha256[:16])
+    points = sum(s.score_delta for r in runs for s in r.signals)
+    return {"runs": [r.to_dict() for r in runs], "run": runs[0].to_dict(), "points": points,
+            "ai": ctx.ai.status_text() if ctx.ai else "off",
+            "message": {k: v for k, v in pm.summary().items() if k != "attachments"}, "error": None}
 
 
 # ---------------------------------------------------------------- organisation, domain verification, users, roles & audit
