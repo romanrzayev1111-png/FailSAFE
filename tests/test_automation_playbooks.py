@@ -124,7 +124,11 @@ def test_score_is_clamped_and_explained():
     ("reply_to_mismatch", "suspicious", "review"), ("return_path_mismatch", "suspicious", "review"),
     ("password_zip", "suspicious", "review"), ("eicar", "phishing", "block"),
 ])
-def test_default_playbook_on_fixtures(name, verdict, action):
+def test_default_playbook_on_fixtures(name, verdict, action, monkeypatch):
+    # The base installation must send incomplete static checks to review on every machine.
+    import sys
+
+    monkeypatch.setitem(sys.modules, "yara", None)
     run = playbook.run_playbook(playbook.load_default(), contract.parse_message(load(name)), CTX)
     assert (run.triage.verdict, run.triage.recommended_action) == (verdict, action), run.breakdown
     status = {n.analyser: n.status for n in run.nodes}

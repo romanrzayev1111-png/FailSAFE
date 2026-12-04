@@ -142,8 +142,10 @@ class AttachmentAnalyzer:
             out.append(finding("eicar", "critical", 80, digest, "Matches the EICAR antivirus test file."))
         if extensions and ext and ext not in extensions:
             out.append(finding("extension_mismatch", "high", 25, name, f"The file signature indicates {kind}."))
-        if len(suffixes) >= 2 and ext in {"exe", "scr", "com", "js", "vbs", "cmd", "bat", "ps1", "lnk", "dll"}:
-            out.append(finding("double_extension", "high", 20, name, "The final extension can run code and follows another extension."))
+        if len(suffixes) >= 2 and suffixes[-2][1:].lower() in {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "txt", "jpg", "png", "zip"}:
+            executable = ext in {"exe", "scr", "com", "js", "vbs", "cmd", "bat", "ps1", "lnk", "dll"}
+            out.append(finding("double_extension", "high" if executable else "medium", 20 if executable else 5,
+                               name, "The name contains a document or archive extension before the final extension."))
         if depth and kind in {"PE", "ELF"}:
             out.append(finding("archived_executable", "high", 25, name, "An archive member has an executable signature."))
         if rules:
