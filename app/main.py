@@ -49,7 +49,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, db, holdqueue, leak_monitor, rbac, smtp_demo
+from app import auth, db, holdqueue, leak_monitor, posture_schedule, rbac, smtp_demo
 from app import collector as _collector_mod
 from app.automation import ai as auto_ai
 from app.automation import content as auto_content
@@ -2623,6 +2623,78 @@ async def how_verdicts_work_page(request: Request):
         "score_bands": SCORE_BANDS,
         "score_penalty": SCORE_PENALTY,
     })
+
+
+@app.get("/integrations", response_class=HTMLResponse)
+async def integrations_page(request: Request):
+    denied = await _require_perm(request, "integration.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    options = await run_in_threadpool(db.integration_options, org_id)
+    return _page(request, "integrations.html", {"options": options})
+
+
+@app.put("/api/integrations")
+async def save_integrations(request: Request):
+    denied = await _require_perm(request, "integration.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    try:
+        options = await request.json()
+    except (ValueError, UnicodeError):
+        options = None
+    keys = {*posture_schedule.CHANNELS, *posture_schedule.CADENCES}
+    if not isinstance(options, dict) or not keys <= options.keys() <= keys | {"report_delivery"} or any(
+        type(value) is not bool for value in options.values()
+    ):
+        return JSONResponse({"error": "send valid integration options as booleans"}, status_code=400)
+    if not await run_in_threadpool(db.save_integration_options, org_id, options):
+        return JSONResponse({"error": "settings could not be saved"}, status_code=500)
+    await _audit(request, "integration.configure", target_type="integration", detail=options)
+    return options
+
+
+@app.post("/api/integrations/test/{channel}")
+async def test_integration(request: Request, channel: str):
+    denied = await _require_perm(request, "integration.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    options = await run_in_threadpool(db.integration_options, org_id)
+    if channel not in posture_schedule.CHANNELS or not options[channel]:
+        return JSONResponse({"error": "channel unavailable"}, status_code=404)
+    await _audit(request, "integration.test", target_type="integration", target_id=channel)
+    outcome = await run_in_threadpool(
+        posture_schedule.send_notification, org_id, channel, f"test:{secrets.token_hex(16)}",
+        {"type": "test", "text": "FailSafe integration test"}, deliver=posture_schedule.live_transport(),
+    )
+    return {"outcome": outcome}
+
+
+@app.get("/reports/periodic", response_class=HTMLResponse)
+async def periodic_reports_page(request: Request):
+    denied = await _require_perm(request, "report.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    reports = await run_in_threadpool(db.list_posture_pdfs, org_id)
+    return _page(request, "periodic_reports.html", {"reports": reports})
+
+
+@app.get("/reports/periodic/{report_id}.pdf")
+async def download_periodic_report(request: Request, report_id: int):
+    for permission in ("report.view", "report.export"):
+        denied = await _require_perm(request, permission)
+        if denied:
+            return denied
+    org_id, _, _ = _actor(request)
+    report = await run_in_threadpool(db.get_posture_pdf, org_id, report_id)
+    if report is None:
+        return JSONResponse({"error": "report not found"}, status_code=404)
+    await _audit(request, "posture.download", target_type="posture_pdf", target_id=str(report_id))
+    return Response(report, media_type="application/pdf", headers={"Content-Disposition": 'attachment; filename="failsafe-posture.pdf"'})
 
 
 @app.get("/credential-leaks", response_class=HTMLResponse)

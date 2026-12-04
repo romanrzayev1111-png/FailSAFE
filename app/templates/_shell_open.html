@@ -151,19 +151,27 @@
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
         <span class="fs-nav-lbl">Attachment analysis</span>
       </a>
+    </nav>
+    {% if 'leak.view' in uperms or 'integration.manage' in uperms or 'report.view' in uperms %}
+    <nav class="fs-sb-group" aria-label="Brand protection">
+      <div class="fs-sb-head">Brand protection</div>
       {% if 'leak.view' in uperms %}
       <a href="/credential-leaks" class="fs-nav-item{{ ' on' if active == 'credential-leaks' }}">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
         <span class="fs-nav-lbl">Credential leaks</span>
       </a>
       {% endif %}
-      {% if 'settings.manage' in uperms %}
-      <a href="/planned/integrations" class="fs-nav-item{{ ' on' if active == 'integrations' }}">
+      {% if 'integration.manage' in uperms %}
+      <a href="/integrations" class="fs-nav-item{{ ' on' if active == 'integrations' }}">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
         <span class="fs-nav-lbl">Integrations</span>
       </a>
       {% endif %}
+      {% if 'report.view' in uperms %}
+      <a href="/reports/periodic" class="fs-nav-item{{ ' on' if active == 'periodic-reports' }}">Periodic posture reports</a>
+      {% endif %}
     </nav>
+    {% endif %}
 
     <div class="fs-sb-foot">
       <a href="/account" class="fs-nav-item{{ ' on' if active == 'account' }}">

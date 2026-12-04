@@ -611,24 +611,26 @@ def test_entry_level_analyst_sees_only_working_pages():
     org, users = _seed_org_with_six_roles("Analyst Org", "analyst-org", "analyst.example")
     analyst_perms = next(set(r["permissions"]) for r in rbac.DEFAULT_ROLES if r["slug"] == "soc_analyst")
     assert not analyst_perms & {"automation.view", "automation.run", "automation.manage", "user.manage",
-                                "role.manage", "audit.view", "settings.manage"}
+                                "role.manage", "audit.view", "settings.manage", "integration.manage"}
     assert {"domain.view", "holdqueue.view", "event.ack"} <= analyst_perms
 
     async def go():
         async with _client_for_user(users["soc_analyst"]["id"])[0] as analyst_c:
             page = (await analyst_c.get("/")).text
-            for hidden in ('href="/automation/cases"', 'href="/planned/integrations"', 'href="/team"'):
+            for hidden in ('href="/automation/cases"', 'href="/integrations"', 'href="/planned/integrations"', 'href="/team"'):
                 assert hidden not in page, hidden
             for shown in ('href="/senders"', 'href="/hold-queue"', 'href="/monitoring"'):
                 assert shown in page, shown
             assert (await analyst_c.get("/planned/integrations")).status_code == 403
+            assert (await analyst_c.get("/integrations")).status_code == 403
             assert (await analyst_c.get("/planned/automation")).status_code == 403
             planned = (await analyst_c.get("/planned/email-analysis")).text
             assert 'href="/planned/integrations"' not in planned
         async with _client_for_user(users["org_owner"]["id"])[0] as owner_c:
             page = (await owner_c.get("/")).text
-            assert 'href="/planned/integrations"' in page and 'href="/automation/cases"' in page
+            assert 'href="/integrations"' in page and 'href="/automation/cases"' in page
             assert (await owner_c.get("/planned/integrations")).status_code == 200
+            assert (await owner_c.get("/integrations")).status_code == 200
 
     _run(go())
 

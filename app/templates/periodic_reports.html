@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ product }} · Periodic posture reports</title>
+  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+</head>
+<body class="fs">
+  {% set active = "periodic-reports" %}{% set crumb = "Periodic posture reports" %}
+  {% include "_shell_open.html" %}
+  <main class="fs-shell tpl-reading">
+    <div class="fs-page-head"><h1 class="fs-page-title">Periodic posture reports</h1></div>
+    <section class="fs-panel"><div class="fs-panel-body">
+      {% if reports %}
+      <ul>{% for report in reports %}
+        <li>{{ report.cadence|capitalize }} · {{ report.period_start[:10] }} to {{ report.period_end[:10] }} (UTC)
+          {% if 'report.export' in user_permissions %}<a href="/reports/periodic/{{ report.id }}.pdf">Download PDF</a>{% endif %}</li>
+      {% endfor %}</ul>
+      {% else %}<p>No scheduled reports have been generated.</p>{% endif %}
+    </div></section>
+  </main>
+  {% include "_shell_close.html" %}
+</body>
+</html>

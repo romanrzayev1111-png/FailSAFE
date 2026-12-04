@@ -368,6 +368,7 @@ def init_db() -> bool:
             conn.executescript(HOLDQUEUE_SCHEMA)
             conn.executescript(AUTOMATION_SCHEMA)
             conn.executescript(BREACH_SCHEMA)
+            conn.executescript(POSTURE_SCHEDULE_SCHEMA)
             if "seeded" not in [row[1] for row in conn.execute("PRAGMA table_info(scans)")]:
                 conn.execute("ALTER TABLE scans ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0")
             for table, columns in MIGRATIONS.items():
@@ -1292,6 +1293,115 @@ def breach_notifications(org_id: int, *, since: str, notification_id: int | None
 
 def purge_breach_notifications(org_id: int, before: str) -> None:
     _execute("DELETE FROM breach_notifications WHERE org_id = ? AND received_at < ?", (org_id, before))
+
+
+POSTURE_SCHEDULE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS integration_options (
+    org_id INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+    telegram INTEGER NOT NULL DEFAULT 0,
+    webhook INTEGER NOT NULL DEFAULT 0,
+    weekly INTEGER NOT NULL DEFAULT 0,
+    monthly INTEGER NOT NULL DEFAULT 0,
+    report_delivery INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS posture_pdfs (
+    id INTEGER PRIMARY KEY,
+    org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    cadence TEXT NOT NULL,
+    period_start TEXT NOT NULL,
+    period_end TEXT NOT NULL,
+    pdf BLOB NOT NULL,
+    UNIQUE (org_id, cadence, period_start)
+);
+CREATE TABLE IF NOT EXISTS integration_deliveries (
+    id INTEGER PRIMARY KEY,
+    org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    channel TEXT NOT NULL,
+    event_key TEXT NOT NULL,
+    result TEXT NOT NULL,
+    UNIQUE (org_id, channel, event_key)
+);
+"""
+
+
+def integration_options(org_id: int) -> dict:
+    row = _execute("SELECT telegram, webhook, weekly, monthly, report_delivery FROM integration_options WHERE org_id = ?",
+                   (org_id,), fetch="one")
+    return {key: bool(row and row[key]) for key in ("telegram", "webhook", "weekly", "monthly", "report_delivery")}
+
+
+def save_integration_options(org_id: int, options: dict) -> bool:
+    return _execute(
+        "INSERT INTO integration_options (org_id, telegram, webhook, weekly, monthly, report_delivery) VALUES (?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT (org_id) DO UPDATE SET telegram = excluded.telegram, webhook = excluded.webhook, "
+        "weekly = excluded.weekly, monthly = excluded.monthly, report_delivery = excluded.report_delivery",
+        (org_id, *(int(options[key]) for key in ("telegram", "webhook", "weekly", "monthly")), int(options.get("report_delivery", False))),
+    ) is not None
+
+
+def integration_orgs() -> list[int]:
+    return [row["org_id"] for row in (_execute("SELECT org_id FROM integration_options", fetch="all") or [])]
+
+
+def claim_integration_delivery(org_id: int, channel: str, event_key: str) -> int | None:
+    row = _execute(
+        "INSERT INTO integration_deliveries (org_id, channel, event_key, result) VALUES (?, ?, ?, 'attempted') "
+        "ON CONFLICT (org_id, channel, event_key) DO NOTHING RETURNING id",
+        (org_id, channel, event_key), fetch="write_one",
+    )
+    return row["id"] if row else None
+
+
+def finish_integration_delivery(org_id: int, delivery_id: int, result: str) -> None:
+    _execute("UPDATE integration_deliveries SET result = ? WHERE org_id = ? AND id = ?", (result, org_id, delivery_id))
+
+
+def save_posture_pdf(org_id: int, cadence: str, start: str, end: str, pdf: bytes) -> bool:
+    return _execute(
+        "INSERT INTO posture_pdfs (org_id, cadence, period_start, period_end, pdf) VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT (org_id, cadence, period_start) DO NOTHING RETURNING id",
+        (org_id, cadence, start, end, pdf), fetch="write_one",
+    ) is not None
+
+
+def list_posture_pdfs(org_id: int) -> list[dict]:
+    rows = _execute(
+        "SELECT id, cadence, period_start, period_end FROM posture_pdfs WHERE org_id = ? ORDER BY period_end DESC, id DESC LIMIT 52",
+        (org_id,), fetch="all",
+    ) or []
+    return [dict(row) for row in rows]
+
+
+def get_posture_pdf(org_id: int, report_id: int) -> bytes | None:
+    row = _execute("SELECT pdf FROM posture_pdfs WHERE org_id = ? AND id = ?", (org_id, report_id), fetch="one")
+    return row["pdf"] if row else None
+
+
+def posture_inventory_history(org_id: int, end: str) -> list[dict]:
+    rows = _execute(
+        "SELECT uploaded_at, inventory_json FROM inventories WHERE org_id = ? AND uploaded_at < ? "
+        "ORDER BY uploaded_at DESC LIMIT 2",
+        (org_id, end), fetch="all",
+    ) or []
+    return [{"uploaded_at": row["uploaded_at"], **json.loads(row["inventory_json"])} for row in rows]
+
+
+def posture_lookalike_snapshot(org_id: int, domain: str, end: str) -> dict | None:
+    row = _execute(
+        "SELECT results_json FROM lookalike_scans WHERE org_id = ? AND domain = ? AND seeded = 0 AND scanned_at < ? "
+        "ORDER BY scanned_at DESC, id DESC LIMIT 1",
+        (org_id, domain, end), fetch="one",
+    )
+    return json.loads(row["results_json"]) if row else None
+
+
+def phishing_case_count(org_id: int, start: str, end: str) -> int:
+    row = _execute(
+        "SELECT COUNT(DISTINCT case_id) AS count FROM automation_runs "
+        "WHERE org_id = ? AND verdict = 'phishing' AND started_at >= ? AND started_at < ?",
+        (org_id, start, end), fetch="one",
+    )
+    return row["count"] if row else 0
 
 
 def create_org(name: str, slug: str) -> dict | None:
@@ -2917,7 +3027,7 @@ def extend_held_message_retention(org_id: int, message_id: int, days: int) -> bo
                     (until, org_id, message_id, until)) is not None
 
 
-def automation_case_stats(org_id: int, since: str | None = None) -> dict:
+def automation_case_stats(org_id: int, since: str | None = None, *, before: str | None = None) -> dict:
     """Counts for reports and alerts (Pair C): by status, engine action, and engine-vs-human disagreement.
     A false positive is a case the engine would block that a human released; a false negative the reverse."""
     _ensure_automation_schema()
@@ -2925,6 +3035,9 @@ def automation_case_stats(org_id: int, since: str | None = None) -> dict:
     if since:
         where += " AND created_at >= ?"
         params.append(since)
+    if before:
+        where += " AND created_at < ?"
+        params.append(before)
     rows = _execute(f"SELECT status, engine_action, final_decision FROM automation_cases WHERE {where}",  # nosec B608
                     tuple(params), fetch="all") or []
     out = {"total": 0, "blocked": 0, "released": 0, "review": 0, "open": 0,
