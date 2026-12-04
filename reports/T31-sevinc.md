@@ -8,6 +8,7 @@ VERIFIED: 197 targeted pytest checks passed, including permissions for all six d
 VERIFIED: 687 full-suite pytest checks passed using the existing virtual environment, an isolated database, external networking blocked, and loopback available to the synthetic SMTP test.
 VERIFIED: Ruff passed for the changed Python files, all seven appsettings checks passed, and git diff --check passed.
 VERIFIED: An authenticated offline Chrome smoke test exercised the watch list, cached scan, passive discovery evidence, risk trends, and ownership marking with no console errors.
-ISSUES: Bandit and pip-audit are missing from the virtual environment. No live provider, messaging, webhook, or email service was contacted during feature verification.
-NEXT: Complete the security checks before publishing for review. Selcan's authorization for T32 was confirmed by the implementer. T32 and T33 await verification against the Pair C task card. T33 uses the documented event interface.
+VERIFIED: Bandit flagged five low and eight medium findings on unchanged lines, with no high findings. pip-audit found no known vulnerabilities in requirements.txt.
+ISSUES: Discovery consumes recorded passive snapshots. The trend table shows protected-domain totals, and the activity feed shows candidate changes. A separate per-candidate trend view and live discovery provider have not been verified.
+NEXT: Review T31 before publishing. T33 uses the documented event interface.
 === END ===
