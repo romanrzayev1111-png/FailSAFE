@@ -671,6 +671,8 @@ class Monitor:
                 for o, d in targets]
 
     async def _loop(self) -> None:
+        from app.posture_schedule import live_transport, run_schedule
+
         # Overdue watches (e.g. after downtime) are spread over the first minute instead of all firing at once
         # (over one interval if that is shorter, as in the 10 s demo).
         await asyncio.get_running_loop().run_in_executor(
@@ -679,6 +681,8 @@ class Monitor:
             try:
                 await self.tick()
                 await self.run_suppliers()
+                await asyncio.get_running_loop().run_in_executor(
+                    self.pool, lambda: run_schedule(deliver=live_transport()))
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # fail safe: log and keep going

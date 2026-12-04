@@ -21,6 +21,7 @@ ALL_PERMISSIONS: tuple[str, ...] = (
     "report.export",
     "lookalike.manage",
     "leak.view",
+    "integration.manage",
     "validation.run",
     "automation.view",
     "automation.run",
@@ -78,6 +79,7 @@ PERMISSION_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         ("role.manage", "Create, edit, and delete roles within held permissions"),
         ("audit.view", "View the organisation's append-only security audit log"),
         ("settings.manage", "Modify organisation profile and system settings"),
+        ("integration.manage", "Configure organisation alerts and periodic posture reports"),
     )),
 )
 
@@ -178,7 +180,7 @@ DEFAULT_ROLES: tuple[dict, ...] = (
 # Permissions added after the first release. init_db() adds each one once to existing orgs' system roles
 # whose DEFAULT_ROLES entry holds it (an admin can still remove it afterwards).
 BACKFILL_PERMISSIONS: tuple[str, ...] = ("holdqueue.view", "holdqueue.manage", "triage.decide", "analysis.submit",
-                                         "sandbox.submit", "leak.view")
+                                         "sandbox.submit", "leak.view", "integration.manage")
 
 # (role slug, permission) taken out of a default role after the first release. init_db() removes each one
 # once from existing orgs' system roles (an admin can grant it again afterwards).
