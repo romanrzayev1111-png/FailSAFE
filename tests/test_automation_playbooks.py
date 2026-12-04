@@ -133,8 +133,8 @@ def test_default_playbook_on_fixtures(name, verdict, action):
     ai_node = next(n for n in run.nodes if n.analyser == "ai")
     assert [(s.name, s.score_delta) for s in ai_node.signals] == [("not_checked", 0)]
     assert any(s.analyser == "ai" and s.not_checked for s in run.triage.signals)
-    for n in ("attachment", "url"):
-        assert status[n] == "not_installed"                    # Pair B's analysers plug in later
+    assert status["url"] == "ok"
+    assert status["attachment"] == "not_installed"
     assert [s["id"] for s in run.steps] == ["parse", "analyse", "score", "decide"]
 
 

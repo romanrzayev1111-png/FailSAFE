@@ -59,6 +59,7 @@ from app.automation import intake as auto_intake
 from app.automation import playbook as auto_playbook
 from app.automation import sandbox as auto_sandbox
 from app.automation import sender_domain as auto_sender
+from app.automation import url as auto_url
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
 from app.dmarc import organizational_domain
 from app.lookalike import MARKS as LOOKALIKE_MARKS
@@ -3820,6 +3821,11 @@ ANALYSER_TABS: dict[str, dict] = {
         "label": "Sender domain or e-mail address",
     },
     # T22. "input": "file" and "perm" are generic, so the T21 attachment tab can reuse them (or absorb this tab).
+    "url": {
+        "title": "URL analysis", "factory": lambda: [auto_url.make_analyzer()], "input": "url",
+        "summary": "Paste a URL or upload a message to inspect its link destinations. Links are displayed defanged.",
+        "label": "URL", "placeholder": "https://portal.example/document",
+    },
     "sandbox": {
         "title": "Attachment sandbox", "factory": lambda: [auto_sandbox.make_analyzer()], "input": "file",
         "perm": "sandbox.submit",
@@ -3865,6 +3871,8 @@ async def _tool_input(request: Request, tab: dict) -> tuple[bytes | None, str | 
         return auto_header.headers_to_eml(text), None
     if tab["input"] == "domain":
         return auto_sender.domain_to_eml(text)
+    if tab["input"] == "url":
+        return auto_url.url_to_eml(text)
     return auto_content.text_to_eml(text), None
 
 
