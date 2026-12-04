@@ -7,7 +7,7 @@ FILES: app/db.py, app/lookalike.py, app/main.py, app/monitor.py, app/templates/_
 VERIFIED: 197 targeted pytest checks passed, including permissions for all six default roles and organisation isolation for scoring, scans, marks, and trends.
 VERIFIED: 687 full-suite pytest checks passed using the existing virtual environment, an isolated database, external networking blocked, and loopback available to the synthetic SMTP test.
 VERIFIED: Ruff passed for the changed Python files, all seven appsettings checks passed, and git diff --check passed.
-ISSUES: Browser smoke verification remains pending. Headless Chrome disconnected, and the Windows computer-use session expired before the page could be checked.
+VERIFIED: An authenticated offline Chrome smoke test exercised the watch list, cached scan, passive discovery evidence, risk trends, and ownership marking with no console errors.
 ISSUES: Bandit and pip-audit are missing from the virtual environment. No live provider, messaging, webhook, or email service was contacted during feature verification.
-NEXT: Complete the browser and security checks before publishing for review. T33 uses the documented event interface. T32 awaits explicit owner authorization and the Pair C task card.
+NEXT: Complete the security checks before publishing for review. Selcan's authorization for T32 was confirmed by the implementer. T32 and T33 await verification against the Pair C task card. T33 uses the documented event interface.
 === END ===
