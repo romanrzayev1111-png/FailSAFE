@@ -49,7 +49,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, db, holdqueue, rbac, smtp_demo
+from app import auth, db, holdqueue, leak_monitor, rbac, smtp_demo
 from app import collector as _collector_mod
 from app.automation import ai as auto_ai
 from app.automation import content as auto_content
@@ -2623,6 +2623,47 @@ async def how_verdicts_work_page(request: Request):
         "score_bands": SCORE_BANDS,
         "score_penalty": SCORE_PENALTY,
     })
+
+
+@app.get("/credential-leaks", response_class=HTMLResponse)
+async def credential_leaks_page(request: Request):
+    denied = await _require_perm(request, "leak.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    notices = await run_in_threadpool(leak_monitor.notifications, org_id)
+    await _audit(request, "leak.view", target_type="breach_notification")
+    return _page(request, "credential_leaks.html", {"notices": notices, "leak_enabled": leak_monitor.enabled()})
+
+
+@app.get("/api/credential-leaks/{notification_id}")
+async def credential_leak_detail(request: Request, notification_id: int):
+    denied = await _require_perm(request, "leak.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    rows = await run_in_threadpool(leak_monitor.notifications, org_id, notification_id=notification_id)
+    if not rows:
+        return JSONResponse({"error": "notification not found"}, status_code=404)
+    await _audit(request, "leak.view", target_type="breach_notification", target_id=str(notification_id))
+    return rows[0]
+
+
+@app.post("/api/credential-leaks/sample")
+async def credential_leaks_sample(request: Request, domain: str):
+    for permission in ("leak.view", "settings.manage"):
+        denied = await _require_perm(request, permission)
+        if denied:
+            return denied
+    if not leak_monitor.enabled():
+        return JSONResponse({"error": "credential leak monitoring is disabled"}, status_code=409)
+    org_id, _, _ = _actor(request)
+    if not await run_in_threadpool(db.is_verified_org_domain, org_id, domain):
+        return JSONResponse({"error": "verified domain not found"}, status_code=404)
+    result = await run_in_threadpool(leak_monitor.import_sample, org_id, domain)
+    await _audit(request, "leak.sample_import", target_type="domain", target_id=domain,
+                 detail={"imported": result["imported"], "failed": bool(result["error"])})
+    return JSONResponse(result, status_code=422 if result["error"] else 200)
 
 
 @app.get("/planned/{slug}", response_class=HTMLResponse)

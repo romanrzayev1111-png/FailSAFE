@@ -1,0 +1,6 @@
+{
+  "northwind.example": [
+    {"notice": "Synthetic notification", "breach_date": "2026-01-15",
+     "data_classes": ["Email addresses", "Passwords"], "affected_accounts": 3}
+  ]
+}
