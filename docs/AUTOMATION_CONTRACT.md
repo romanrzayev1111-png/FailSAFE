@@ -101,9 +101,20 @@ released, a clean or false-positive verdict cannot be blocked, and an incomplete
 
 This signature was agreed with Pair C. It returns
 `{"score": 0-100, "closest": "<org domain>", "reasons": [str], "error": str | None}`.
-`contract.lookalike_score` calls `app.lookalike.lookalike_score` once Pair C adds it, and the offline
-stub (`lookalike_score_stub`: confusable-character folding, edit distance, TLD swap) until then, so
-callers never change.
+`contract.lookalike_score` delegates to `app.lookalike.lookalike_score`. It compares against the
+organisation's verified domains by default. Trusted callers can pass their verified domain list using
+`org_domains`, including an empty list to suppress database lookup. Exact matches and subdomains of a
+verified domain score zero. Invalid input returns an error. Scoring uses local string comparison only.
+
+The optional operator environment setting `FAILSAFE_LOOKALIKE_DISCOVERY_FILE` accepts a local JSON
+snapshot. The `certificates` array accepts CT rows with newline-separated `name_value` strings. The
+`activity` array accepts rows with `domain` and an optional boolean `web_available` observed by that
+source. A certificate observation and a DNS address are separate from observed web availability.
+Development uses recorded synthetic snapshots and injected DNS fixtures.
+
+For alerts, read the organisation's persisted drift events using `db.list_events(..., org_id=...)`.
+`app.monitor.LOOKALIKE_ALERT_EVENTS` identifies the eligible types. The persisted event ID is stable
+for delivery deduplication. Evidence includes the candidate and lookalike scan IDs.
 
 ## Permissions
 

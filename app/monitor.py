@@ -245,7 +245,11 @@ def _lookalike_evidence(r: dict) -> dict:
     mx = _usable_mx(r)
     return {"candidate": r.get("domain"), "ascii": r.get("ascii"),
             "technique": TECHNIQUE_LABELS.get(r.get("technique"), r.get("technique")), "detail": r.get("detail"),
-            "risk": r.get("risk"), "mx": mx[0] if mx else None, "mx_hosts": mx, "spf": r.get("spf"), "why": r.get("why")}
+            "risk": r.get("risk"), "mx": mx[0] if mx else None, "mx_hosts": mx, "spf": r.get("spf"),
+            "dmarc": r.get("dmarc"), "web_available": r.get("web_available"), "why": r.get("why")}
+
+
+LOOKALIKE_ALERT_EVENTS = frozenset({"LOOKALIKE_NEW", "LOOKALIKE_MAIL_READY"})
 
 
 def detect_lookalike_changes(domain: str, prev_result: dict, new_result: dict, marks: dict | None = None) -> list[dict]:
@@ -269,6 +273,20 @@ def detect_lookalike_changes(domain: str, prev_result: dict, new_result: dict, m
             events.append(_event(domain, "LOOKALIKE_MAIL_READY", "high",
                                  f"lookalike {r['domain']} can now send or receive email ({how})",
                                  {"mx_hosts": _usable_mx(old), "spf": old.get("spf")}, ev))
+        if old is not None:
+            previous = _lookalike_evidence(old)
+            observed = {
+                "mx_hosts": old.get("mx_observed") and r.get("mx_observed"),
+                "spf": old.get("spf_observed") and r.get("spf_observed"),
+                "dmarc": old.get("dmarc") and not old["dmarc"].get("error") and r.get("dmarc") and not r["dmarc"].get("error"),
+                "web_available": isinstance(previous["web_available"], bool) and isinstance(ev["web_available"], bool),
+            }
+            changed = [field for field, checked in observed.items() if checked and previous[field] != ev[field]]
+            if changed:
+                labels = {"mx_hosts": "MX", "spf": "SPF", "dmarc": "DMARC", "web_available": "web availability"}
+                events.append(_event(domain, "LOOKALIKE_ACTIVITY_CHANGED", "low",
+                                     f"lookalike {r['domain']} changed " + ", ".join(labels[field] for field in changed),
+                                     previous, {**ev, "changed": changed}))
     events.sort(key=lambda e: SEVERITY_ORDER.get(e["severity"], 9))
     return events
 
@@ -286,7 +304,7 @@ def rescan_lookalikes(domain: str, scan_fn: Callable = lookalike_scan, *, org_id
             return out
         sid = db.save_lookalike_scan(org, result, org_id=org_id)
         out["lookalike_scan_id"] = sid
-        if prev:
+        if prev and sid and not result.get("offline") and not prev["result"].get("offline"):
             events = detect_lookalike_changes(domain, prev["result"], result, db.lookalike_marks(org, org_id=org_id))
             for e in events:   # scan_id refers to the scans table, so the lookalike scan ids go in the evidence
                 e["new_value"].update(lookalike_scan_id=sid, prev_lookalike_scan_id=prev["id"])

@@ -40,6 +40,35 @@
 
   <p class="la-lead">DMARC protects only <span class="mono">{{ r0.domain }}</span>. These names resemble it and exist in DNS.</p>
 
+  {% if r0.discovery and r0.discovery.error %}<p class="la-note">{{ r0.discovery.error }}</p>{% endif %}
+  {% if r0.discovery and r0.discovery.results %}
+  <details class="fs-details">
+    <summary>Passive discovery observations</summary>
+    {% set source_labels = {'certificate_transparency': 'Certificate Transparency', 'domain_activity': 'Domain activity'} %}
+    <ul>
+      {% for item in r0.discovery.results %}
+      <li>{{ item.domain }} · {{ item.detail }} ·
+        {% for source in item.sources %}{{ source_labels.get(source, source) }}{% if not loop.last %}, {% endif %}{% endfor %}
+        {% if item.web_available is sameas true %} · Website observed available{% elif item.web_available is sameas false %} · Website observed unavailable{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  {% if la_trend %}
+  <details class="fs-details">
+    <summary>Risk trends and activity</summary>
+    <p>Recent check totals use current ownership markings.</p>
+    <table class="fs-table">
+      <thead><tr><th>Checked at (UTC)</th><th>Mail-ready</th><th>Website only</th><th>Defensive or yours</th></tr></thead>
+      <tbody>{% for point in la_trend %}
+        <tr><td>{{ point.scanned_at }}{% if point.sample %} (cached or sample){% endif %}</td><td>{{ point.mail }}</td><td>{{ point.web }}</td><td>{{ point.yours }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+    {% if la_activity %}<ul>{% for event in la_activity %}<li>{{ event.detected_at }} · {{ event.description }}</li>{% endfor %}</ul>{% endif %}
+  </details>
+  {% endif %}
+
   {% if not r0.results %}
   <div class="fs-banner st-ENFORCED la-clean">
     <div class="k">No lookalikes resolve</div>
@@ -73,7 +102,9 @@
             {% for h in junk_mx[:2] %}<div class="la-detail" title="{{ h.unusable_reason }}">{{ h.exchange }}</div>{% endfor %}{% else %}no{% endif %}</td>
           <td class="la-yn">{% if r.spf_authorizes %}yes{% elif r.spf %}-all{% else %}no{% endif %}</td>
           <td class="la-yn">{% if r.dmarc and r.dmarc.found %}p={{ r.dmarc.p or "?" }}{% else %}no{% endif %}</td>
-          <td class="la-yn">{{ "yes" if r.web else "no" }}</td>
+          <td class="la-yn">{{ "DNS address" if r.web else "No address observed" }}
+            {% if r.web_available is sameas true %}<div class="la-detail">Website observed available</div>
+            {% elif r.web_available is sameas false %}<div class="la-detail">Website observed unavailable</div>{% endif %}</td>
           <td class="la-risk">
             {% if r.risk == 'HIGH' %}
             <span class="fs-tag solid st-PARTIALLY_PROTECTED">Review</span>
@@ -86,7 +117,25 @@
             {% if r.defensive %}<span class="fs-tag la-def">defensive</span>{% endif %}
             {% if r.mark %}<span class="fs-tag la-mark">{{ "ours" if r.mark == "owned" else "known" }}</span>{% endif %}
           </td>
-          <td class="la-why">{{ r.why }}{% if r.mark_note %}<div class="la-detail">note: {{ r.mark_note }}</div>{% endif %}</td>
+          <td class="la-why">{{ r.why }}{% if r.mark_note %}<div class="la-detail">note: {{ r.mark_note }}</div>{% endif %}
+            {% if la_variant_history is defined and la_variant_history.get(r.ascii) %}
+            <details>
+              <summary>Candidate history</summary>
+              <ul>
+                {% for point in la_variant_history[r.ascii] %}
+                <li>{{ point.scanned_at }}{% if point.sample %} (cached or sample){% endif %} · {{ point.status }}
+                  {% if point.risk %} · {{ point.risk|lower }} risk
+                    · MX {{ 'not checked' if point.mx is none else ('present' if point.mx else 'absent') }}
+                    · SPF {{ (point.spf or 'absent') if point.spf_observed else 'not checked' }}
+                    · DMARC {{ point.dmarc.record or 'absent' if point.dmarc and not point.dmarc.error else 'not checked' }}
+                    · Web {{ 'available' if point.web_available is sameas true else ('unavailable' if point.web_available is sameas false else 'not checked') }}
+                  {% endif %}
+                </li>
+                {% endfor %}
+              </ul>
+            </details>
+            {% endif %}
+          </td>
           <td class="la-actions">
             {% if can_la %}
               {% if r.mark %}
@@ -116,8 +165,7 @@
 
   {% if r0.counts.unresolved %}
   <details class="fs-details la-unresolved">
-    <summary>{{ r0.counts.unresolved }} permutations do not resolve. Anyone could register them.</summary>
-    <p class="prose">The closest variants come first. Consider defensive acquisition for the top names.</p>
+    <summary>{{ r0.counts.unresolved }} names did not resolve</summary>
     <ol class="la-top">
       {% for u in r0.unresolved_top %}
       <li><span class="t1">{{ u.domain }}</span>{% if u.ascii != u.domain %} <span class="la-puny">{{ u.ascii }}</span>{% endif %}

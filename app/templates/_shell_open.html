@@ -31,6 +31,12 @@
         <span class="fs-nav-lbl">Domains</span>
         <span id="nav-cnt-domains" class="fs-nav-cnt{{ ' hidden' if not dom_cnt }}" title="{{ dom_cnt }} verified domain{{ '' if dom_cnt == 1 else 's' }}">{{ dom_cnt }}</span>
       </a>
+      {% if 'domain.view' in uperms %}
+      <a href="/lookalike" class="fs-nav-item{{ ' on' if active == 'brand-protection' }}">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 3 4 6v5c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
+        <span class="fs-nav-lbl">Brand protection</span>
+      </a>
+      {% endif %}
       {% if 'quickcheck.run' in uperms %}
       <a href="/quick-check" class="fs-nav-item{{ ' on' if active == 'quick-check' }}" title="One-off passive DNS check (not saved)">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>

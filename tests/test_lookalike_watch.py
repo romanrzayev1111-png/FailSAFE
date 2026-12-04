@@ -176,6 +176,17 @@ def types(events):
 MAIL = dict(mx=("mx.other.test",), spf="v=spf1 include:_spf.other.test ~all")
 
 
+def test_activity_change_uses_observed_mail_policy_and_web_evidence():
+    before = cand("brnd.test", spf="v=spf1 ip4:192.0.2.25 -all")
+    after = cand("brnd.test", spf="v=spf1 ip4:192.0.2.26 -all")
+    for item, policy, available in ((before, "none", True), (after, "reject", False)):
+        item.update(spf_observed=True, dmarc={"found": True, "p": policy, "error": None}, web_available=available)
+    events = detect_lookalike_changes(ORG, result(before), result(after))
+    assert len(events) == 1 and events[0]["type"] == "LOOKALIKE_ACTIVITY_CHANGED"
+    assert events[0]["new_value"]["changed"] == ["spf", "dmarc", "web_available"]
+    assert not detect_lookalike_changes(ORG, result(before), result(after), {"brnd.test": {"mark": "owned"}})
+
+
 def test_new_resolving_names_create_events_by_risk():
     prev = result(cand("brnd.test"))
     new = result(cand("brnd.test"), cand("bran.test", **MAIL), cand("brand-web.test"),

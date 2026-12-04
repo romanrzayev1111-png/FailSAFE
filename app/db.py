@@ -1105,6 +1105,42 @@ def lookalike_report(domain: str, *, org_id: int = 1) -> dict | None:
         return None
 
 
+def lookalike_trend(domain: str, *, org_id: int, candidates: frozenset[str] = frozenset()) -> list[dict]:
+    from app.lookalike import apply_marks, panel_counts
+
+    rows = _execute(
+        "SELECT scanned_at, seeded, results_json FROM lookalike_scans WHERE org_id = ? AND domain = ? "
+        "ORDER BY scanned_at DESC, id DESC LIMIT 20",
+        (org_id, domain), fetch="all",
+    ) or []
+    marks = lookalike_marks(domain, org_id=org_id)
+    trend = []
+    for row in reversed(rows):
+        try:
+            snapshot = json.loads(row["results_json"])
+        except ValueError:
+            continue
+        if isinstance(snapshot, dict):
+            marked = apply_marks(snapshot, marks)
+            variants = {}
+            for result in marked.get("results", []):
+                if result.get("ascii") in candidates:
+                    variants[result["ascii"]] = {
+                        "status": result.get("status") or "resolves", "risk": result.get("risk"),
+                        "mx": (result.get("mx") or []) if result.get("mx_observed") else None,
+                        "spf": result.get("spf"), "spf_observed": result.get("spf_observed", False),
+                        "dmarc": result.get("dmarc"), "web_available": result.get("web_available"),
+                    }
+            for result in marked.get("not_resolving", []):
+                if result.get("ascii") in candidates:
+                    variants[result["ascii"]] = {"status": result.get("status")}
+            trend.append({
+                "scanned_at": row["scanned_at"], "sample": bool(row["seeded"] or snapshot.get("offline")),
+                "variants": variants, **panel_counts(marked),
+            })
+    return trend
+
+
 def last_stored_lookalike_scan(domain: str, *, org_id: int = 1) -> dict | None:
     r = _execute(
         "SELECT * FROM lookalike_scans WHERE org_id = ? AND domain = ? ORDER BY id DESC LIMIT 1",
