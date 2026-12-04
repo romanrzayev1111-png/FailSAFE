@@ -1504,7 +1504,15 @@ async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1) -> 
     if stored:
         result = await _with_marks(org, stored, org_id=org_id)
         ctx.update(la_result=result, la_panel=lookalike_panel_counts(result), la_age=_age(stored.get("stored_at")))
-        ctx["la_trend"] = await run_in_threadpool(db.lookalike_trend, org, org_id=org_id)
+        candidates = frozenset(row["ascii"] for row in result.get("results", []))
+        trend = await run_in_threadpool(db.lookalike_trend, org, org_id=org_id, candidates=candidates)
+        ctx["la_trend"] = trend
+        ctx["la_variant_history"] = {candidate: [] for candidate in candidates}
+        for point in trend:
+            for candidate, observation in point["variants"].items():
+                ctx["la_variant_history"][candidate].append({
+                    "scanned_at": point["scanned_at"], "sample": point["sample"], **observation,
+                })
         events = await run_in_threadpool(db.list_events, domain=name, org_id=org_id)
         ctx["la_activity"] = [event for event in events if event["type"].startswith("LOOKALIKE_")][:20]
     return ctx, status

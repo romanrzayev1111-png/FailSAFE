@@ -117,7 +117,25 @@
             {% if r.defensive %}<span class="fs-tag la-def">defensive</span>{% endif %}
             {% if r.mark %}<span class="fs-tag la-mark">{{ "ours" if r.mark == "owned" else "known" }}</span>{% endif %}
           </td>
-          <td class="la-why">{{ r.why }}{% if r.mark_note %}<div class="la-detail">note: {{ r.mark_note }}</div>{% endif %}</td>
+          <td class="la-why">{{ r.why }}{% if r.mark_note %}<div class="la-detail">note: {{ r.mark_note }}</div>{% endif %}
+            {% if la_variant_history is defined and la_variant_history.get(r.ascii) %}
+            <details>
+              <summary>Candidate history</summary>
+              <ul>
+                {% for point in la_variant_history[r.ascii] %}
+                <li>{{ point.scanned_at }}{% if point.sample %} (cached or sample){% endif %} · {{ point.status }}
+                  {% if point.risk %} · {{ point.risk|lower }} risk
+                    · MX {{ 'not checked' if point.mx is none else ('present' if point.mx else 'absent') }}
+                    · SPF {{ (point.spf or 'absent') if point.spf_observed else 'not checked' }}
+                    · DMARC {{ point.dmarc.record or 'absent' if point.dmarc and not point.dmarc.error else 'not checked' }}
+                    · Web {{ 'available' if point.web_available is sameas true else ('unavailable' if point.web_available is sameas false else 'not checked') }}
+                  {% endif %}
+                </li>
+                {% endfor %}
+              </ul>
+            </details>
+            {% endif %}
+          </td>
           <td class="la-actions">
             {% if can_la %}
               {% if r.mark %}

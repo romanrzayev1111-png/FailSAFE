@@ -77,7 +77,19 @@ def test_recorded_discovery_is_rendered_with_provenance(monkeypatch):
     (status, html), = call(("GET", f"/lookalike?domain={DOMAIN}", None))
     assert status == 200
     assert "Risk trends and activity" in html
+    assert "Candidate history" in html
     assert "Website observed available" in html and "Website observed unavailable" in html
+
+
+def test_candidate_history_shows_observations_in_order():
+    first = stored_scan()
+    candidate = first["results"][0]["ascii"]
+    later = next(row for row in first["results"] if row["ascii"] == candidate)
+    later.update(web_available=True)
+    assert db.save_lookalike_scan(DOMAIN, first)
+    points = db.lookalike_trend(DOMAIN, org_id=1, candidates=frozenset({candidate}))
+    assert [point["variants"][candidate]["web_available"] for point in points] == [None, True]
+    assert db.lookalike_trend(DOMAIN, org_id=2, candidates=frozenset({candidate})) == []
 
 
 @pytest.fixture(autouse=True)
