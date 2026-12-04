@@ -11,7 +11,7 @@ to an enforcing policy. It keeps watching the domain afterwards and flags lookal
 are set up to send or receive email. Each organisation sees only its own verified domains, and every
 user gets a role that decides which pages and actions they can use.
 
-## What's new: Automation (SOAR)
+## What's new: Automation (SOAR) and Brand protection
 
 Mail that failed SPF, DKIM or DMARC is no longer just refused or sent to spam: FailSafe opens a **case**, analyses it,
 and recommends **block**, **release** or **review**. A person can always overrule the engine until the case is closed.
@@ -26,9 +26,12 @@ and recommends **block**, **release** or **review**. A person can always overrul
 | T15 | **Workflow map**: every run as intake → parse → analysers → score → decide → act | *Workflow map* |
 | T22 | **Attachment sandbox** (Pair B): sends attachments to the organisation's isolated CAPE sandbox (its own VM, never this host) and shows the score, behaviour, processes, defanged network contacts and dropped files; separate `sandbox.submit` permission, hash-only audit, off until configured | *Attachment sandbox*, [`docs/SANDBOX_SETUP.md`](docs/SANDBOX_SETUP.md) |
 | T24 | **Sender domain analysis** (Pair B): the sender domain's own DMARC posture, age, reputation, resemblance to your domains, first-time senders | *Sender domain analysis* |
+| T31 | **Brand protection: deep lookalikes** (Pair C): candidates from recorded Certificate Transparency and activity snapshots, MX / SPF / DMARC / web changes tracked per candidate as a risk history, watch list per verified domain, `lookalike_score()` for the analysers | *Brand protection* |
+| T32 | **Credential leaks** (Pair C): breach notification summaries for verified domains only (notice, date, data types, number of affected accounts; never leaked records), 90-day retention, reset-and-MFA advice; off unless `FAILSAFE_LEAK_MONITOR=1` | *Credential leaks*, [`docs/LEAK_MONITORING.md`](docs/LEAK_MONITORING.md) |
+| T33 | **Alerts and periodic reports** (Pair C): Telegram and webhook alerts for verdict regressions, new active lookalikes, breach notices and case spikes, each sent at most once; weekly or monthly posture PDFs built from stored data only | *Integrations*, *Periodic posture reports*, [`docs/ALERTS_AND_REPORTS.md`](docs/ALERTS_AND_REPORTS.md) |
 
-Safe by default: intake is off, shadow mode is on (decisions are logged, no action is taken), the AI is off, and
-FailSafe never sends mail. Every page has its own permission, organisation scoping and audit log entries. A full
+Safe by default: intake is off, shadow mode is on (decisions are logged, no action is taken), the AI is off, leak
+monitoring and live alert delivery are off, and FailSafe never sends mail. Every page has its own permission, organisation scoping and audit log entries. A full
 automated QA pass (221 checks: API, headless browser, permissions, CSRF, cross-organisation isolation) is in
 [`reports/AUTOMATED_QA_T10_T15_T24.md`](reports/AUTOMATED_QA_T10_T15_T24.md).
 
@@ -62,12 +65,14 @@ at monitoring-only and the domain stays spoofable.
 | 4. **Sender inventory** | Upload DMARC aggregate (RUA) reports; every sending source is classified into one of four buckets and attributed to a known vendor where the evidence supports it. |
 | 5. **Roadmap** | Ordered fix steps from the current state to `p=reject`, naming the unknown senders that block enforcement. Exportable as PDF. |
 | 6. **Continuous monitoring** | Watched domains are re-scanned on a schedule; any posture change becomes a drift event with evidence, shown on the portfolio dashboard and in the posture report. |
-| 7. **Lookalike exposure** | Typo, homoglyph, TLD-swap and keyword variants of the domain are checked in DNS; names that can send or receive email are listed first. |
+| 7. **Lookalike exposure** | Typo, homoglyph, TLD-swap and keyword variants of the domain are checked in DNS; names that can send or receive email are listed first. *Brand protection* keeps a watch list per verified domain and a risk history per candidate (MX, SPF, DMARC and web changes over time). |
 | 8. **Sender reputation** | Domain age (RDAP), DNS hygiene, optional DNSBL and TLD-risk signals, shown next to the verdict and never changing it. |
 | 9. **Organisations and roles** | Local login, verified domains per organisation, six default roles (org owner, SOC admin, security engineer, SOC analyst, system admin, read-only auditor) and custom roles; every sensitive action lands in an append-only audit log. *My account* (own username and password) is separate from *Team & access* (organisation, users, roles, activity log), and every destructive change asks for confirmation. The SOC analyst is the entry-level role: no administration, integrations or automation. |
 | 10. **Reject hold queue** | Inbound mail that failed DMARC can be held for review instead of refused: per-organisation on/off switch, retention limit, header and authentication view, discard or approve-for-release, each decision in the audit log. Release delivery is disabled (FailSafe never sends mail). |
 | 11. **Supplier and partner check** | Saved supplier domains are rated for invoice-spoofing risk and re-checked daily; each row shows when the next check runs. |
 | 12. **Automation (SOAR)** | Inbound mail that failed SPF, DKIM or DMARC becomes a **case**. A versioned playbook runs the header, content, sender-domain and (optional) AI analysers in parallel, scores every finding transparently, and decides: **block** and keep as evidence, **release** to the inbox, or **review**. Shadow mode (the default) only logs decisions until the false-positive and false-negative rates are measured. A person can always override. Standalone *Header analysis*, *Content analysis + AI*, *Sender domain analysis* and *Attachment sandbox* tabs, and a *Workflow map* of every run. See [`docs/AUTOMATION.md`](docs/AUTOMATION.md). |
+| 13. **Credential leaks** | Breach notification summaries for the organisation's verified domains: which notice, when, which data types and how many accounts. Leaked records are never stored. Kept 90 days; the advice is a password reset and MFA. |
+| 14. **Alerts and periodic reports** | Telegram and webhook alerts (verdict regression, new active lookalike, breach notice, spike in automation cases), each sent at most once and audit-logged. Weekly or monthly posture PDFs (verdict history, drift, sender inventory changes, automation statistics, lookalikes, breach notices) from stored data only. |
 
 > [!NOTE]
 > Screenshots come from offline demo mode (`scripts/demo.ps1`). Real domain names from the demo DNS cache are
@@ -104,6 +109,22 @@ at monitoring-only and the domain stays spoofable.
 **Lookalikes**: names that resemble the domain and can send or receive email
 
 ![Lookalike domains](docs/screenshots/lookalike.png)
+
+**Brand protection** (`/lookalike`): watch list of verified domains and stored lookalike checks
+
+![Brand protection](docs/screenshots/brand-protection.png)
+
+**Credential leaks** (`/credential-leaks`): breach notification summaries for verified domains (synthetic sample)
+
+![Credential leaks](docs/screenshots/credential-leaks.png)
+
+**Integrations** (`/integrations`): alert channels and periodic report settings
+
+![Integrations](docs/screenshots/integrations.png)
+
+**Periodic posture reports** (`/reports/periodic`): scheduled weekly or monthly PDFs
+
+![Periodic posture reports](docs/screenshots/periodic-reports.png)
 
 **Monitoring** (`/monitoring`): scheduled watches and drift events
 
@@ -290,7 +311,7 @@ flowchart LR
 | `app/smtp_demo.py` | TXT ownership challenge and the loopback-only SMTP demo. |
 | `app/pdf_report.py` | PDF audit report (fpdf2). |
 | `app/db.py` | SQLite schema and queries: organisations, users, sessions, audit log, domains, scans, inventories, watches, change events, lookalike scans, suppliers, held messages. |
-| `app/main.py` | FastAPI routes and the Jinja pages (`/`, `/domains`, `/senders`, `/monitoring`, `/reports`, `/quick-check`, `/hold-queue`, `/account`, `/team`). |
+| `app/main.py` | FastAPI routes and the Jinja pages (`/`, `/domains`, `/senders`, `/monitoring`, `/reports`, `/quick-check`, `/hold-queue`, `/lookalike`, `/credential-leaks`, `/integrations`, `/reports/periodic`, `/account`, `/team`). |
 | `app/dashboard.py` | Earlier NiceGUI dashboard; no longer mounted (the Jinja overview at `/` replaced it), kept with its tests. |
 | `app/automation/contract.py` | Automation contract: `ParsedMessage` and the one safe `.eml` parser, `Signal`, `Analyzer`, time-bounded `run_analyzer`, `TriageResult`, `lookalike_score` (stub until the deep lookalike helper lands). |
 | `app/automation/intake.py` | Which mail enters Automation (SPF/DKIM/DMARC failed, verified recipient domain); IMAPS quarantine-mailbox poller and release (move the original back to the inbox). |
@@ -298,6 +319,8 @@ flowchart LR
 | `app/automation/ai.py` | AI analyst service (local Ollama or Claude): off by default, injection-safe prompt, strict JSON schema, no tools, capped weight, hashes in the audit log. |
 | `app/automation/sender_domain.py` | Sender domain analyser (T24): the From domain's DMARC posture via FailSafe's own audit, domain age and reputation, resemblance to the organisation's domains, first-seen. |
 | `app/automation/playbook.py` | Playbook engine: JSON playbooks, analysers in parallel with timeout and retry, transparent scoring rules R1–R8, decision. |
+| `app/leak_monitor.py` | Credential leak monitoring (T32): strict schema for breach notification summaries, verified domains only, 90-day retention; off unless `FAILSAFE_LEAK_MONITOR=1`. |
+| `app/posture_schedule.py` | Alerts and periodic reports (T33): alert rules, at-most-once delivery to Telegram or allow-listed HTTPS webhooks, weekly/monthly posture PDFs. Live delivery only with `FAILSAFE_INTEGRATION_LIVE=1`. |
 </details>
 
 ## Safety and ethics
@@ -331,6 +354,8 @@ flowchart LR
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): flows, modules, data model, request path, security design, limitations
 - [`docs/AUTOMATION.md`](docs/AUTOMATION.md): Automation (SOAR): intake, analysers, AI analyst, playbooks, scoring rules, workflow map, API, permissions
 - [`docs/AUTOMATION_CONTRACT.md`](docs/AUTOMATION_CONTRACT.md): the shared analyser contract and synthetic mail fixtures
+- [`docs/LEAK_MONITORING.md`](docs/LEAK_MONITORING.md): credential leak monitoring: data handled, retention, what to confirm before enabling it
+- [`docs/ALERTS_AND_REPORTS.md`](docs/ALERTS_AND_REPORTS.md): alert rules, channels, periodic posture reports
 - [`FAILSAFE_TEAM_WORKFLOW.md`](FAILSAFE_TEAM_WORKFLOW.md): team setup, branch and PR rules, testing standard, report format
 - [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): local offline demo (Windows and Linux/macOS), Docker, Linux host with systemd
 - [`.env.example`](.env.example): every configuration variable with its default
@@ -464,6 +489,10 @@ systemd `EnvironmentFile`).
 | `FAILSAFE_DNSBL_ENABLED` | `0` | Opt-in (`1`) Spamhaus DBL / ZEN sender reputation checks. Spamhaus public mirrors permit low-volume non-commercial use only; verify licensing before enabling. |
 | `FAILSAFE_TLD_RISK_FILE` | unset | Optional path to a versioned static JSON TLD risk feed (`source_name`, `source_url`, `published_at`, `elevated_tlds`). Sample fixtures (`sample: true`) are badged *"Sample data — not a real feed"*. |
 | `FAILSAFE_REP_AGE_RISK_DAYS` / `FAILSAFE_REP_AGE_FAIR_DAYS` | `30` / `180` | Authoritative RDAP domain age thresholds (days) for `At risk` and `Fair` sender reputation ratings. |
+| `FAILSAFE_LEAK_MONITOR` | unset | `1` turns on credential leak monitoring (Credential leaks page, sample import, breach alerts). |
+| `FAILSAFE_INTEGRATION_LIVE` | unset | `1` allows real alert and report delivery. Without it, alerts are recorded as *not checked* and nothing leaves the host. Ignored when `FAILSAFE_OFFLINE=1`. |
+| `FAILSAFE_WEBHOOK_ALLOWED_HOSTS` | empty | Comma-separated host names webhooks may be sent to (HTTPS, port 443 only). |
+| `FAILSAFE_INTEGRATION_<org id>_TELEGRAM_TOKEN` / `_TELEGRAM_CHAT_ID` / `_WEBHOOK_URL` / `_WEBHOOK_TOKEN` | empty | Per-organisation alert destinations, e.g. `FAILSAFE_INTEGRATION_1_WEBHOOK_URL`. Keep the values only in `.env`. |
 </details>
 
 <details>
@@ -485,7 +514,7 @@ python scripts/seed_lookalike.py <domain>    # demo lookalike drift (labelled as
 python -m pytest -q
 ```
 
-677 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
+704 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
 the offline-mode tests replace the resolver, `socket.create_connection` and `socket.getaddrinfo` with
 functions that fail the test if called. `tests/test_simulator.py` blocks `socket.socket` while the
 simulator runs, proving it never opens a connection.
@@ -641,8 +670,9 @@ Slack). Outbound calls keep the existing rules: explicit opt-in, allowlisted des
 timeouts, and nothing sent when `FAILSAFE_OFFLINE=1`.
 
 **Status: in part.** Playbooks exist as versioned JSON documents per organisation (see item 2), with
-every step recorded per run and shown on the workflow map. Alert channels (Telegram, webhooks) and
-periodic posture reports are being built in T33.
+every step recorded per run and shown on the workflow map. Alert channels (Telegram, allow-listed webhooks) and
+weekly/monthly posture reports are built (T33, *Integrations* and *Periodic posture reports*). Not built yet:
+SIEM and ticketing connectors, signed webhooks.
 
 **Hard-to-read reports.** Aggregate reports that are malformed or come from unusual providers can be
 passed to an established parser or DMARC vendor (`parsedmarc`, dmarcian, Valimail, EasyDMARC) as a
@@ -663,10 +693,16 @@ Today candidates are generated from the domain and checked in DNS. More sources:
 Every new source feeds the existing DNS check and wording rules: a name *resembles* the domain and
 *can send or receive email*.
 
+**Status: in part (T31).** Candidates from recorded Certificate Transparency and activity snapshots, a risk
+history per candidate and a watch list are built. Live CT and passive DNS providers are not connected yet.
+
 ### 5. Credential leak monitoring
 
 Import domain breach notifications (Have I Been Pwned domain search, a threat-intel provider) and match
 affected employee addresses locally, next to the domain's spoofing posture.
+
+**Status: in part (T32).** Storage, permissions, retention, the Credential leaks page and alerts work with a
+synthetic sample. A live breach-data provider is not connected yet (needs its API key and terms review).
 
 ### 6. Accounts and access
 
