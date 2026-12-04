@@ -137,9 +137,9 @@ def get_addresses(name: str) -> list[str]:
     return out
 
 
-def get_mx_addresses(name: str) -> list[str]:
-    """Addresses of every MX host of a name (SPF mx mechanism). Never raises."""
-    if offline_mode():
+def get_mx_addresses(name: str, *, offline: bool = False) -> list[str]:
+    """Addresses of every MX host, from the cache when offline. Never raises."""
+    if offline or offline_mode():
         return list(load_offline_cache().get("mx_addresses", {}).get(name.lower(), []))
     try:
         hosts = [r.exchange.to_text().rstrip(".") for r in _resolver.resolve(name, "MX", lifetime=3.0)]
