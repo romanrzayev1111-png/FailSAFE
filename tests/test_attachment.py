@@ -1,0 +1,84 @@
+import asyncio
+import hashlib
+import io
+import zipfile
+
+import pytest
+
+from app.automation import attachment, contract, sandbox
+from tests.appsettings import setting
+from tests.automation_fixtures import load
+from tests.test_automation_sandbox import _audits, _client, _upload
+from tests.test_automation_sandbox import orgs as orgs  # noqa: PLC0414
+
+
+def inspect(name, data):
+    msg = contract.parse_message(sandbox.file_to_eml(name, data))
+    return attachment.make_analyzer().analyze(msg, contract.AnalysisContext())
+
+
+def zipped(name, content):
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(name, content)
+    return stream.getvalue()
+
+
+@pytest.mark.parametrize("limit,value", [("MAX_DEPTH", 1), ("MAX_MEMBERS", 1), ("MAX_EXPANDED", 48)])
+def test_archive_limits(monkeypatch, limit, value):
+    monkeypatch.setattr(attachment, limit, value)
+    signals = inspect("box.zip", zipped("inner.zip", zipped("note.txt", b"x" * 128)))
+    assert any(s.not_analysed and "limit" in (s.evidence + s.explanation) for s in signals)
+
+
+def test_signatures_and_fixture_signals():
+    assert {"archived_executable", "extension_mismatch"} <= {s.name for s in inspect("a.zip", zipped("notes.pdf", b"MZ sample"))}
+    assert "double_extension" in {s.name for s in inspect("notes.pdf.exe", b"MZ sample")}
+    assert "pdf_active_action" in {s.name for s in inspect("notes.pdf", b"%PDF-1.4 /JavaScript")}
+    for fixture, expected in [("eicar", "eicar"), ("password_zip", "encrypted_archive"), ("benign_attachment", "file_hash")]:
+        assert expected in {s.name for s in inspect("mail.eml", load(fixture))}
+
+
+def test_recorded_hash_reputation(monkeypatch):
+    digest = hashlib.sha256(b"synthetic").hexdigest()
+    monkeypatch.setenv("FAILSAFE_MALWAREBAZAAR_KEY", setting("sandbox_token"))
+    monkeypatch.setattr(attachment, "_next_query", 0)
+    calls = []
+
+    def recorded(value, key):
+        calls.append(value)
+        return {"query_status": "ok", "data": [{"sha256_hash": digest}]}
+
+    monkeypatch.setattr(attachment, "_query_hash", recorded)
+    assert attachment._intel(digest, True).not_checked
+    assert attachment._intel(digest, False).severity == "critical"
+    assert attachment._intel(digest, False).not_checked
+    assert calls == [digest]
+
+
+def test_attachment_roles_audit_and_scope(orgs):
+    a, b, users, owner_b, _ = orgs
+
+    async def go():
+        from app import db
+
+        for slug, user in users.items():
+            perms = db.user_permissions(user["id"])
+            expected = 200 if "analysis.submit" in perms else 403
+            before = len(_audits(a["id"], "sandbox.submit"))
+            async with _client(user["id"]) as client:
+                assert (await client.get("/automation/analyse/attachment")).status_code == expected, slug
+                result = await client.post("/api/automation/analyse/attachment", **_upload("hello.txt", b"hello"))
+                assert result.status_code == expected, slug
+            entries = _audits(a["id"], "sandbox.submit")
+            assert len(entries) - before == int(expected == 200 and "sandbox.submit" in perms)
+            if entries:
+                assert entries[0]["detail"] == {"sha256": hashlib.sha256(b"hello").hexdigest()}
+        case_id, _ = db.add_automation_case(a["id"], contract.parse_message(load("benign_attachment")).summary(),
+                                             source="test", held_message_id=None)
+        async with _client(owner_b["id"]) as client:
+            result = await client.get(f"/api/automation/cases/{case_id}/runs")
+            assert result.status_code == 404
+        assert _audits(a["id"], "analysis.attachment") and not _audits(b["id"], "analysis.attachment")
+
+    asyncio.run(go())

@@ -4,3 +4,8 @@
 
 # AI analyst with Claude (Automation > Playbooks > AI analyst = Claude). Key: ANTHROPIC_API_KEY.
 anthropic>=2.15
+
+# Static attachment inspection
+oletools
+pefile
+yara-python

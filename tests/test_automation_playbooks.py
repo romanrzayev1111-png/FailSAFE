@@ -118,11 +118,11 @@ def test_score_is_clamped_and_explained():
 # ---------------------------------------------------------------- engine on the shared fixtures
 
 @pytest.mark.parametrize("name,verdict,action", [
-    ("benign", "false_positive", "release"), ("benign_attachment", "false_positive", "release"),
+    ("benign", "false_positive", "release"), ("benign_attachment", "suspicious", "review"),
     ("display_name_spoof", "phishing", "block"), ("lookalike_sender", "phishing", "block"),
     ("url_mismatch", "phishing", "block"), ("prompt_injection", "phishing", "block"),
     ("reply_to_mismatch", "suspicious", "review"), ("return_path_mismatch", "suspicious", "review"),
-    ("password_zip", "suspicious", "review"), ("eicar", "suspicious", "review"),
+    ("password_zip", "suspicious", "review"), ("eicar", "phishing", "block"),
 ])
 def test_default_playbook_on_fixtures(name, verdict, action):
     run = playbook.run_playbook(playbook.load_default(), contract.parse_message(load(name)), CTX)
@@ -133,8 +133,8 @@ def test_default_playbook_on_fixtures(name, verdict, action):
     ai_node = next(n for n in run.nodes if n.analyser == "ai")
     assert [(s.name, s.score_delta) for s in ai_node.signals] == [("not_checked", 0)]
     assert any(s.analyser == "ai" and s.not_checked for s in run.triage.signals)
-    for n in ("attachment", "url"):
-        assert status[n] == "not_installed"                    # Pair B's analysers plug in later
+    assert status["attachment"] == "ok"
+    assert status["url"] == "not_installed"
     assert [s["id"] for s in run.steps] == ["parse", "analyse", "score", "decide"]
 
 
