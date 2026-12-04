@@ -1,0 +1,9 @@
+{
+  "certificates": [
+    {"name_value": "*.northwidn.example\nnorthwind.example\nunrelated.example"}
+  ],
+  "activity": [
+    {"domain": "northwidn.example", "web_available": true},
+    {"domain": "northwind-support.example", "web_available": false}
+  ]
+}

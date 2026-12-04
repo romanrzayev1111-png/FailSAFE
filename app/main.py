@@ -50,15 +50,15 @@ from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
 from app import auth, db, holdqueue, rbac, smtp_demo
-from app.automation import contract as auto_contract
+from app import collector as _collector_mod
 from app.automation import ai as auto_ai
 from app.automation import content as auto_content
+from app.automation import contract as auto_contract
 from app.automation import header as auto_header
-from app.automation import playbook as auto_playbook
 from app.automation import intake as auto_intake
-from app.automation import sender_domain as auto_sender
+from app.automation import playbook as auto_playbook
 from app.automation import sandbox as auto_sandbox
-from app import collector as _collector_mod
+from app.automation import sender_domain as auto_sender
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
 from app.dmarc import organizational_domain
 from app.lookalike import MARKS as LOOKALIKE_MARKS
@@ -67,8 +67,18 @@ from app.lookalike import apply_marks as apply_lookalike_marks
 from app.lookalike import bucket as lookalike_bucket
 from app.lookalike import panel_counts as lookalike_panel_counts
 from app.lookalike import scan as lookalike_scan
-from app.monitor import SUPPLIER_RISK, check_supplier, supplier_interval
-from app.monitor import ALLOWED_INTERVALS, Monitor, interval_label, interval_options, monitor_enabled, monitor_interval, posture_report
+from app.monitor import (
+    ALLOWED_INTERVALS,
+    SUPPLIER_RISK,
+    Monitor,
+    check_supplier,
+    interval_label,
+    interval_options,
+    monitor_enabled,
+    monitor_interval,
+    posture_report,
+    supplier_interval,
+)
 from app.pdf_report import build_pdf
 from app.reputation import RATING_LABELS as REPUTATION_LABELS
 from app.reputation import assess_reputation
@@ -1374,7 +1384,9 @@ async def api_lookalike(request: Request):
     result = await run_in_threadpool(lookalike_scan, domain)
     if result["error"]:
         return JSONResponse(result, status_code=404 if result.get("offline") else 502)
-    await run_in_threadpool(lambda: db.save_lookalike_scan(org, result, org_id=org_id))
+    saved = await run_in_threadpool(db.save_lookalike_scan, org, result, org_id=org_id)
+    if not saved:
+        return JSONResponse({"error": "could not save lookalike check"}, status_code=500)
     await _audit(request, "lookalike.scan", target_type="domain", target_id=org)
     return await _with_marks(org, result, org_id=org_id)
 
@@ -1484,11 +1496,17 @@ async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1) -> 
         if result["error"]:
             ctx["la_error"] = result["error"]
             return ctx, 404 if result.get("offline") else 502
-        await run_in_threadpool(lambda: db.save_lookalike_scan(org, result, org_id=org_id))
+        saved = await run_in_threadpool(db.save_lookalike_scan, org, result, org_id=org_id)
+        if not saved:
+            ctx["la_error"] = "could not save lookalike check"
+            return ctx, 500
     stored = await run_in_threadpool(lambda: db.latest_lookalike_scan(org, org_id=org_id))
     if stored:
         result = await _with_marks(org, stored, org_id=org_id)
         ctx.update(la_result=result, la_panel=lookalike_panel_counts(result), la_age=_age(stored.get("stored_at")))
+        ctx["la_trend"] = await run_in_threadpool(db.lookalike_trend, org, org_id=org_id)
+        events = await run_in_threadpool(db.list_events, domain=name, org_id=org_id)
+        ctx["la_activity"] = [event for event in events if event["type"].startswith("LOOKALIKE_")][:20]
     return ctx, status
 
 
@@ -1499,6 +1517,14 @@ async def lookalike_page(request: Request, domain: str = "", embed: str = ""):
         return denied
     org_id, _, _ = _actor(request)
     ctx, status = await _lookalike_ctx(domain, org_id=org_id)
+    if embed != "1":
+        domains = await run_in_threadpool(db.list_org_domains, org_id)
+        watches = await run_in_threadpool(db.list_watches, org_id=org_id)
+        watched = {row["domain"] for row in watches if row["enabled"] and row["lookalikes_enabled"]}
+        ctx["brand_domains"] = [
+            {"name": row["name"], "watched": row["name"] in watched}
+            for row in domains if row["status"] == "verified"
+        ]
     return _page(
         request, "lookalike.html",
         {**ctx, "input": domain.strip()[:MAX_DOMAIN_INPUT], "embed": embed == "1"},

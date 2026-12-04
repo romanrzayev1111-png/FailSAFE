@@ -5,17 +5,79 @@ import re
 import sqlite3
 import zlib
 from datetime import date
+from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app import db, lookalike, main
+from app import auth, db, lookalike, main
 from app.lookalike import scan
-from tests.conftest import authenticate_client, ensure_test_user, verify_test_domains
+from tests.conftest import authenticate_client, ensure_test_user, session_password_hash, verify_test_domains
 from tests.test_lookalike import FORBIDDEN, fake_resolver
 from tests.test_monitor import make_scan
 
 DOMAIN = "northwind.example"
+
+
+@pytest.mark.parametrize(("slug", "can_manage"), [
+    ("org_owner", True), ("security_engineer", True), ("soc_admin", False),
+    ("soc_analyst", False), ("sys_admin", False), ("read_only", False),
+])
+def test_brand_protection_role_matrix_and_isolation(slug, can_manage):
+    other_org = db.create_org("Other", "other")["id"]
+    verify_test_domains("other-brand.example", org_id=other_org)
+    stored_scan()
+    user, error = db.create_org_user(
+        other_org, "role@other.example", "Role test", session_password_hash(),
+        role_id=db.get_role_by_slug(other_org, slug)["id"], must_change_password=False,
+    )
+    assert error is None
+
+    async def go():
+        async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            token, csrf, _ = auth.create_session(user["id"])
+            client.cookies.set(auth.AUTH_COOKIE_NAME, token)
+            client.headers["X-CSRF-Token"] = csrf
+            page = await client.get("/lookalike")
+            assert page.status_code == 200
+            assert "other-brand.example" in page.text and DOMAIN not in page.text
+            assert (await client.get("/lookalike/results", params={"domain": DOMAIN})).status_code == 404
+            assert (await client.get(f"/api/lookalike/{DOMAIN}")).status_code == 404
+            mark = {"domain": "other-brand.example", "candidate": "other-brnd.example", "mark": "known"}
+            assert (await client.post("/api/lookalike/mark", json=mark)).status_code == (200 if can_manage else 403)
+            mark["domain"] = DOMAIN
+            assert (await client.post("/api/lookalike/mark", json=mark)).status_code == 403
+            assert db.lookalike_marks(DOMAIN, org_id=1) == {}
+
+    asyncio.run(go())
+
+
+def test_verified_score_and_trend_use_the_current_organisation():
+    other_org = db.create_org("Other", "other")["id"]
+    verify_test_domains("other-brand.example", org_id=other_org)
+    stored_scan()
+    score = lookalike.lookalike_score("northwidn.example", 1)
+    assert score == {
+        "score": 88, "closest": DOMAIN, "reasons": [f"two adjacent characters are swapped in {DOMAIN}"], "error": None,
+    }
+    assert lookalike.lookalike_score("northwidn.example", other_org)["score"] == 0
+    assert lookalike.lookalike_score("northwidn.example", 1, org_domains=[])["score"] == 0
+    assert len(db.lookalike_trend(DOMAIN, org_id=1)) == 1
+    assert db.lookalike_trend(DOMAIN, org_id=other_org) == []
+
+
+def test_recorded_discovery_is_rendered_with_provenance(monkeypatch):
+    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "automation" / "lookalike-discovery.json"
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_DISCOVERY_FILE", str(fixture))
+    result = stored_scan()
+    observations = {item["ascii"]: item for item in result["discovery"]["results"]}
+    assert set(observations) == {"northwidn.example", "northwind-support.example"}
+    assert observations["northwidn.example"]["sources"] == ["certificate_transparency", "domain_activity"]
+    assert observations["northwidn.example"]["web_available"] is True
+    (status, html), = call(("GET", f"/lookalike?domain={DOMAIN}", None))
+    assert status == 200
+    assert "Risk trends and activity" in html
+    assert "Website observed available" in html and "Website observed unavailable" in html
 
 
 @pytest.fixture(autouse=True)
@@ -78,7 +140,7 @@ def test_page_with_a_stored_scan():
     assert code == 200
     for text in ("Mail-ready", "Website only", "Defensive or yours", "Locked down", "Checked", "Re-run", "Export CSV",
                  f"DMARC protects only <span class=\"mono\">{DOMAIN}</span>. These names resemble it and exist in DNS.",
-                 "permutations do not resolve. Anyone could register them.", "Resolving only", "All checked"):
+                 "names did not resolve", "Resolving only", "All checked"):
         assert text in html, text
     assert counter(html, "mail") == result["counts"]["high"] == 5
     assert counter(html, "checked") == result["checked"]

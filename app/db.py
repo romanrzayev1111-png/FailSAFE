@@ -1105,6 +1105,29 @@ def lookalike_report(domain: str, *, org_id: int = 1) -> dict | None:
         return None
 
 
+def lookalike_trend(domain: str, *, org_id: int) -> list[dict]:
+    from app.lookalike import apply_marks, panel_counts
+
+    rows = _execute(
+        "SELECT scanned_at, seeded, results_json FROM lookalike_scans WHERE org_id = ? AND domain = ? "
+        "ORDER BY scanned_at DESC, id DESC LIMIT 20",
+        (org_id, domain), fetch="all",
+    ) or []
+    marks = lookalike_marks(domain, org_id=org_id)
+    trend = []
+    for row in reversed(rows):
+        try:
+            snapshot = json.loads(row["results_json"])
+        except ValueError:
+            continue
+        if isinstance(snapshot, dict):
+            trend.append({
+                "scanned_at": row["scanned_at"], "sample": bool(row["seeded"] or snapshot.get("offline")),
+                **panel_counts(apply_marks(snapshot, marks)),
+            })
+    return trend
+
+
 def last_stored_lookalike_scan(domain: str, *, org_id: int = 1) -> dict | None:
     r = _execute(
         "SELECT * FROM lookalike_scans WHERE org_id = ? AND domain = ? ORDER BY id DESC LIMIT 1",

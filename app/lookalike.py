@@ -78,6 +78,97 @@ def _split(org: str) -> tuple[str, str]:
     return brand, suffix
 
 
+def discover(domain: str, *, certificates=(), activity=()) -> dict:
+    """Read CT name_value rows and passive activity rows from an injected snapshot."""
+    out = {"results": [], "error": None}
+    try:
+        found = {}
+        for source, rows in (("certificate_transparency", certificates), ("domain_activity", activity)):
+            for row in rows[:1000]:
+                if not isinstance(row, dict):
+                    continue
+                value = row.get("name_value" if source == "certificate_transparency" else "domain")
+                if not isinstance(value, str) or len(value) > 4096:
+                    continue
+                for raw in value.splitlines()[:30]:
+                    hostname = raw.strip().removeprefix("*.")
+                    if any(char in hostname for char in "/?#@:"):
+                        continue
+                    name, error = normalize_domain(hostname)
+                    if error:
+                        continue
+                    score = lookalike_score(name, 0, org_domains=[domain])
+                    if score["score"] < 65:
+                        continue
+                    candidate = found.setdefault(name, {
+                        "domain": name, "ascii": name, "technique": "discovery",
+                        "detail": score["reasons"][0], "similarity": score["score"],
+                        "sources": [], "web_available": None,
+                    })
+                    if source not in candidate["sources"]:
+                        candidate["sources"].append(source)
+                    if source == "domain_activity" and isinstance(row.get("web_available"), bool):
+                        candidate["web_available"] = row["web_available"]
+        out["results"] = sorted(found.values(), key=lambda row: (-row["similarity"], row["ascii"]))[:100]
+    except (TypeError, ValueError):
+        out["error"] = "invalid discovery snapshot"
+    return out
+
+
+def _discovery_snapshot(domain: str) -> dict:
+    """Load an optional operator-supplied snapshot from disk."""
+    path = os.environ.get("FAILSAFE_LOOKALIKE_DISCOVERY_FILE")
+    if not path:
+        return {"results": [], "error": None}
+    try:
+        with Path(path).open("rb") as stream:
+            raw = stream.read(1_048_577)
+        if len(raw) > 1_048_576:
+            raise ValueError("snapshot too large")
+        payload = json.loads(raw)
+        if not isinstance(payload, dict):
+            raise ValueError("invalid snapshot")
+        certificates = payload.get("certificates", [])
+        activity = payload.get("activity", [])
+        if not isinstance(certificates, list) or not isinstance(activity, list):
+            raise ValueError("invalid snapshot")
+        return discover(domain, certificates=certificates, activity=activity)
+    except (OSError, ValueError):
+        return {"results": [], "error": "discovery snapshot unavailable"}
+
+
+def lookalike_score(domain, org_id, *, org_domains=None) -> dict:
+    """Compare a name with verified domains, without making network requests."""
+    from app import db
+    from app.automation.contract import lookalike_score_stub
+
+    out = {"score": 0, "closest": "", "reasons": [], "error": None}
+    try:
+        candidate, error = normalize_domain(domain)
+        if error:
+            return {**out, "error": "invalid domain"}
+        if org_domains is None:
+            org_domains = [row["name"] for row in db.list_org_domains(org_id) if row["status"] == "verified"]
+        domains = sorted({name for value in org_domains for name, error in [normalize_domain(value)] if not error})
+        result = lookalike_score_stub(candidate, org_id, org_domains=domains)
+        result.pop("source", None)
+        if result["score"] >= 88 or (result["score"] == 0 and result["closest"]):
+            return result
+        label, _ = _split(organizational_domain(candidate))
+        for own in domains:
+            own_label, _ = _split(organizational_domain(own))
+            if len(own_label) < 4 or len(own_label) != len(label):
+                continue
+            differences = [index for index, char in enumerate(label) if char != own_label[index]]
+            if len(differences) == 2:
+                first, second = differences
+                if second == first + 1 and label[first:second + 1] == own_label[first:second + 1][::-1]:
+                    return {**out, "score": 88, "closest": own, "reasons": [f"two adjacent characters are swapped in {own}"]}
+        return result
+    except Exception as exc:
+        return {**out, "error": f"lookalike scoring failed: {type(exc).__name__}"}
+
+
 def _brand_variants(brand: str):
     """(technique, new_label, detail) for every single-edit variant of the brand label."""
     n = len(brand)
@@ -230,6 +321,7 @@ def _phase1(c: dict, resolve: Resolver) -> dict:
             else:
                 r[rtype.lower()] = sorted(recs)
     r["null_mx"] = len(r["mx"]) == 1 and r["mx"][0]["exchange"] in ("", ".")
+    r["mx_observed"] = statuses.get("MX") in ("ok", "nodata", "nxdomain")
     r["resolves"] = bool(r["ns"] or r["a"] or r["aaaa"] or r["mx"])
     failed = [f"{t} {s}" for t, s in statuses.items() if s not in ("ok", "nxdomain", "nodata")]
     if r["resolves"]:
@@ -246,6 +338,7 @@ def _phase2(r: dict, resolve: Resolver) -> dict:
     spf = [t for t in txt if is_spf_record(t)]
     r["spf"] = spf[0] if spf else None
     r["spf_multiple"] = len(spf) > 1
+    r["spf_observed"] = status in ("ok", "nodata", "nxdomain")
     r["spf_authorizes"] = spf_authorizes(r["spf"])
     dm = analyze_dmarc(r["ascii"], lambda name: resolve(name, "TXT"))
     r["dmarc"] = {"found": bool(dm.get("found")), "p": dm.get("p"), "record": dm.get("record"),
@@ -288,7 +381,7 @@ def mx_host_status(host: str, resolve: Resolver) -> tuple[bool, str | None]:
     labels = host.split(".")
     if host == "localhost" or host.endswith(".localhost"):
         return False, "localhost"
-    if len(labels) < 2 or not all(_HOST_LABEL.match(l) for l in labels) or labels[-1].isdigit():
+    if len(labels) < 2 or not all(_HOST_LABEL.match(label) for label in labels) or labels[-1].isdigit():
         return False, "not a valid hostname"
     addrs, failed = [], False
     for rtype in ("A", "AAAA"):
@@ -611,16 +704,21 @@ def scan(domain, limit: int = DEFAULT_LIMIT, resolver: Resolver | None = None,
             out["error"] = f"'{str(domain)[:80]}' is not a valid domain name"
             return out
         org = organizational_domain(name)
+        discovery = _discovery_snapshot(org)
         if offline_mode() and resolver is None:
-            return _scan_offline(org, domain)
-        out.update(domain=org, input=str(domain).strip()[:300])
+            return {**_scan_offline(org, domain), "discovery": discovery}
+        out.update(domain=org, input=str(domain).strip()[:300], discovery=discovery)
         gen = generate(org, limit)
         if gen["error"]:
             out["error"] = gen["error"]
             return out
         orig_chk = check([{"domain": org, "ascii": org, "technique": "original", "detail": "original", "rank": -1}],
                          resolver, 1, timeout)
-        chk = check(gen["candidates"], resolver, concurrency, timeout)
+        candidates = {row["ascii"]: row for row in gen["candidates"]}
+        for index, row in enumerate(discovery["results"], len(candidates)):
+            candidate = candidates.setdefault(row["ascii"], {**row, "rank": index})
+            candidate.update(sources=row["sources"], web_available=row["web_available"], similarity=row["similarity"])
+        chk = check(list(candidates.values()), resolver, concurrency, timeout)
         if chk["error"] or orig_chk["error"]:
             out["error"] = chk["error"] or orig_chk["error"]
             return out

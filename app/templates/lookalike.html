@@ -9,13 +9,13 @@
   <link rel="stylesheet" href="/static/failsafe.css?v=6">
 </head>
 <body class="fs{% if embed %} la-embed{% endif %}">
-{% if not embed %}{% set active = "domains" %}{% set crumb = "Domains" %}{% set crumb_href = "/domains" %}{% set crumb_sub = la_domain or "Lookalikes" %}{% include "_shell_open.html" %}{% endif %}
+{% if not embed %}{% set active = "brand-protection" %}{% set crumb = "Brand protection" %}{% set crumb_href = "/lookalike" %}{% set crumb_sub = la_domain %}{% include "_shell_open.html" %}{% endif %}
 
 <main class="fs-shell tpl-table">
   {% if not embed %}
   <div class="fs-page-head">
     <div>
-      <h1 class="fs-page-title">Lookalike Domain Exposure</h1>
+      <h1 class="fs-page-title">Brand protection</h1>
       <p class="fs-page-sub">Names that resemble a domain, which of them resolve in DNS, and which can send or receive email</p>
     </div>
   </div>
@@ -33,6 +33,19 @@
         {% endif %}
         <span class="prose">Stored checks open immediately; new DNS lookups run only on demand.</span>
       </form>
+    </div>
+  </section>
+  <section class="fs-panel">
+    <div class="fs-panel-body">
+      <h2>Domain watch list</h2>
+      {% if 'monitor.manage' in (user_permissions or []) %}<a href="/monitoring" class="fs-btn sm">Manage scheduled watches</a>{% endif %}
+      {% if brand_domains %}
+      <ul>
+        {% for item in brand_domains %}
+        <li><a href="/lookalike?domain={{ item.name }}">{{ item.name }}</a> · {{ "Watching lookalikes" if item.watched else "No lookalike watch" }}</li>
+        {% endfor %}
+      </ul>
+      {% else %}<p>Add and verify a domain to start monitoring lookalikes.</p>{% endif %}
     </div>
   </section>
   {% endif %}
