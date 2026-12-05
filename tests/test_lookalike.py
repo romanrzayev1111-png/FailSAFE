@@ -124,7 +124,7 @@ def test_original_duplicates_and_invalid_names_excluded():
     assert len(names) == len(set(names))
     for n in names:
         assert normalize_domain(n) == (n, None)
-        assert not any(l.startswith("-") or l.endswith("-") for l in n.split("."))
+        assert not any(part.startswith("-") or part.endswith("-") for part in n.split("."))
     assert generate("sub.mail.innoway.az")["org_domain"] == "innoway.az"
     bad = generate("not a domain!")
     assert bad["error"] and bad["candidates"] == []
