@@ -126,6 +126,7 @@
       <div id="acd-signals" class="ac-signals"></div>
     </div>
     <div id="acd-links" class="sup-badges"></div>
+    <div id="acd-ai-summary" class="ac-verdict hidden" aria-live="polite"></div>
     <details class="st-detail">
       <summary>History</summary>
       <ol id="acd-history" class="ac-history"></ol>
@@ -310,6 +311,20 @@
 
   let current = null;
   let assignees = null;
+  function renderAiSummary(box, s) {
+    box.classList.remove("hidden");
+    if (!s || s.status !== "ok") {
+      const label = s && s.status === "none" ? "AI summary: nothing to summarise" : "AI summary: not checked";
+      box.replaceChildren(el("b", "", label), el("p", "body-14 tx-2", (s && s.reason) || ""));
+      return;
+    }
+    const ul = el("ul", "ac-sig-list");
+    for (const step of s.next_steps || []) ul.append(el("li", "body-14", step));
+    box.replaceChildren(el("b", "", "AI summary (explains only; it does not change the score or the decision)"),
+                        el("p", "body-14", s.summary), ...(s.next_steps && s.next_steps.length ? [ul] : []),
+                        el("p", "cap-12 tx-2", s.reason || ""));
+  }
+
   async function openDetail(id) {
     let data;
     try { data = await api("GET", `/api/automation/cases/${id}`); } catch (e) { say(e.message, true); return; }
@@ -346,6 +361,24 @@
     const wf = el("a", "btn sm", "Workflow map");
     wf.href = `/automation/workflow?case=${c.id}`;
     links.append(wf);
+    const sumBox = $("acd-ai-summary");
+    sumBox.classList.add("hidden");
+    sumBox.replaceChildren();
+    if (CAN_RUN) {               // T25: the AI analyst explains the attachment, link and sender-domain findings
+      const sb = el("button", "btn sm", "AI summary");
+      sb.type = "button";
+      sb.onclick = async () => {
+        sb.disabled = true;
+        sumBox.classList.remove("hidden");
+        sumBox.replaceChildren(el("p", "body-14 tx-2", "Asking the AI analyst…"));
+        try {
+          const r = await api("POST", `/api/automation/cases/${c.id}/summary`);
+          renderAiSummary(sumBox, r.summary);
+        } catch (e) { sumBox.replaceChildren(el("p", "body-14", e.message)); }
+        sb.disabled = false;
+      };
+      links.append(sb);
+    }
     $("acd-history").replaceChildren(...(c.events || []).map((e) => {
       const li = el("li");
       const det = e.detail && Object.keys(e.detail).length ? " · " + Object.entries(e.detail).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ") : "";

@@ -61,6 +61,7 @@
           <span id="at-points" class="badge neutral"></span>
         </div>
         <dl id="at-msg" class="hq-dl" style="margin-bottom:10px"></dl>
+        <div id="at-ai-summary" class="ac-verdict hidden" style="margin-bottom:10px"></div>
         <div id="at-signals" class="ac-signals"></div>
       </section>
     </div>
@@ -124,6 +125,20 @@
     }
     const sigs = (j.runs || [j.run]).flatMap((r) => r.signals);
     if (j.ai && slug === "content") $("at-points").textContent += ` · AI analyst: ${j.ai}`;
+    const sb = $("at-ai-summary");            // T25: shown for attachment, sandbox, URL and sender-domain analysis
+    sb.classList.toggle("hidden", !j.summary);
+    if (j.summary) {
+      const s = j.summary;
+      if (s.status === "ok") {
+        const ul = el("ul", "ac-sig-list");
+        for (const step of s.next_steps || []) ul.append(el("li", "body-14", step));
+        sb.replaceChildren(el("b", "", "AI summary (explains only; it does not change the points)"), el("p", "body-14", s.summary),
+                           ...(s.next_steps && s.next_steps.length ? [ul] : []), el("p", "cap-12 tx-2", s.reason || ""));
+      } else {
+        sb.replaceChildren(el("b", "", s.status === "none" ? "AI summary: nothing to summarise" : "AI summary: not checked"),
+                           el("p", "body-14 tx-2", s.reason || ""));
+      }
+    }
     $("at-signals").replaceChildren(...sigs.map((s) => {
       const box = el("div", "ac-sig-group");
       const top = el("div", "ac-sig-top");

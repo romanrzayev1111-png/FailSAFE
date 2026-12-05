@@ -78,6 +78,20 @@ The shared types are specified in [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT
 - **Pair B:** call `AIService.assess(msg)` through the `ctx.ai` object an analyser receives. The same
   rules apply.
 
+## AI summaries (T25), `app/automation/summary.py`
+
+- The AI analyst turns the text findings of the **attachment, sandbox, URL and sender-domain** analysers into a short
+  plain-language summary with up to three next steps for the analyst. It **only explains**: it never changes a
+  score, a verdict or an action, and it is not stored as a finding.
+- **Where:** the *AI summary* button in a case (`POST /api/automation/cases/{id}/summary`, `automation.run`,
+  summarises the latest run) and the Attachment, URL, Sender domain and Attachment sandbox tabs. With the AI off
+  it shows *AI summary: not checked*.
+- **Same guard rails as the AI analyst:** off by default, approved provider only, daily limit, timeout. Only finding
+  names, severities, evidence and explanations are sent (never file content, the mail body or a raw sandbox report).
+  The findings are untrusted (file names and links come from the sender): they are fenced with a random marker that a
+  finding cannot close, and the model must answer `{"summary", "next_steps"}` or the answer is rejected. Every call
+  is audited by SHA-256 only (`automation.ai_call`), plus `automation.ai_summary` for the case button.
+
 ## Playbook engine (T14), `app/automation/playbook.py`
 
 The playbook is a versioned JSON document (`app/automation/playbooks/default.json`), editable per
@@ -135,10 +149,10 @@ agreements, false positives / negatives and their rates.
 | GET | `/api/automation/cases?status=open\|all\|<status>` | automation.view |
 | GET | `/api/automation/cases/{id}` · `/runs` | automation.view |
 | POST | `/api/automation/cases/ingest` (multipart `file`) · `/demo` · `/from-held/{held_id}` | automation.run |
-| POST | `/api/automation/cases/{id}/assign` `{user_id}` · `/run` | automation.run |
+| POST | `/api/automation/cases/{id}/assign` `{user_id}` · `/run` · `/summary` (T25) | automation.run |
 | POST | `/api/automation/cases/{id}/decide` `{decision: block\|release\|review, note}` | triage.decide |
 | POST | `/api/automation/intake/poll` · `/api/automation/run` | automation.run |
-| POST | `/api/automation/analyse/{header\|content}` (JSON `{text}` or multipart `file`) | analysis.submit |
+| POST | `/api/automation/analyse/{header\|content\|sender_domain\|url\|attachment}` (JSON `{text}` or multipart `file`) | analysis.submit |
 | POST | `/api/automation/analyse/sandbox` (multipart `file`: any file, or an .eml) | analysis.submit + sandbox.submit |
 | GET / PUT | `/api/automation/settings` | automation.view / automation.manage |
 | GET / PUT / DELETE | `/api/automation/playbook` | automation.view / automation.manage |
