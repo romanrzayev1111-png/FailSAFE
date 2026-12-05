@@ -3665,13 +3665,22 @@ async def api_automation_decide(request: Request, case_id: int):
         if held and held["status"] == "discarded":
             return JSONResponse({"error": "the message was discarded in the hold queue and can no longer be released"},
                                 status_code=409)
+    # A person may still change a case the engine closed in live mode (e.g. a false block); a person's decision is final.
+    engine_closed = case["status"] in ("blocked", "released") and \
+        (case.get("decided_by_email") or "").startswith(db.ENGINE_ACTOR_PREFIX)
     err = await run_in_threadpool(lambda: db.decide_automation_case(
-        org_id, case_id, decision=decision, status=CASE_DECISIONS[decision], actor_email=_user_email(user), note=note))
+        org_id, case_id, decision=decision, status=CASE_DECISIONS[decision], actor_email=_user_email(user), note=note,
+        allow_engine_override=True))
     if err == "already_decided":
-        return JSONResponse({"error": "this case is already closed"}, status_code=409)
+        return JSONResponse({"error": "this case is already closed by a person"}, status_code=409)
     if err:
         return JSONResponse({"error": "could not update the case"}, status_code=500)
     outcome = await _case_action(org_id, case, decision)
+    if engine_closed:
+        outcome["overrides_engine"] = case.get("final_decision")
+        if case["status"] == "released" and decision == "block":
+            outcome["done"] += ("; the engine had already released this message to the inbox, so remove it there "
+                                "by hand if it was delivered")
     await _audit(request, f"automation.case_{decision}", target_type="automation_case", target_id=str(case_id),
                  detail={"rcpt": case["rcpt"], "from_domain": case["from_domain"], "sha256": case["sha256"], "note": note,
                          "engine_action": case.get("engine_action"), "override": bool(case.get("engine_action")

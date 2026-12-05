@@ -390,9 +390,12 @@
     $("acd-decided").textContent = c.decided_at
       ? `Decision: ${c.final_decision} by ${c.decided_by_email || "unknown"} on ${fmt(c.decided_at)}${c.decision_note ? " · " + c.decision_note : ""}`
       : "";
-    const final = ["blocked", "released", "closed"].includes(c.status);
-    if ($("acd-actions")) $("acd-actions").classList.toggle("hidden", final);
-    if ($("acd-rerun")) $("acd-rerun").classList.toggle("hidden", final);
+    const closed = ["blocked", "released", "closed"].includes(c.status);
+    // a live-mode decision by the engine can still be changed once by a person; a person's decision is final
+    const engineClosed = closed && c.status !== "closed" && (c.decided_by_email || "").startsWith("engine (");
+    if (engineClosed) $("acd-decided").textContent += " · The engine decided this in live mode; you can still change it.";
+    if ($("acd-actions")) $("acd-actions").classList.toggle("hidden", closed && !engineClosed);
+    if ($("acd-rerun")) $("acd-rerun").classList.toggle("hidden", closed);
     if ($("acd-assign")) {
       if (!assignees) {
         try { assignees = (await api("GET", "/api/automation/assignees")).users; } catch (_) { assignees = []; }
