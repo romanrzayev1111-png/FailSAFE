@@ -149,6 +149,7 @@ app/automation/playbooks/default.json   default playbook (data)
 app/automation/sandbox.py    T22 CAPEv2 sandbox adapter (off unless FAILSAFE_SANDBOX_URL; docs/SANDBOX_SETUP.md)
 app/automation/attachment.py T21 attachment analyser (file type, archives, macros, scripts, YARA rules in rules/)
 app/automation/url.py        T23 URL analyser (link mismatch, lookalikes, shorteners, young domains; never visits links)
+app/automation/summary.py    T25 AI summaries of attachment, URL and sender-domain findings (explain only)
 app/templates/       Jinja pages; automation_cases/_tool/_playbooks/_workflow.html; _shell_open.html = sidebar
 app/static/          failsafe.css (design system), brand/, vendor/
 docs/                ARCHITECTURE.md, AUTOMATION.md, AUTOMATION_CONTRACT.md, CORE_V2.md, DEPLOYMENT.md, SANDBOX_SETUP.md, screenshots/
