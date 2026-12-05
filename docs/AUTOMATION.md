@@ -56,8 +56,9 @@ The shared types are specified in [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT
 | content | `app/automation/content.py` | urgency, payment/bank change, credential request, secrecy, brand impersonation, homoglyphs and invisible characters, hidden HTML text, language mismatch, prompt injection aimed at an AI |
 | ai | `app/automation/ai.py` | one capped suggestion from the AI analyst (below) |
 | sender_domain | `app/automation/sender_domain.py` (T24) | the From domain's own DMARC posture (FailSafe's audit engine), domain age, TLD risk feed and opt-in blocklists (sender reputation), an uncommon-TLD hint, resemblance to the org's domains and first-seen. Resemblance and first-seen carry 0 points here because header analysis already scores them. Parts it cannot check (offline, no DNS, not configured) are listed in one `not_checked` signal |
-| attachment, url | Pair B | add `app/automation/<name>.py` with `def make_analyzer()`; the playbook picks it up automatically |
-| sandbox | `app/automation/sandbox.py` (T22) | what the isolated CAPEv2 sandbox observed when it ran each attachment: score (critical / high / medium, with the CAPE signatures behind it), processes, defanged network contacts, dropped files. Off until `FAILSAFE_SANDBOX_URL` is set. Not in the playbook yet: T21 calls `sandbox.analyse_attachments()` (Phase 2). Setup: [`SANDBOX_SETUP.md`](SANDBOX_SETUP.md) |
+| attachment | `app/automation/attachment.py` (T21) | real file type (magic bytes) vs name, programs, scripts and risky file types, double extensions, ZIP archives unpacked in memory with depth/member/size limits, password-protected members, Office macros (oletools), PDF JavaScript/launch actions, imphash (pefile), YARA rules (`app/automation/rules/`), optional hash-only MalwareBazaar lookup (`FAILSAFE_MALWAREBAZAAR_KEY`); then hands each file to the sandbox. A missing optional package is `not_analysed` (the case goes to review) |
+| url | `app/automation/url.py` (T23) | displayed text vs real destination (compared by organisation), lookalikes of the org's domains, punycode and mixed-script names, IP-address links, shorteners, young domains; `mailto:`/`tel:` links are skipped. Optional URLhaus lookup (`FAILSAFE_URLHAUS_KEY`) sends only scheme, host and path: never the query string, which can carry personal tokens. Never visits a link; evidence is defanged |
+| sandbox | `app/automation/sandbox.py` (T22) | what the isolated CAPEv2 sandbox observed when it ran each attachment: score (critical / high / medium, with the CAPE signatures behind it), processes, defanged network contacts, dropped files. Off until `FAILSAFE_SANDBOX_URL` is set. Runs inside the attachment analyser (T21) in the playbook. Setup: [`SANDBOX_SETUP.md`](SANDBOX_SETUP.md) |
 
 ## AI analyst (T13), `app/automation/ai.py`
 
@@ -124,8 +125,11 @@ always does (R5).
 - **Live:** *block* keeps the message as evidence (retention extended to 90 days); *release* moves the
   original message back to the inbox through the mailbox API (IMAP `COPY` + delete). FailSafe never
   sends a new message; without a mailbox the release is only recorded. *Review* waits for a person.
-- **Human override** is always possible (`triage.decide`) until the case is closed. Each decision is
-  audited with the engine's recommendation and an `override` flag.
+- **Human override** is always possible (`triage.decide`) until a person closes the case. A case the engine
+  closed in live mode (blocked or released) can still be changed once by a person, for example to undo a false
+  block; a person's decision is final. Each decision is audited with the engine's recommendation and an
+  `override` flag; changing an engine decision also records `overrides_engine` and adds the engine's decision to
+  the case history. Blocking a message the engine already released cannot pull it back: the outcome says so.
 - **Shadow-mode evaluation**: the Playbooks page compares engine and human decisions. A false positive
   is mail the engine would block that a person released. A false negative is mail the engine would
   release that a person blocked. Switch shadow mode off only when both rates are acceptable.
