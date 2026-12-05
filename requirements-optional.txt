@@ -5,7 +5,9 @@
 # AI analyst with Claude (Automation > Playbooks > AI analyst = Claude). Key: ANTHROPIC_API_KEY.
 anthropic>=2.15
 
-# Static attachment inspection
+# Static attachment inspection: Office macros, PE import hashes and the YARA rules in app/automation/rules/.
+# YARA engine: yara-x (VirusTotal's successor to YARA, ready-made packages for current Python versions).
+# yara-python also works when it is installed instead; it has no Windows package for Python 3.14.
 oletools
 pefile
-yara-python
+yara-x

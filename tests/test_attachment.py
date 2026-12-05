@@ -100,3 +100,34 @@ def test_script_inside_an_archive_is_found_and_plain_documents_stay_quiet():
     assert "script_attachment" in {s.name for s in inspect("files.zip", zipped("start.vbs", b"x"))}
     quiet = {s.name for s in inspect("report.pdf", b"%PDF-1.4 hello")}
     assert not quiet & {"executable_attachment", "script_attachment", "risky_file_type"}
+
+
+def test_yara_engines_are_interchangeable_and_missing_engine_is_not_analysed(monkeypatch):
+    import sys
+
+    from tests.automation_fixtures import eicar_bytes
+
+    engines = [m for m in ("yara", "yara_x") if __import__("importlib").util.find_spec(m)]
+    for engine in engines:                       # whichever engine is installed must load the same rule file
+        if engine == "yara_x":
+            monkeypatch.setitem(sys.modules, "yara", None)
+        rules = attachment.load_rules()
+        assert rules is not None, engine
+        assert rules(eicar_bytes()) == ["EICAR_Test_File_v1"] and rules(b"harmless text") == []
+        monkeypatch.delitem(sys.modules, "yara", raising=False)
+    monkeypatch.setitem(sys.modules, "yara", None)
+    monkeypatch.setitem(sys.modules, "yara_x", None)
+    assert attachment.load_rules() is None
+    signals = inspect("notes.txt", b"plain text")
+    assert any(s.not_analysed and "yara" in s.evidence.lower() for s in signals)
+
+
+def test_with_a_yara_engine_a_harmless_attachment_is_released():
+    if attachment.load_rules() is None:
+        pytest.skip("no YARA engine installed (yara-python or yara-x)")
+    from app.automation import playbook
+
+    ctx = contract.AnalysisContext(org_id=0, org_domains=["northwind.example"], brand_names=["northwind"],
+                                   internal_names=["Dana Whitfield"], known_sender_domains=set())
+    run = playbook.run_playbook(playbook.load_default(), contract.parse_message(load("benign_attachment")), ctx)
+    assert (run.triage.verdict, run.triage.recommended_action) == ("false_positive", "release"), run.breakdown
