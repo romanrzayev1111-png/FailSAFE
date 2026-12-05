@@ -29,6 +29,27 @@ def test_mismatch_no_network_and_defanged(monkeypatch):
     assert all("http://" not in s.evidence and "https://" not in s.evidence for s in signals)
 
 
+def _html(body):
+    return ("From: a@partner.example\r\nTo: finance@northwind.example\r\nSubject: t\r\nMIME-Version: 1.0\r\n"
+            "Content-Type: text/html; charset=utf-8\r\n\r\n" + body).encode()
+
+
+def test_mailto_links_are_skipped_not_unanalysed():
+    # review fix: an e-mail link (signatures, "contact us") must not force every message to review
+    signals = analyse(_html('<a href="mailto:help@partner.example">help@partner.example</a>'))
+    assert not any(s.not_analysed for s in signals)
+
+
+@pytest.mark.parametrize("href,text,flagged", [
+    ("https://www.example.com/x", "example.com", False),                      # www. of the same site
+    ("https://portal.northwind.example/a", "northwind.example", False),       # subdomain of the same organisation
+    ("https://evil.example/login", "northwind.example", True),                # a different site
+])
+def test_link_mismatch_compares_the_organisation_not_the_exact_host(href, text, flagged):
+    signals = analyse(_html(f'<a href="{href}">{text}</a>'))
+    assert any(s.name == "link_mismatch" for s in signals) is flagged
+
+
 @pytest.mark.parametrize("value,expected", [
     ("https://tinyurl.com/doc", "url_shortener"), ("https://192.0.2.1/path", "ip_link"),
     ("https://nоrthwind.example/", "mixed_script_label"), ("https://northwlnd.example", "org_lookalike"),

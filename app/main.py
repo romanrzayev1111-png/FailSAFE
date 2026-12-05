@@ -52,6 +52,7 @@ from starlette.concurrency import run_in_threadpool
 from app import auth, db, holdqueue, leak_monitor, posture_schedule, rbac, smtp_demo
 from app import collector as _collector_mod
 from app.automation import ai as auto_ai
+from app.automation import attachment as auto_attachment
 from app.automation import content as auto_content
 from app.automation import contract as auto_contract
 from app.automation import header as auto_header
@@ -3280,7 +3281,17 @@ async def _triage_case(org_id: int, case_id: int, *, trigger: str, actor_email: 
     pm = await run_in_threadpool(auto_contract.parse_message, held["raw"])
     ctx = await run_in_threadpool(lambda: _analysis_context(org_id, exclude_sha256=case["sha256"]))
     pb = await run_in_threadpool(_org_playbook, org_id)
-    run = await run_in_threadpool(lambda: auto_playbook.run_playbook(pb, pm, ctx))
+    factories = {name: auto_playbook.builtin_factory(name) for name in auto_playbook.KNOWN_ANALYSERS}
+
+    def attachment_factory():
+        analyser = auto_attachment.make_analyzer()
+        analyser.sandbox.on_submission = lambda sub: db.append_audit_log(
+            org_id, None, actor_email or "system:intake", "sandbox.submit", target_type="attachment",
+            target_id=sub.sha256[:16], detail={"sha256": sub.sha256})
+        return analyser
+
+    factories["attachment"] = attachment_factory
+    run = await run_in_threadpool(lambda: auto_playbook.run_playbook(pb, pm, ctx, factories=factories))
     await _audit_ai_calls(audit, ctx, str(case_id))
     settings = await run_in_threadpool(_automation_settings, org_id)
     shadow = bool(settings["shadow_mode"])
@@ -3795,6 +3806,10 @@ async def _audit_ai_calls(audit, ctx, target_id: str) -> None:
 
 # Standalone tabs: slug -> (title, analyser factory, input kind). Later tasks register more tabs here.
 ANALYSER_TABS: dict[str, dict] = {
+    "attachment": {
+        "title": "Attachment analysis", "factory": lambda: [auto_attachment.make_analyzer()], "input": "file",
+        "summary": "Upload a file or message to inspect file signatures, archives, macros and active PDF actions.",
+    },
     "header": {
         "title": "Header analysis", "factory": lambda: [auto_header.HeaderAnalyzer()], "input": "headers",
         "summary": "Paste the headers of a message, or upload the .eml. FailSafe checks Authentication-Results, "
@@ -3907,6 +3922,13 @@ async def api_automation_tool(request: Request, slug: str):
         return JSONResponse({"error": pm.error}, status_code=400)
     ctx = await run_in_threadpool(lambda: _analysis_context(org_id, exclude_sha256=pm.sha256))
     analysers = tab["factory"]()
+    if slug == "attachment":
+        analyser = analysers[0]
+        analyser.allow_sandbox = auth.has_permission(request, "sandbox.submit")
+        _, user, _ = _actor(request)
+        analyser.sandbox.on_submission = lambda sub: db.append_audit_log(
+            org_id, user["id"], user.get("email"), "sandbox.submit", target_type="attachment",
+            target_id=sub.sha256[:16], detail={"sha256": sub.sha256})
     runs = [await run_in_threadpool(lambda a=a: auto_contract.run_analyzer(a, pm, ctx)) for a in analysers]
     for a in analysers:          # files sent to an external sandbox (T22): one audit entry each, hash only
         for sub in getattr(a, "submissions", None) or []:

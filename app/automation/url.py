@@ -19,6 +19,7 @@ from app.automation.sandbox import defang
 from app.dmarc import organizational_domain
 
 NAME = "url"
+NON_WEB_SCHEMES = {"mailto", "tel", "sms"}
 SHORTENERS = {"bit.ly", "t.co", "tinyurl.com", "is.gd", "ow.ly", "buff.ly", "shorturl.at"}
 LABEL = re.compile(r"(?:https?://|www\.)[^\s<>]+|(?:[\w-]+\.)+[^\W\d_]{2,}(?:/[^\s<>]*)?", re.I)
 _lock = threading.Lock()
@@ -141,12 +142,15 @@ class UrlAnalyzer:
         seen_hosts, seen_urls = set(), set()
         out = []
         for link in msg.urls:
+            if urlsplit(link.url).scheme.lower() in NON_WEB_SCHEMES:
+                continue            # an e-mail address or phone number is not a web destination: nothing to judge
             try:
                 url, host = normalize(link.url)
                 label = link.text.strip()
                 if link.source == "html" and LABEL.fullmatch(label):
                     _, visible = normalize(label if "://" in label else "https://" + label)
-                    if visible != host:
+                    # same site (www., a subdomain of the same organisation) is not a mismatch
+                    if organizational_domain(visible) != organizational_domain(host):
                         out.append(_signal("link_mismatch", "high", 25, f"{defang(visible)} / {defang(host)}",
                                            "The displayed hostname differs from the link destination."))
                 if host not in seen_hosts:

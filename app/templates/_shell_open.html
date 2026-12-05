@@ -105,7 +105,10 @@
       {% endif %}
       {# AUTOMATION-NAV: later tabs (header, content, playbooks, workflow map) are added below this line #}
       {% if 'analysis.submit' in uperms %}
-      <a href="/automation/analyse/url" class="fs-nav-item{{ ' on' if active == 'auto-url' }}"><span class="fs-nav-lbl">URL analysis</span></a>
+      <a href="/automation/analyse/url" class="fs-nav-item{{ ' on' if active == 'auto-url' }}" title="Check the links in a message without opening them">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        <span class="fs-nav-lbl">URL analysis</span>
+      </a>
       <a href="/automation/analyse/header" class="fs-nav-item{{ ' on' if active == 'auto-header' }}" title="Check a message's headers">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="14" y2="12"/><line x1="4" y1="18" x2="17" y2="18"/></svg>
         <span class="fs-nav-lbl">Header analysis</span>
@@ -117,6 +120,10 @@
       <a href="/automation/analyse/sender_domain" class="fs-nav-item{{ ' on' if active == 'auto-sender_domain' }}" title="Check a sender domain's protection, age, reputation and resemblance to yours">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>
         <span class="fs-nav-lbl">Sender domain analysis</span>
+      </a>
+      <a href="/automation/analyse/attachment" class="fs-nav-item{{ ' on' if active == 'auto-attachment' }}" title="Inspect attachments without opening them: file type, archives, macros, scripts">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><circle cx="11.5" cy="14.5" r="2.5"/><line x1="13.3" y1="16.3" x2="15.5" y2="18.5"/></svg>
+        <span class="fs-nav-lbl">Attachment analysis</span>
       </a>
       {% if 'sandbox.submit' in uperms %}
       <a href="/automation/analyse/sandbox" class="fs-nav-item{{ ' on' if active == 'auto-sandbox' }}" title="Run an attachment in the isolated sandbox and see what it does">

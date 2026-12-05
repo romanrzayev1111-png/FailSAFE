@@ -333,6 +333,7 @@ class SandboxAnalyzer:
         self._client = CapeClient(self.cfg, transport)
         self._sleep, self._clock = sleep, clock
         self.submissions: list[Submission] = []     # read by the caller for the audit log
+        self.on_submission: Callable[[Submission], None] | None = None
 
     def analyze(self, msg: ParsedMessage, ctx: AnalysisContext) -> list[Signal]:
         return self.analyse_attachments(msg.attachments, ctx)
@@ -368,6 +369,8 @@ class SandboxAnalyzer:
         if task_id is None:
             task_id = self._client.submit(att.filename, att.data)
             self.submissions.append(Submission(att.sha256, att.size, task_id))
+            if self.on_submission:
+                self.on_submission(self.submissions[-1])
             while True:
                 state = self._client.status(task_id)
                 if state == DONE:

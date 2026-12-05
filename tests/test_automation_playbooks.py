@@ -118,13 +118,17 @@ def test_score_is_clamped_and_explained():
 # ---------------------------------------------------------------- engine on the shared fixtures
 
 @pytest.mark.parametrize("name,verdict,action", [
-    ("benign", "false_positive", "release"), ("benign_attachment", "false_positive", "release"),
+    ("benign", "false_positive", "release"), ("benign_attachment", "suspicious", "review"),
     ("display_name_spoof", "phishing", "block"), ("lookalike_sender", "phishing", "block"),
     ("url_mismatch", "phishing", "block"), ("prompt_injection", "phishing", "block"),
     ("reply_to_mismatch", "suspicious", "review"), ("return_path_mismatch", "suspicious", "review"),
-    ("password_zip", "suspicious", "review"), ("eicar", "suspicious", "review"),
+    ("password_zip", "suspicious", "review"), ("eicar", "phishing", "block"),
 ])
-def test_default_playbook_on_fixtures(name, verdict, action):
+def test_default_playbook_on_fixtures(name, verdict, action, monkeypatch):
+    # The base installation must send incomplete static checks to review on every machine.
+    import sys
+
+    monkeypatch.setitem(sys.modules, "yara", None)
     run = playbook.run_playbook(playbook.load_default(), contract.parse_message(load(name)), CTX)
     assert (run.triage.verdict, run.triage.recommended_action) == (verdict, action), run.breakdown
     status = {n.analyser: n.status for n in run.nodes}
@@ -133,8 +137,7 @@ def test_default_playbook_on_fixtures(name, verdict, action):
     ai_node = next(n for n in run.nodes if n.analyser == "ai")
     assert [(s.name, s.score_delta) for s in ai_node.signals] == [("not_checked", 0)]
     assert any(s.analyser == "ai" and s.not_checked for s in run.triage.signals)
-    assert status["url"] == "ok"
-    assert status["attachment"] == "not_installed"
+    assert status["attachment"] == status["url"] == "ok"     # every Pair B analyser now runs in the playbook
     assert [s["id"] for s in run.steps] == ["parse", "analyse", "score", "decide"]
 
 
@@ -306,7 +309,8 @@ def test_rerun_after_playbook_change_and_versioning(org_env):
             assert got["stats"]["total"] == 9 and got["recent_runs"][0]["case_id"] == reply["id"]
             assert (await owner.delete("/api/automation/playbook")).json()["playbook"]["version"] == 1
             page = (await owner.get("/automation/playbooks")).text
-            assert "R6" in page and "not installed" in page and 'href="/automation/playbooks"' in page
+            assert "R6" in page and 'href="/automation/playbooks"' in page
+            assert all(got["analysers"].values())          # header, content, attachment, url, sender_domain, ai
             assert (await owner.post("/api/automation/run")).json()["ran"] == 0       # nothing left untriaged
 
     asyncio.run(go())
