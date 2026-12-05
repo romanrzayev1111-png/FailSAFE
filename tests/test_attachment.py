@@ -82,3 +82,21 @@ def test_attachment_roles_audit_and_scope(orgs):
         assert _audits(a["id"], "analysis.attachment") and not _audits(b["id"], "analysis.attachment")
 
     asyncio.run(go())
+
+
+@pytest.mark.parametrize("name,data,expected,severity", [
+    ("invoice.exe", b"MZ" + b"\x00" * 64, "executable_attachment", "high"),          # review fix: bare program
+    ("run.js", b"var s = 1;", "script_attachment", "high"),
+    ("payload.ps1", b"Write-Output 1", "script_attachment", "high"),
+    ("document.lnk", b"L\x00\x00\x00", "script_attachment", "high"),
+    ("disk.iso", b"\x00" * 64, "risky_file_type", "medium"),
+])
+def test_programs_and_scripts_are_findings_on_their_own(name, data, expected, severity):
+    found = {s.name: s.severity for s in inspect(name, data)}
+    assert found.get(expected) == severity
+
+
+def test_script_inside_an_archive_is_found_and_plain_documents_stay_quiet():
+    assert "script_attachment" in {s.name for s in inspect("files.zip", zipped("start.vbs", b"x"))}
+    quiet = {s.name for s in inspect("report.pdf", b"%PDF-1.4 hello")}
+    assert not quiet & {"executable_attachment", "script_attachment", "risky_file_type"}
