@@ -9,3 +9,23 @@ NEXT: Aslan reviews this draft. T23 proceeds independently from main.
 === END ===
 
 The opt-in MalwareBazaar lookup requires FAILSAFE_MALWAREBAZAAR_KEY and an online analysis context. Requests send SHA-256 only to the fixed HTTPS API, with a three-second timeout and a process-wide limit of one request per 15 seconds. The community service is subject to fair-use terms. Commercial use may require a subscription. [MalwareBazaar API](https://bazaar.abuse.ch/api/)
+
+## Review (Aslan, 2026-12-05)
+
+Reviewed on `aslan/T21-attachment-static-review`, on top of Raul's commits (his are unchanged).
+
+- **Accepted as built:** file types are read from magic bytes; ZIP archives are unpacked in memory with depth,
+  member and size limits (zip bombs); password-protected members, Office macros (oletools), PDF JavaScript/launch
+  actions, double extensions, imphash (pefile) and a versioned YARA rule set with its source are all checked.
+  The MalwareBazaar lookup sends the hash only (off by default, key in the environment, 3 s timeout, rate-limited).
+  The sandbox (T22) is reused, and every submission is audit-logged by hash, including playbook runs.
+- **Fixed:** a program or script attached directly (`invoice.exe`, `run.js`, `payload.ps1`, `document.lnk`) produced
+  no finding at all, while the same `.exe` inside a ZIP was "high". Added `executable_attachment` (high, +25),
+  `script_attachment` (high, +25, also inside archives) and `risky_file_type` (medium, +10: .iso, .img, .html, .svg,
+  .one, ...). Regression tests added.
+- **Fixed:** the sidebar link had no icon.
+- **Noted (not changed):** without the optional packages (yara-python, oletools, pefile) every attachment carries a
+  `not_analysed` finding, so mail with attachments always goes to review, as the project rule requires. With a
+  sandbox configured, the sandbox wait runs inside the playbook's 20-second analyser budget; a slow sandbox makes
+  the attachment node time out (it fails safe: review). Background waiting belongs to Phase 2.
+- Full suite: 716 passed; ruff clean; bandit 13 findings, all pre-existing; pip-audit clean.
