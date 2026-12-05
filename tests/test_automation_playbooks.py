@@ -129,6 +129,7 @@ def test_default_playbook_on_fixtures(name, verdict, action, monkeypatch):
     import sys
 
     monkeypatch.setitem(sys.modules, "yara", None)
+    monkeypatch.setitem(sys.modules, "yara_x", None)
     run = playbook.run_playbook(playbook.load_default(), contract.parse_message(load(name)), CTX)
     assert (run.triage.verdict, run.triage.recommended_action) == (verdict, action), run.breakdown
     status = {n.analyser: n.status for n in run.nodes}

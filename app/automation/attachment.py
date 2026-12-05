@@ -45,6 +45,30 @@ _lock = threading.Lock()
 _next_query = 0.0
 
 
+def load_rules():
+    """The versioned rule set as a function data -> [matching rule names], or None when no YARA engine is installed.
+    yara-python is used when present; otherwise yara-x (VirusTotal's successor, which reads the same rules and has
+    ready-made packages for newer Python versions). A one-second timeout applies per file with either engine."""
+    try:
+        import yara
+    except ImportError:
+        yara = None
+    if yara is not None:
+        compiled = yara.compile(filepath=str(RULES))
+        return lambda data: [str(m.rule) for m in compiled.match(data=data, timeout=1)]
+    try:
+        import yara_x
+    except ImportError:
+        return None
+    compiled_x = yara_x.compile(RULES.read_text(encoding="utf-8"))
+
+    def scan(data):
+        scanner = yara_x.Scanner(compiled_x)
+        scanner.set_timeout(1)
+        return [str(r.identifier) for r in scanner.scan(data).matching_rules]
+    return scan
+
+
 def finding(name, severity, points, evidence, explanation):
     return Signal(NAME, name, severity, points, 1.0, evidence, explanation)
 
@@ -117,12 +141,9 @@ class AttachmentAnalyzer:
             return []
         out = []
         budget = Budget()
-        try:
-            import yara
-            rules = yara.compile(filepath=str(RULES))
-        except ImportError:
-            rules = None
-            out.append(not_analysed(NAME, "YARA inspection requires yara-python"))
+        rules = load_rules()
+        if rules is None:
+            out.append(not_analysed(NAME, "YARA inspection requires yara-python or yara-x"))
         for att in msg.attachments:
             try:
                 self._inspect(att.filename, att.data, att.sha256, 0, budget, rules, out)
@@ -163,8 +184,8 @@ class AttachmentAnalyzer:
             out.append(finding("risky_file_type", "medium", 10, name,
                                f"A .{ext} file can hide or deliver other files; open it only if you expected it."))
         if rules:
-            for match in rules.match(data=data, timeout=1):
-                out.append(finding("yara_match", "critical", 80, str(match.rule), "Matched a high-confidence attachment rule."))
+            for rule_name in rules(data):
+                out.append(finding("yara_match", "critical", 80, rule_name, "Matched a high-confidence attachment rule."))
         if kind == "PE":
             try:
                 import pefile
