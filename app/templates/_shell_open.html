@@ -105,6 +105,10 @@
       {% endif %}
       {# AUTOMATION-NAV: later tabs (header, content, playbooks, workflow map) are added below this line #}
       {% if 'analysis.submit' in uperms %}
+      <a href="/automation/analyse/url" class="fs-nav-item{{ ' on' if active == 'auto-url' }}" title="Check the links in a message without opening them">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        <span class="fs-nav-lbl">URL analysis</span>
+      </a>
       <a href="/automation/analyse/header" class="fs-nav-item{{ ' on' if active == 'auto-header' }}" title="Check a message's headers">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="14" y2="12"/><line x1="4" y1="18" x2="17" y2="18"/></svg>
         <span class="fs-nav-lbl">Header analysis</span>

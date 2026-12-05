@@ -137,8 +137,7 @@ def test_default_playbook_on_fixtures(name, verdict, action, monkeypatch):
     ai_node = next(n for n in run.nodes if n.analyser == "ai")
     assert [(s.name, s.score_delta) for s in ai_node.signals] == [("not_checked", 0)]
     assert any(s.analyser == "ai" and s.not_checked for s in run.triage.signals)
-    assert status["attachment"] == "ok"
-    assert status["url"] == "not_installed"
+    assert status["attachment"] == status["url"] == "ok"     # every Pair B analyser now runs in the playbook
     assert [s["id"] for s in run.steps] == ["parse", "analyse", "score", "decide"]
 
 
@@ -310,7 +309,8 @@ def test_rerun_after_playbook_change_and_versioning(org_env):
             assert got["stats"]["total"] == 9 and got["recent_runs"][0]["case_id"] == reply["id"]
             assert (await owner.delete("/api/automation/playbook")).json()["playbook"]["version"] == 1
             page = (await owner.get("/automation/playbooks")).text
-            assert "R6" in page and "not installed" in page and 'href="/automation/playbooks"' in page
+            assert "R6" in page and 'href="/automation/playbooks"' in page
+            assert all(got["analysers"].values())          # header, content, attachment, url, sender_domain, ai
             assert (await owner.post("/api/automation/run")).json()["ran"] == 0       # nothing left untriaged
 
     asyncio.run(go())
