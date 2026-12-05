@@ -274,8 +274,20 @@ def test_live_mode_blocks_releases_and_humans_can_override(org_env):
             assert held["status"] == "release_approved"
             ev = db.get_held_message(org["id"], spoof["held_message_id"])
             assert ev["status"] == "held" and ev["expires_at"] > benign["created_at"]           # evidence kept
-            assert (await eng.post(f"/api/automation/cases/{spoof['id']}/decide", json={"decision": "release"})).status_code == 409
             assert (await eng.post(f"/api/automation/cases/{spoof['id']}/run")).status_code == 409
+            # a person can still change a case the engine closed in live mode (once): here a false block is undone
+            r = await eng.post(f"/api/automation/cases/{spoof['id']}/decide", json={"decision": "release", "note": "known"})
+            assert r.status_code == 200 and r.json()["case"]["status"] == "released"
+            assert r.json()["outcome"]["overrides_engine"] == "block"
+            events = (await eng.get(f"/api/automation/cases/{spoof['id']}")).json()["case"]["events"]
+            assert events[-1]["detail"]["overrides"]["by"].startswith("engine (")
+            assert (await eng.post(f"/api/automation/cases/{spoof['id']}/decide", json={"decision": "block"})).status_code == 409
+            # an engine release changed to block cannot pull the message back: the outcome says so
+            r = await eng.post(f"/api/automation/cases/{benign['id']}/decide", json={"decision": "block"})
+            assert r.status_code == 200 and "already released" in r.json()["outcome"]["done"]
+        async with _client(users["read_only"]["id"]) as ro:                       # no triage.decide: still refused
+            assert (await ro.post(f"/api/automation/cases/{benign['id']}/decide", json={"decision": "release"})).status_code == 403
+        async with _client(users["security_engineer"]["id"]) as eng:
             r = await eng.post(f"/api/automation/cases/{reply['id']}/decide", json={"decision": "block", "note": "confirmed"})
             assert r.status_code == 200 and r.json()["case"]["status"] == "blocked"
             r = await eng.post(f"/api/automation/cases/{reply['id']}/decide", json={"decision": "release"})

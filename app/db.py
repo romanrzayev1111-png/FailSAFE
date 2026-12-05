@@ -2985,27 +2985,38 @@ def update_automation_case(org_id: int, case_id: int, **fields) -> bool:
         return False
 
 
+ENGINE_ACTOR_PREFIX = "engine ("     # decided_by_email of a decision the playbook engine took in live mode
+
+
 def decide_automation_case(org_id: int, case_id: int, *, decision: str, status: str, actor_email: str | None,
-                           note: str) -> str | None:
-    """Record a human decision on an open case. Returns None, "not_found", "already_decided" or "db_error"."""
+                           note: str, allow_engine_override: bool = False) -> str | None:
+    """Record a decision on an open case. Returns None, "not_found", "already_decided" or "db_error".
+    With allow_engine_override (a person's decision), a case the engine closed in live mode can still be changed once;
+    a case a person closed stays closed."""
     _ensure_automation_schema()
     try:
         with closing(_connect()) as conn:
-            row = conn.execute("SELECT status FROM automation_cases WHERE org_id = ? AND id = ?",
-                               (org_id, case_id)).fetchone()
+            row = conn.execute("SELECT status, final_decision, decided_by_email FROM automation_cases "
+                               "WHERE org_id = ? AND id = ?", (org_id, case_id)).fetchone()
             if not row:
                 return "not_found"
             now = _now()
+            reopen = ("OR (status IN ('blocked', 'released') AND decided_by_email LIKE ?)"
+                      if allow_engine_override else "OR 0 = ?")
             cur = conn.execute(
                 "UPDATE automation_cases SET status = ?, final_decision = ?, decided_by_email = ?, decided_at = ?, "
                 "decision_note = ?, updated_at = ? WHERE org_id = ? AND id = ? "
-                "AND status NOT IN ('blocked', 'released', 'closed')",
-                (status, decision, actor_email, now, note, now, org_id, case_id))
+                f"AND (status NOT IN ('blocked', 'released', 'closed') {reopen})",  # nosec B608 - fixed text, no input
+                (status, decision, actor_email, now, note, now, org_id, case_id,
+                 ENGINE_ACTOR_PREFIX + "%" if allow_engine_override else 1))
             if cur.rowcount != 1:
                 return "already_decided"
+            detail = {"decision": decision, "note": note}
+            if row["status"] in ("blocked", "released"):
+                detail["overrides"] = {"decision": row["final_decision"], "by": row["decided_by_email"]}
             conn.execute("INSERT INTO automation_case_events (case_id, org_id, at, actor_email, kind, detail_json) "
                          "VALUES (?, ?, ?, ?, 'decided', ?)",
-                         (case_id, org_id, now, actor_email, json.dumps({"decision": decision, "note": note})))
+                         (case_id, org_id, now, actor_email, json.dumps(detail)))
             conn.commit()
             return None
     except sqlite3.Error as exc:
