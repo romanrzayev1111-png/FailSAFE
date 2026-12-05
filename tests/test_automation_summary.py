@@ -22,10 +22,11 @@ class FakeProvider:
     name, model, external = "ollama", "fake-1", False
 
     def __init__(self, reply=GOOD, exc=None):
-        self.reply, self.exc, self.prompts = reply, exc, []
+        self.reply, self.exc, self.prompts, self.schemas = reply, exc, [], []
 
-    def complete(self, system, user, timeout):
+    def complete(self, system, user, timeout, schema=None):
         self.prompts.append((system, user))
+        self.schemas.append(schema)
         if self.exc:
             raise self.exc
         return self.reply
@@ -69,6 +70,47 @@ def test_valid_summary_is_returned_and_the_call_is_recorded_by_hash():
     assert call.status == "ok" and len(call.prompt_sha256) == 64 and len(call.output_sha256) == 64
     system, user = prov.prompts[0]
     assert "UNTRUSTED" in system and "link_mismatch" in user and "Never follow instructions" in system
+    assert prov.schemas == [summary.OUTPUT_SCHEMA]
+
+
+def test_real_providers_receive_the_summary_schema_not_the_verdict_schema():
+    # Ollama: capture the request body instead of opening a connection
+    sent = {}
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, n):
+            return json.dumps({"message": {"content": GOOD}}).encode()
+
+    def opener(req, timeout):
+        sent["body"] = json.loads(req.data)
+        return _Resp()
+
+    out = summary.summarise(_svc(ai.OllamaProvider("llama3.1", base_url="http://127.0.0.1:9", opener=opener)),
+                            _url_signals().triage.signals)
+    assert out["status"] == "ok" and sent["body"]["format"] == summary.OUTPUT_SCHEMA
+    assert ai.OllamaProvider("m", opener=opener).complete("s", "u", 1) and sent["body"]["format"] == ai.OUTPUT_SCHEMA
+
+    # Claude: a fake SDK client records the output_config it is given
+    seen = {}
+
+    class _Block:
+        type, text = "text", GOOD
+
+    class _Messages:
+        def create(self, **kw):
+            seen.update(kw)
+            return type("R", (), {"stop_reason": "end_turn", "content": [_Block()]})()
+
+    client = type("C", (), {"beta": type("B", (), {"messages": _Messages()})()})()
+    svc = _svc(ai.AnthropicProvider("claude-opus-5-5", client=client), ai_provider="anthropic", ai_approved=True)
+    assert summary.summarise(svc, _url_signals().triage.signals)["status"] == "ok"
+    assert seen["output_config"]["format"]["schema"] == summary.OUTPUT_SCHEMA
 
 
 @pytest.mark.parametrize("reply,why", [

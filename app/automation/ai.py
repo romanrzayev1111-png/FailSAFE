@@ -72,7 +72,7 @@ class Provider(Protocol):
     model: str
     external: bool
 
-    def complete(self, system: str, user: str, timeout: float) -> str: ...
+    def complete(self, system: str, user: str, timeout: float, schema: dict | None = None) -> str: ...
 
 
 class OllamaProvider:
@@ -85,10 +85,10 @@ class OllamaProvider:
         self.base_url = (base_url or os.environ.get("FAILSAFE_AI_OLLAMA_URL") or "http://127.0.0.1:11434").rstrip("/")
         self._open = opener or urllib.request.urlopen
 
-    def complete(self, system: str, user: str, timeout: float) -> str:
+    def complete(self, system: str, user: str, timeout: float, schema: dict | None = None) -> str:
         if not self.base_url.startswith(("http://", "https://")):
             raise ValueError("FAILSAFE_AI_OLLAMA_URL must be an http(s) URL")
-        body = json.dumps({"model": self.model, "stream": False, "format": OUTPUT_SCHEMA,
+        body = json.dumps({"model": self.model, "stream": False, "format": schema or OUTPUT_SCHEMA,
                            "options": {"temperature": 0}, "messages": [{"role": "system", "content": system},
                                                                        {"role": "user", "content": user}]}).encode()
         req = urllib.request.Request(f"{self.base_url}/api/chat", data=body, method="POST",
@@ -118,7 +118,7 @@ class AnthropicProvider:
             raise RuntimeError("the anthropic package is not installed (pip install anthropic)") from exc
         return anthropic.Anthropic(timeout=timeout, max_retries=1)
 
-    def complete(self, system: str, user: str, timeout: float) -> str:
+    def complete(self, system: str, user: str, timeout: float, schema: dict | None = None) -> str:
         client = self._get_client(timeout)
         resp = client.beta.messages.create(
             model=self.model,
@@ -127,7 +127,7 @@ class AnthropicProvider:
             fallbacks="default",
             system=system,
             messages=[{"role": "user", "content": user}],
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema or OUTPUT_SCHEMA}},
         )
         if getattr(resp, "stop_reason", None) == "refusal":
             raise RuntimeError("the model declined to assess this message")

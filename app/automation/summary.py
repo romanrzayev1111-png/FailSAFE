@@ -26,6 +26,15 @@ MAX_FINDINGS = 40
 MAX_SUMMARY_CHARS = 600
 MAX_STEPS = 3
 MAX_STEP_CHARS = 160
+OUTPUT_SCHEMA = {     # passed to the provider so a local model (Ollama) or Claude answers in this shape, not the verdict one
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["summary", "next_steps"],
+    "properties": {
+        "summary": {"type": "string", "maxLength": MAX_SUMMARY_CHARS},
+        "next_steps": {"type": "array", "maxItems": MAX_STEPS, "items": {"type": "string", "maxLength": MAX_STEP_CHARS}},
+    },
+}
 
 SYSTEM_PROMPT = """You are a mail security analyst inside FailSafe. You summarise automated findings about one inbound email
 for a human analyst who decides what happens to it.
@@ -99,7 +108,7 @@ def summarise(svc: ai.AIService | None, signals: list[Signal], *, today: str | N
     system, user = build_prompt(findings, secrets.token_hex(8))
     started = time.monotonic()
     try:
-        raw = svc.provider.complete(system, user, svc.timeout)
+        raw = svc.provider.complete(system, user, svc.timeout, schema=OUTPUT_SCHEMA)
     except Exception as exc:
         svc.calls.append(ai.AICall(pname, model, ai.sha(system + user), "", int((time.monotonic() - started) * 1000),
                                    "failed", type(exc).__name__))
