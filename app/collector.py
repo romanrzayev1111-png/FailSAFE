@@ -267,7 +267,7 @@ def normalize_domain(raw) -> tuple[str | None, str | None]:
             d = d[4:]
         d = d.encode("idna").decode("ascii")
         labels = d.split(".")
-        if len(d) > 253 or len(labels) < 2 or not all(_LABEL_RE.match(l) for l in labels):
+        if len(d) > 253 or len(labels) < 2 or not all(_LABEL_RE.match(label) for label in labels):
             return None, f"invalid domain: {raw!r}"
         return d, None
     except Exception:

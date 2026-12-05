@@ -124,9 +124,13 @@ def test_no_dmarc_record_delivered():
 
 def test_a_and_mx_mechanisms_use_injected_lookups():
     spf = analyze_spf("amx.test", lookup)
-    addr = lambda name: ["203.0.113.47"] if name == "amx.test" else []
+    def addr(name):
+        return ["203.0.113.47"] if name == "amx.test" else []
+
     assert evaluate_spf(spf, "203.0.113.47", addr_lookup=addr)["result"] == "pass"
-    mx = lambda name: ["203.0.113.10"] if name == "mail.amx.test" else []
+    def mx(name):
+        return ["203.0.113.10"] if name == "mail.amx.test" else []
+
     res = evaluate_spf(spf, "203.0.113.200", mx_lookup=mx)          # inside mx's /24
     assert res["result"] == "pass" and "mx:mail.amx.test/24" in res["reason"]
     assert evaluate_spf(spf, "192.0.2.1", addr_lookup=addr, mx_lookup=mx)["result"] == "neutral"

@@ -30,7 +30,7 @@ def is_dmarc_record(txt: str) -> bool:
 
 
 def organizational_domain(domain: str) -> str:
-    labels = [l for l in domain.strip().rstrip(".").lower().split(".") if l]
+    labels = [part for part in domain.strip().rstrip(".").lower().split(".") if part]
     if len(labels) <= 2:
         return ".".join(labels)
     if ".".join(labels[-2:]) in MULTI_LABEL_SUFFIXES:
