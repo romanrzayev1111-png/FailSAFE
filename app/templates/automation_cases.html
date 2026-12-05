@@ -404,7 +404,7 @@
       sel.replaceChildren(el("option", "", "Unassigned"), ...assignees.map((u) => { const o = el("option", "", u.email); o.value = String(u.id); return o; }));
       sel.firstChild.value = "";
       sel.value = c.assigned_to ? String(c.assigned_to) : "";
-      sel.disabled = final;
+      sel.disabled = closed;
     }
     if (!$("ac-detail").open) $("ac-detail").showModal();
     const anchor = location.hash.startsWith("#analyser-") ? document.getElementById(location.hash.slice(1)) : null;
