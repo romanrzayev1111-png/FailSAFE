@@ -60,6 +60,7 @@ from app.automation import intake as auto_intake
 from app.automation import playbook as auto_playbook
 from app.automation import sandbox as auto_sandbox
 from app.automation import sender_domain as auto_sender
+from app.automation import summary as auto_summary
 from app.automation import url as auto_url
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
 from app.dmarc import organizational_domain
@@ -3937,10 +3938,13 @@ async def api_automation_tool(request: Request, slug: str):
     await _audit(request, f"analysis.{slug}", target_type="analysis", target_id=pm.sha256[:16],
                  detail={"sha256": pm.sha256, "runs": {r.analyser: r.status for r in runs},
                          "findings": sum(r.findings for r in runs)})
+    summary = None
+    if slug in auto_summary.SUMMARISED_ANALYSERS:     # T25: explains the findings, never changes the points
+        summary = await run_in_threadpool(auto_summary.summarise, ctx.ai, [s for r in runs for s in r.signals])
     await _audit_ai_calls(_request_audit(request), ctx, pm.sha256[:16])
     points = sum(s.score_delta for r in runs for s in r.signals)
     return {"runs": [r.to_dict() for r in runs], "run": runs[0].to_dict(), "points": points,
-            "ai": ctx.ai.status_text() if ctx.ai else "off",
+            "ai": ctx.ai.status_text() if ctx.ai else "off", "summary": summary,
             "message": {k: v for k, v in pm.summary().items() if k != "attachments"}, "error": None}
 
 
@@ -3958,6 +3962,32 @@ async def api_automation_case_run(request: Request, case_id: int):
     if res.get("error"):
         return JSONResponse(res, status_code=409)
     return {"case": await run_in_threadpool(db.get_automation_case, org_id, case_id), **res, "error": None}
+
+
+@app.post("/api/automation/cases/{case_id}/summary")
+async def api_automation_case_summary(request: Request, case_id: int):
+    """T25: the AI analyst's plain-language summary of the latest run's attachment, URL and sender-domain findings.
+    It explains only: nothing is stored on the case and no score or decision changes."""
+    denied = await _require_perm(request, "automation.run")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    if not await run_in_threadpool(db.get_automation_case, org_id, case_id):
+        return JSONResponse({"error": "case not found"}, status_code=404)
+    runs = await run_in_threadpool(db.list_automation_runs, org_id, case_id)
+    if not runs:
+        return JSONResponse({"error": "this case has no playbook run yet"}, status_code=409)
+    fields = ("analyser", "name", "severity", "score_delta", "confidence", "evidence", "explanation")
+    signals = [auto_contract.Signal(**{k: s.get(k) for k in fields})
+               for node in (runs[0].get("run") or {}).get("nodes", []) for s in node.get("signals", [])
+               if isinstance(s, dict) and all(k in s for k in fields)]
+    ctx = await run_in_threadpool(lambda: _analysis_context(org_id))
+    summary = await run_in_threadpool(auto_summary.summarise, ctx.ai, signals)
+    audit = _request_audit(request)
+    await _audit_ai_calls(audit, ctx, str(case_id))
+    await audit("automation.ai_summary", target_type="automation_case", target_id=str(case_id),
+                detail={"status": summary["status"], "run": runs[0].get("id")})
+    return {"summary": summary, "ai": ctx.ai.status_text() if ctx.ai else "off", "error": None}
 
 
 @app.get("/api/automation/cases/{case_id}/runs")
