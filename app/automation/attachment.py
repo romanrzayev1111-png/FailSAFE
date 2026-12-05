@@ -36,6 +36,11 @@ SIGNATURES = (
     (b"7z\xbc\xaf\x27\x1c", "7-Zip", {"7z"}),
     (b"Rar!", "RAR", {"rar"}),
 )
+# File types that run code when opened (no reliable magic bytes, so the name decides) and types that can carry or
+# hide other files. A plain .exe/.elf is found by its signature instead.
+SCRIPT_EXTENSIONS = {"js", "jse", "vbs", "vbe", "wsf", "wsh", "hta", "ps1", "psm1", "bat", "cmd", "lnk", "scr",
+                     "com", "msi", "msix", "appx", "jar", "cpl", "reg", "url", "pif", "vb"}
+RISKY_CONTAINER_EXTENSIONS = {"iso", "img", "vhd", "vhdx", "html", "htm", "svg", "one", "xll"}
 _lock = threading.Lock()
 _next_query = 0.0
 
@@ -148,6 +153,15 @@ class AttachmentAnalyzer:
                                name, "The name contains a document or archive extension before the final extension."))
         if depth and kind in {"PE", "ELF"}:
             out.append(finding("archived_executable", "high", 25, name, "An archive member has an executable signature."))
+        elif kind in {"PE", "ELF"}:
+            out.append(finding("executable_attachment", "high", 25, name,
+                               f"The attachment is a {kind} program. Programs are rarely sent by e-mail; opening one runs it."))
+        elif ext in SCRIPT_EXTENSIONS:
+            out.append(finding("script_attachment", "high", 25, name,
+                               f"A .{ext} file runs code when it is opened. Such files are rarely sent by e-mail."))
+        elif ext in RISKY_CONTAINER_EXTENSIONS:
+            out.append(finding("risky_file_type", "medium", 10, name,
+                               f"A .{ext} file can hide or deliver other files; open it only if you expected it."))
         if rules:
             for match in rules.match(data=data, timeout=1):
                 out.append(finding("yara_match", "critical", 80, str(match.rule), "Matched a high-confidence attachment rule."))
