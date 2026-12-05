@@ -103,6 +103,37 @@ def test_feed_transport_cannot_follow_mail_url(monkeypatch, status, body, expect
     assert targets == ["urlhaus-api.abuse.ch"]
 
 
+def test_feed_lookup_never_sends_the_query_string(monkeypatch):
+    # review follow-up: a query string can carry personal tokens (password-reset links); only scheme, host and path go out
+    sent = []
+
+    class Connection:
+        status = 200
+
+        def __init__(self, host, *, timeout):
+            pass
+
+        def request(self, method, path, data, headers):
+            sent.append(data)
+
+        def getresponse(self):
+            return self
+
+        def read(self, limit):
+            return json.dumps({"query_status": "ok", "url": "https://files.example/reset?token=other"}).encode()
+
+        def close(self):
+            pass
+
+    monkeypatch.setenv("FAILSAFE_URLHAUS_KEY", setting("sandbox_token"))
+    monkeypatch.setattr(url, "_next_lookup", 0)
+    monkeypatch.setattr(url.http.client, "HTTPSConnection", Connection)
+    raw, _ = url.url_to_eml("https://files.example/reset?token=private-value&user=finance%40northwind.example")
+    signals = analyse(raw, offline=False)
+    assert len(sent) == 1 and "token" not in sent[0] and "northwind" not in sent[0] and "files.example" in sent[0]
+    assert "feed_match" in {s.name for s in signals}           # matched on scheme, host and path
+
+
 def test_url_roles_audit_and_foreign_case(orgs):
     a, b, users, owner_b, _ = orgs
     cid, _ = db.add_automation_case(a["id"], contract.parse_message(load("url_mismatch")).summary(), source="test", held_message_id=None)

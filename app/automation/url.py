@@ -75,8 +75,16 @@ def _lookup(url, key):
         conn.close()
 
 
+def without_query(url):
+    """scheme://host/path only: a query string can carry personal tokens (password-reset links, e-mail addresses),
+    and those must not leave the organisation in a reputation lookup."""
+    parts = urlsplit(url)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path or "/", "", ""))
+
+
 def _feed(url, offline):
     global _next_lookup
+    url = without_query(url)
     key = os.getenv("FAILSAFE_URLHAUS_KEY")
     if offline or not key:
         return contract.not_checked(NAME, "URLhaus is off")
@@ -88,8 +96,9 @@ def _feed(url, offline):
         row = _lookup(url, key)
         if row.get("query_status") == "no_results":
             return _signal("feed_no_record", "info", 0, "URLhaus", "The feed has no record of this link.")
-        if row.get("query_status") == "ok" and normalize(row["url"])[0] == url:
-            return _signal("feed_match", "critical", 80, defang(url.split("?")[0]), "URLhaus lists this exact URL.")
+        if row.get("query_status") == "ok" and without_query(normalize(row["url"])[0]) == url:
+            return _signal("feed_match", "critical", 80, defang(url), "URLhaus lists this link (compared without its "
+                                                                         "query string, which is never sent).")
     except (ValueError, OSError, TypeError, AttributeError, KeyError, http.client.HTTPException):
         pass
     return contract.not_analysed(NAME, "URLhaus lookup unavailable or returned an invalid response")
