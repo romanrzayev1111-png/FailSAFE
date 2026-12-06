@@ -266,6 +266,31 @@ def test_scheduler_survives_a_scan_that_raises_and_a_failed_cycle(monkeypatch, c
     assert "database hiccup" in caplog.text
 
 
+def test_slow_database_write_is_not_reported_as_timed_out(monkeypatch):
+    """The timeout covers only the network scan: a write that started is awaited, never left running unseen."""
+    import time as _time
+
+    db.add_monitored("x.test")
+    real_store = monitor._store_domain_scan
+
+    def slow_store(*args, **kwargs):
+        _time.sleep(0.4)                                   # longer than scan_timeout below
+        return real_store(*args, **kwargs)
+
+    monkeypatch.setattr(monitor, "_store_domain_scan", slow_store)
+
+    async def run():
+        m = Monitor(interval=3600, collect_fn=lambda d: make_scan(domain=d), scan_timeout=0.2)
+        try:
+            return {r["domain"]: r for r in await m.run_cycle()}
+        finally:
+            await m.stop()
+
+    result = asyncio.run(run())["x.test"]
+    assert result["error"] is None and result["scan_id"]
+    assert db.latest_scan("x.test")["verdict"] == "PROTECTED_REJECT"
+
+
 @pytest.mark.parametrize("scheduled_watch", [False, True])
 def test_scan_timeout_does_not_block_the_cycle(tmp_path, monkeypatch, scheduled_watch):
     db.add_monitored("slow.test")

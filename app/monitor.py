@@ -502,17 +502,18 @@ class Monitor:
 
     async def _scan_domain(self, domain: str, org_id: int) -> dict:
         loop = asyncio.get_running_loop()
-        # A timed-out executor job can keep running. Only submit writes after accepting its result.
+        # A timed-out executor job can keep running, so the timeout covers only the network scan (which writes
+        # nothing). The write starts after the scan was accepted and is awaited to the end: it is never reported
+        # as "timed out" while it may still land in the database.
         try:
             async with asyncio.timeout(self.scan_timeout):
-                try:
-                    scan = await loop.run_in_executor(self.pool, self.collect_fn, domain)
-                except Exception as exc:
-                    return _failed_rescan(domain, exc)
-                return await loop.run_in_executor(self.pool, lambda: _store_domain_scan(domain, scan, org_id=org_id))
+                scan = await loop.run_in_executor(self.pool, self.collect_fn, domain)
         except asyncio.TimeoutError:
             log.warning("monitor: %s timed out after %ss", domain, self.scan_timeout)
             return {"domain": domain, "events": [], "error": "timed out"}
+        except Exception as exc:
+            return _failed_rescan(domain, exc)
+        return await loop.run_in_executor(self.pool, lambda: _store_domain_scan(domain, scan, org_id=org_id))
 
     async def _one(self, domain: str, sem: asyncio.Semaphore, org_id: int = 1) -> dict:
         async with sem:
@@ -546,7 +547,7 @@ class Monitor:
                             next_run_at=now + self.interval, consecutive_failures=0, org_id=org_id)
             db.update_watch(domain, org_id=org_id, enabled=False)
             return {"domain": domain, "events": [], "skipped": True, "error": f"domain status is {dom_row['status']}"}
-        if dom_row.get("seeded_demo") or offline_mode():
+        if dom_row.get("seeded_demo"):
             return None
         recheck_every = verify_recheck_seconds()
         if dom_row.get("last_checked_at") and recheck_every > 0:
@@ -586,8 +587,24 @@ class Monitor:
                 detail={"reason": err_msg},
             )
             return {"domain": domain, "events": [ev], "verification_lost": True, "error": err_msg}
-        # Transient DNS failure (e.g. timeout/servfail): do not revoke ownership on temporary blips.
+        # Keep the previous verification on transient resolver errors.
+        db.record_domain_verification_error(org_id, domain, dom_row["verify_token"], v.get("error"))
         return None
+
+    async def reverify_domains(self, now: float | None = None) -> None:
+        """Recheck ownership independently of the posture watch schedule."""
+        loop = asyncio.get_running_loop()
+        now = time.time() if now is None else now
+        interval = max(verify_recheck_seconds(), 1)
+        cutoff = datetime.fromtimestamp(now - interval, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        targets = await loop.run_in_executor(self.pool, db.due_domain_verifications, cutoff)
+        sem = asyncio.Semaphore(self.concurrency)
+
+        async def recheck(org_id: int, domain: str) -> None:
+            async with sem:
+                await loop.run_in_executor(self.pool, self._reverify_domain_sync, org_id, domain, now)
+
+        await asyncio.gather(*(recheck(org_id, domain) for org_id, domain in targets))
 
     def _finish(self, domain: str, result: dict, now: float, org_id: int = 1) -> None:
         """Record the outcome of one watch run, schedule the next, write SCAN_FAILING / SCAN_RECOVERED."""
@@ -732,6 +749,7 @@ class Monitor:
             self.pool, db.spread_overdue, time.time(), min(STARTUP_SPREAD_SECONDS, self.interval), self.rand)
         while True:
             try:
+                await self.reverify_domains()
                 await self.tick()
                 await self.run_lookalike_schedules()
                 await self.run_suppliers()

@@ -71,7 +71,7 @@
   <section id="pending-doms-panel" class="panel panel-pad hidden" style="border-left:3px solid var(--mustard);display:flex;flex-direction:column;gap:10px">
     <div class="panel-head" style="margin-bottom:0">
       <h2 class="panel-title">Domains awaiting DNS ownership verification</h2>
-      <span class="cap-12">Publish the TXT record below, then click Verify DNS</span>
+      <span class="cap-12">Publish the TXT record below, then click Verify now</span>
     </div>
     <div id="pending-doms-list" style="display:flex;flex-direction:column;gap:8px"></div>
   </section>
@@ -428,12 +428,12 @@
       left.append(el("span", "mono", od.name));
       left.firstChild.style.fontWeight = "600";
       const stTone = od.status === "verification_lost" || od.status === "failed" ? "coral" : "mustard";
-      const stLbl = od.status === "verification_lost" ? "Verification lost" : (od.status === "failed" ? "Verification failed" : "Pending TXT");
+      const stLbl = od.status === "verification_lost" ? "Verification lost" : (od.status === "failed" ? "Not found yet" : "Pending TXT");
       left.append(el("span", "badge " + stTone, stLbl));
       const acts = el("div");
       acts.style.cssText = "display:flex;gap:6px;align-items:center";
       if (CAN_VERIFY) {
-        const vBtn = el("button", "btn primary sm", "Verify DNS");
+        const vBtn = el("button", "btn primary sm", od.last_checked_at ? "Retry verification" : "Verify now");
         vBtn.type = "button";
         vBtn.addEventListener("click", async () => {
           vBtn.disabled = true;
@@ -452,7 +452,7 @@
             await loadDomains();
           } finally {
             vBtn.disabled = false;
-            vBtn.textContent = "Verify DNS";
+            vBtn.textContent = od.last_checked_at ? "Retry verification" : "Verify now";
           }
         });
         acts.append(vBtn);
@@ -486,9 +486,13 @@
         });
         recBox.append(cEl, cp);
         row.append(recBox);
+        row.append(el("div", "cap-12", "Add this TXT record in the DNS settings at your DNS provider. DNS changes can take time to propagate."));
+      }
+      if (od.last_checked_at) {
+        row.append(el("div", "cap-12", "Last checked: " + new Date(od.last_checked_at).toLocaleString()));
       }
       if (od.last_error) {
-        row.append(el("div", "cap-12", "Last check: " + od.last_error));
+        row.append(el("div", "cap-12", od.last_error));
       }
       return row;
     }));
@@ -858,7 +862,7 @@
       } else {
         $("add-dom-input").value = "";
         $("add-dom-drawer").classList.add("hidden");
-        flash(`Added ${j.domain.name}. Publish the _failsafe-verify TXT record below and click Verify DNS.`, false);
+        flash(`Added ${j.domain.name}. Publish the _failsafe-verify TXT record below and click Verify now.`, false);
         await loadDomains();
       }
     } finally {

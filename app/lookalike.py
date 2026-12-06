@@ -20,6 +20,7 @@ Usage: python -m app.lookalike <domain>   (prints JSON)
 from __future__ import annotations
 
 import copy
+import http.client
 import ipaddress
 import json
 import math
@@ -28,15 +29,17 @@ import re
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlencode
 
 import dns.exception
 import dns.resolver
-import httpx
 
 from app import collector
 from app.collector import normalize_domain, offline_mode
@@ -46,12 +49,14 @@ from app.spf import is_spf_record, parse_spf_record
 
 DEFAULT_LIMIT = 300
 DEFAULT_CONCURRENCY = 20
-DEFAULT_TIMEOUT = 2.0
+DEFAULT_TIMEOUT = 5.0   # per DNS query; 2 s timed out on about a third of real .az names (C1 live acceptance)
 DNS_QUERIES_PER_SECOND = 100
 CT_RESPONSE_LIMIT = 1_048_576
 CT_TIMEOUT = 8.0
 CT_CACHE_SECONDS = 3600
 CT_PROVIDERS = {"crtsh": "https://crt.sh/"}
+CT_MIN_BRAND = 3          # shortest brand label searched in CT (akm.az, C1 live acceptance)
+CT_SHORT_BRAND = 4        # below this, a CT name must contain the brand as a whole hyphen-separated part
 _dns_gate = threading.Lock()
 _next_dns_query = 0.0
 _ct_gate = threading.Lock()
@@ -92,6 +97,16 @@ def _split(org: str) -> tuple[str, str]:
     return brand, suffix
 
 
+def _contains_brand(name: str, brand: str) -> bool:
+    """Does a CT name carry the brand text? Short brands must be a whole hyphen-separated part of a label."""
+    if len(brand) < CT_MIN_BRAND:
+        return False
+    labels = name.split(".")[:-1]
+    if len(brand) >= CT_SHORT_BRAND:
+        return any(brand in label for label in labels)
+    return any(brand in label.split("-") for label in labels)
+
+
 def discover(domain: str, *, certificates=(), activity=()) -> dict:
     """Read CT name_value rows and passive activity rows from an injected snapshot."""
     out = {"results": [], "error": None}
@@ -114,9 +129,7 @@ def discover(domain: str, *, certificates=(), activity=()) -> dict:
                         continue
                     score = lookalike_score(name, 0, org_domains=[domain])
                     if score["score"] < 65:
-                        if source != "certificate_transparency" or len(brand) < 4 or not any(
-                            brand in label for label in name.split(".")[:-1]
-                        ) or _within(name, domain):
+                        if source != "certificate_transparency" or not _contains_brand(name, brand)                                 or _within(name, domain):
                             continue
                         score = {"score": 65, "reasons": [f"certificate name contains the {brand} label text"]}
                     candidate = found.setdefault(name, {
@@ -163,6 +176,43 @@ def _discovery_snapshot(domain: str) -> dict:
         return {"results": [], "error": "discovery snapshot unavailable"}
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect from the CT provider is an error, never a second request to another host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _build_ct_opener() -> urllib.request.OpenerDirector:
+    """No proxies from the environment (an empty ProxyHandler replaces the default one) and no redirects."""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+
+
+_CT_OPENER = _build_ct_opener()
+
+
+def ct_transport(url: str, timeout: float, limit: int) -> tuple[int, dict, bytes]:
+    """GET one allow-listed CT endpoint (stdlib only). Returns (status, lower-case headers, body). Reads at most
+    limit + 1 bytes within one overall deadline; raises ValueError when the budget is exceeded."""
+    deadline = time.monotonic() + timeout
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "FailSafe lookalike check"})
+    try:
+        resp = _CT_OPENER.open(req, timeout=timeout)  # nosec B310 - fixed allow-listed https endpoint (CT_PROVIDERS)
+    except urllib.error.HTTPError as exc:
+        return exc.code, {k.lower(): v for k, v in (exc.headers or {}).items()}, b""
+    with resp:
+        headers = {k.lower(): v for k, v in resp.headers.items()}
+        body = bytearray()
+        while len(body) <= limit:
+            if time.monotonic() >= deadline:
+                raise ValueError("certificate transparency response exceeded budget")
+            chunk = resp.read(65536)
+            if not chunk:
+                break
+            body.extend(chunk)
+        return resp.status, headers, bytes(body)
+
+
 def _live_certificates(domain: str) -> dict:
     """Search the fixed CT endpoint when enabled. Bound request cadence, duration and response size."""
     global _next_ct_request
@@ -176,7 +226,7 @@ def _live_certificates(domain: str) -> dict:
     if domain not in enabled:
         return {"results": [], "error": "certificate transparency not checked"}
     brand, _ = _split(domain)
-    if len(brand) < 4:
+    if len(brand) < CT_MIN_BRAND:
         return {"results": [], "error": "certificate transparency query too broad"}
     with _ct_gate:
         now = time.monotonic()
@@ -190,24 +240,22 @@ def _live_certificates(domain: str) -> dict:
     out = {"results": [], "error": "certificate transparency unavailable"}
     cooldown = 5
     try:
-        with httpx.stream("GET", endpoint, params={"q": f"%{brand}%", "output": "json"},
-                          timeout=CT_TIMEOUT, follow_redirects=False, trust_env=False) as response:
-            if response.status_code in (429, 503):
-                cooldown = 60
-                retry = response.headers.get("Retry-After", "")
-                if retry.isascii() and retry.isdecimal() and len(retry) <= 9:
-                    cooldown = max(cooldown, int(retry))
-            response.raise_for_status()
-            payload = bytearray()
-            for chunk in response.iter_bytes():
-                if len(payload) + len(chunk) > CT_RESPONSE_LIMIT or time.monotonic() - now >= CT_TIMEOUT:
-                    raise ValueError("certificate transparency response exceeded budget")
-                payload.extend(chunk)
-            rows = json.loads(payload)
-            if not isinstance(rows, list):
-                raise ValueError("invalid certificate transparency response")
-            out = discover(domain, certificates=rows)
-    except (httpx.HTTPError, ValueError):
+        url = endpoint + "?" + urlencode({"q": f"%{brand}%", "output": "json"})
+        status, headers, payload = ct_transport(url, CT_TIMEOUT, CT_RESPONSE_LIMIT)
+        if status in (429, 503):
+            cooldown = 60
+            retry = headers.get("retry-after", "")
+            if retry.isascii() and retry.isdecimal() and len(retry) <= 9:
+                cooldown = max(cooldown, int(retry))
+        if status != 200:
+            raise ValueError(f"certificate transparency answered HTTP {status}")
+        if len(payload) > CT_RESPONSE_LIMIT:
+            raise ValueError("certificate transparency response exceeded budget")
+        rows = json.loads(payload)
+        if not isinstance(rows, list):
+            raise ValueError("invalid certificate transparency response")
+        out = discover(domain, certificates=rows)
+    except (OSError, http.client.HTTPException, ValueError):   # URLError and socket timeouts are OSError
         pass
     with _ct_gate:
         finished = time.monotonic()
@@ -358,6 +406,8 @@ def dns_resolver(timeout: float = DEFAULT_TIMEOUT) -> Resolver:
         if cached is not None:
             return cached
         result = lookup(name, rtype)
+        if result[1] == "timeout":          # public resolvers drop some queries; one retry (C1 live acceptance)
+            result = lookup(name, rtype)
         if result[1] in ("ok", "nxdomain", "nodata"):
             with cache_lock:
                 if len(cache) < 4096:
@@ -437,7 +487,7 @@ def _phase1(c: dict, resolve: Resolver) -> dict:
     failed = [f"{t} {s}" for t, s in statuses.items() if s not in ("ok", "nxdomain", "nodata")]
     if r["resolves"]:
         r["status"] = "resolves"
-    elif failed:
+    elif failed and "nxdomain" not in statuses.values():   # one NXDOMAIN proves the name does not exist
         r["status"], r["error"] = "check_failed", "; ".join(failed)
     else:
         r["status"] = "does not resolve"
@@ -619,6 +669,11 @@ def _why(org: str, r: dict) -> str:
         if r["spf_authorizes"]:
             return f"{lead} and publishes SPF '{r['spf']}': it can send email that passes SPF.{junk_note}"
         return f"{lead} and publishes a DKIM public key, which is evidence of a mail-signing setup.{junk_note}"
+    if not r.get("mail_checked", True):
+        failed = [x for x, ok in (("MX", r.get("mx_observed", True)), ("SPF", r.get("spf_observed", True))) if not ok]
+        addr = f" and has DNS address {(r['a'] or r['aaaa'])[0]}" if r["web"] else " and resolves in DNS"
+        return (f"{lead}{addr}. Its mail records ({', '.join(failed)}) could not be checked because the DNS "
+                "lookup failed, so it may still be able to send or receive email; scan again later.")
     if junk:
         tail = f" Its DNS points to {(r['a'] or r['aaaa'])[0]}." if r["web"] else ""
         return f"{lead}, but its MX ({', '.join(junk[:2])}) cannot receive mail.{tail}"
@@ -647,6 +702,8 @@ def assess(original_scan: dict, checked) -> dict:
             r["can_receive_email"] = bool(_usable_mx(r)) if r.get("mx_observed") else None
             r["sending_dns_evidence"] = bool(r["spf_authorizes"] or r.get("dkim_key_seen"))
             r["mail_ready"] = bool(_usable_mx(r)) or r["sending_dns_evidence"]
+            # A failed MX or TXT lookup is not evidence of "no mail": say so, and never rate the name LOW for it.
+            r["mail_checked"] = bool(r.get("mx_observed", True) and r.get("spf_observed", True))
             mech = parse_spf_record(r["spf"])["mechanisms"] if r["spf"] else []
             bare_reject = not r["spf_authorizes"] and [(m["qualifier"], m["name"]) for m in mech] == [("-", "all")]
             r["locked_down"] = r["null_mx"] and bare_reject and not r.get("dkim_key_seen")
@@ -663,7 +720,7 @@ def assess(original_scan: dict, checked) -> dict:
                 r["risk_unmarked"] = "LOW"
             elif r["mail_ready"]:
                 r["risk_unmarked"] = "HIGH"
-            elif r["web"]:
+            elif r["web"] or not r["mail_checked"]:
                 r["risk_unmarked"] = "MEDIUM"
             else:
                 r["risk_unmarked"] = "LOW"

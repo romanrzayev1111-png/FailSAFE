@@ -316,6 +316,8 @@ def ensure_demo_orgs_and_users(
     fallback_dbs: tuple[str, ...] = (),
 ) -> dict:
     """Seed Demo Org (6 default role users) and isolated Contoso Sandbox Org while preserving saved credentials."""
+    if not db.demo_mode():
+        raise RuntimeError("Set FAILSAFE_DEMO_MODE=1 to seed demo organisations.")
     db.init_db()
     db.clear_all_login_attempts()
     if not raw_secret and not reset:

@@ -428,6 +428,7 @@ def test_domain_verification_lifecycle_monitor_recheck_quickcheck_and_rua_gate(m
             # 2. Verify before publishing TXT -> 422 (status = failed)
             r_fail = await c.post("/api/org/domains/brandnew.example/verify")
             assert r_fail.status_code == 422
+            assert r_fail.json()["domain"]["last_checked_at"]
             assert db.get_org_domain(oid, "brandnew.example")["status"] == "failed"
 
             # 3. Publish matching TXT -> Verify succeeds (200), baseline scan saved
@@ -468,6 +469,11 @@ def test_domain_verification_lifecycle_monitor_recheck_quickcheck_and_rua_gate(m
             assert db.get_watch("brandnew.example", org_id=oid)["enabled"] is False
             assert any(e["type"] == "domain_verification_lost" for e in db.list_events("brandnew.example", org_id=oid))
             assert any(a["action"] == "domain.verification_lost" for a in db.list_audit_log(oid))
+            assert not db.is_verified("brandnew.example", oid)
+            txt_zone["_failsafe-verify.brandnew.example"] = ([tok], "ok")
+            async with _client_for_user(users["org_owner"]["id"])[0] as c:
+                assert (await c.post("/api/org/domains/brandnew.example/verify")).status_code == 200
+            assert db.is_verified("brandnew.example", oid)
         finally:
             await m.stop()
 
@@ -476,10 +482,11 @@ def test_domain_verification_lifecycle_monitor_recheck_quickcheck_and_rua_gate(m
 
 # ---------------------------------------------------------------- 5. Disabled Session Death, Email Domain Rules, Invites & Audit Triggers
 
-def test_disabled_session_death_email_domain_rules_invite_single_use_and_append_only_audit_log():
+def test_disabled_session_death_email_domain_rules_invite_single_use_and_append_only_audit_log(monkeypatch):
     org, users = _seed_org_with_six_roles("Security Org", "sec-org", "sec.example")
     oid = org["id"]
     db.add_org_domain(oid, "pending-sec.example", smtp_demo.make_domain_verify_token(), status="pending")
+    monkeypatch.setenv("FAILSAFE_DEMO_MODE", "1")
     db.upsert_verified_domain(oid, "seeded-thirdparty.example", seeded_demo=True)
 
     async def go():
@@ -679,3 +686,55 @@ def test_retirement_migration_removes_legacy_table_and_permission():
         assert conn.execute("SELECT name FROM sqlite_master WHERE name = 'breach_notifications'").fetchone() is None
         assert conn.execute("SELECT role_id FROM role_permissions WHERE permission = 'leak.view'").fetchone() is None
     assert db.get_org(org["id"])
+
+
+def test_ownership_txt_queries_resolver_in_offline_mode(monkeypatch):
+    from types import SimpleNamespace
+
+    from app import collector
+
+    monkeypatch.setenv("FAILSAFE_OFFLINE", "1")
+    value = smtp_demo.make_domain_verify_token()
+    queries = []
+
+    def resolve(name, record_type):
+        queries.append((name.rstrip("."), record_type))
+        return [SimpleNamespace(strings=[value.encode()])]
+
+    monkeypatch.setattr(collector._resolver, "resolve", resolve)
+    monkeypatch.setattr(smtp_demo, "get_live_txt", collector.get_live_txt)
+    assert smtp_demo.verify_domain_txt("owned.example", value)["verified"]
+    assert queries == [("_failsafe-verify.owned.example", "TXT")]
+
+
+def test_demo_verification_is_revoked_when_demo_mode_is_disabled(monkeypatch):
+    db.init_db()
+    domain = "seeded.example"
+    monkeypatch.setenv("FAILSAFE_DEMO_MODE", "1")
+    assert db.upsert_verified_domain(1, domain, seeded_demo=True)
+    assert db.is_verified(domain, 1)
+
+    monkeypatch.delenv("FAILSAFE_DEMO_MODE")
+    assert db.init_db()
+    assert not db.is_verified(domain, 1)
+    assert db.get_org_domain(1, domain)["status"] == "pending"
+    assert db.upsert_verified_domain(1, domain, seeded_demo=True) is None
+
+
+def test_scheduled_verification_rechecks_domain_without_watch(monkeypatch):
+    db.init_db()
+    domain = "owned.example"
+    db.upsert_verified_domain(1, domain)
+    monkeypatch.setenv("FAILSAFE_VERIFY_RECHECK_SECONDS", "1")
+
+    async def go():
+        monitor = Monitor(verify_txt_fn=lambda domain, token: {"definitive_missing": True})
+        try:
+            import time
+
+            await monitor.reverify_domains(time.time() + 2)
+        finally:
+            await monitor.stop()
+
+    _run(go())
+    assert db.get_org_domain(1, domain)["status"] == "verification_lost"

@@ -1618,7 +1618,7 @@ async def save_lookalike_schedule(request: Request, domain: str):
 async def export_lookalike(request: Request, format: str, domain: str = "", revision: str = ""):
     if format not in ("csv", "pdf"):
         return JSONResponse({"error": "Export format not found."}, status_code=404)
-    for permission in ("domain.view", "report.export") if format == "pdf" else ("domain.view",):
+    for permission in ("domain.view", "report.export"):      # CSV and PDF carry the same data: same permission
         denied = await _require_perm(request, permission)
         if denied:
             return denied
@@ -4587,9 +4587,14 @@ async def api_org_domains_verify(domain: str, request: Request):
         # Run initial baseline posture scan once ownership is proven
         await _scan_and_save(norm, org_id=org_id)
         return {"verified": True, "domain": _format_org_domain(updated, show_token=True), "error": None}
+    status = dom_row["status"]
+    if res.get("definitive_missing"):
+        status = "verification_lost" if status in {"verified", "verification_lost"} else "failed"
     updated = await run_in_threadpool(
-        lambda: db.set_domain_verification(org_id, norm, status="failed", error=res.get("error"))
+        lambda: db.set_domain_verification(org_id, norm, status=status, error=res.get("error"))
     )
+    if status == "verification_lost":
+        await run_in_threadpool(lambda: db.update_watch(norm, org_id=org_id, enabled=False))
     await _audit(
         request, "domain.verify.failure", target_type="domain", target_id=norm,
         detail={"reason": res.get("error")},

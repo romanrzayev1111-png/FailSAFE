@@ -360,6 +360,10 @@ def _backfill_role_permissions(conn: sqlite3.Connection) -> None:
         conn.execute("INSERT INTO auth_meta (key, value) VALUES (?, ?)", (key, _now()))
 
 
+def demo_mode() -> bool:
+    return os.getenv("FAILSAFE_DEMO_MODE", "").strip() == "1"
+
+
 def init_db() -> bool:
     try:
         with closing(_connect()) as conn:
@@ -380,6 +384,12 @@ def init_db() -> bool:
                 for name, decl in columns:
                     if name not in have:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+            if not demo_mode():
+                conn.execute(
+                    "UPDATE domains SET status = 'pending', seeded_demo = 0, verified_at = NULL, "
+                    "last_checked_at = NULL, last_error = NULL WHERE seeded_demo = 1 OR "
+                    "(status = 'verified' AND name IN ('demo.failsafe.example', 'contoso-sandbox.example'))"
+                )
             _upgrade_composite_pks(conn)
             conn.executescript("""
                 CREATE INDEX IF NOT EXISTS scans_org_domain_time ON scans (org_id, domain, scanned_at DESC);
@@ -1544,6 +1554,8 @@ def add_org_domain(org_id: int, name: str, verify_token: str, *, status: str = "
                    seeded_demo: bool = False, created_by: int | None = None) -> tuple[dict | None, str | None]:
     if status not in DOMAIN_STATUSES:
         return None, "invalid domain status"
+    if seeded_demo and not demo_mode():
+        return None, "demo mode is disabled"
     clean = name.strip().lower()
     now = _now()
     verified_at = now if status == "verified" else None
@@ -1567,6 +1579,8 @@ def add_org_domain(org_id: int, name: str, verify_token: str, *, status: str = "
 def upsert_verified_domain(org_id: int, name: str, *, seeded_demo: bool = False,
                            verify_token: str | None = None) -> dict | None:
     clean = name.strip().lower()
+    if seeded_demo and not demo_mode():
+        return None
     tok = verify_token or ("failsafe-verify=" + secrets.token_hex(24))
     now = _now()
     _execute(
@@ -1591,6 +1605,23 @@ def get_org_domain(org_id: int, name: str) -> dict | None:
 def list_org_domains(org_id: int) -> list[dict]:
     rows = _execute("SELECT * FROM domains WHERE org_id = ? ORDER BY name ASC", (org_id,), fetch="all") or []
     return [_domain_row(r) for r in rows]
+
+
+def due_domain_verifications(cutoff: str, limit: int = 50) -> list[tuple[int, str]]:
+    rows = _execute(
+        "SELECT org_id, name FROM domains WHERE status = 'verified' AND seeded_demo = 0 "
+        "AND (last_checked_at IS NULL OR last_checked_at <= ?) "
+        "ORDER BY last_checked_at, org_id, name LIMIT ?", (cutoff, limit), fetch="all",
+    ) or []
+    return [(row["org_id"], row["name"]) for row in rows]
+
+
+def record_domain_verification_error(org_id: int, name: str, token: str, error: str | None) -> None:
+    _execute(
+        "UPDATE domains SET last_checked_at = ?, last_error = ? "
+        "WHERE org_id = ? AND name = ? AND verify_token = ? AND status = 'verified'",
+        (_now(), (error or "")[:300] or None, org_id, name, token),
+    )
 
 
 def set_domain_verification(org_id: int, name: str, *, status: str, error: str | None = None) -> dict | None:
@@ -1619,6 +1650,11 @@ def remove_org_domain(org_id: int, name: str) -> bool:
         return False
     _execute("DELETE FROM monitored_domains WHERE org_id = ? AND domain = ? COLLATE NOCASE", (org_id, clean))
     return _execute("DELETE FROM domains WHERE org_id = ? AND name = ? COLLATE NOCASE", (org_id, clean)) is not None
+
+
+def is_verified(domain: str, org: int) -> bool:
+    """Return whether an organisation can use this exact domain for mailbox intake."""
+    return is_verified_org_domain(org, domain)
 
 
 def is_verified_org_domain(org_id: int, domain: str) -> bool:
