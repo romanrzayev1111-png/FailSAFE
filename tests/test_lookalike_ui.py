@@ -56,9 +56,13 @@ def test_brand_protection_role_matrix_and_isolation(slug, can_manage):
                 200 if can_manage else 403)
             assert (await client.put(f"/api/lookalike/schedules/{DOMAIN}", json=cadence)).status_code == (
                 404 if can_manage else 403)
-            assert (await client.get(f"/lookalike/export/csv?domain={DOMAIN}")).status_code == 404
-            can_pdf = slug in {"org_owner", "security_engineer", "soc_admin", "soc_analyst"}
-            assert (await client.get(f"/lookalike/export/pdf?domain={DOMAIN}")).status_code == (404 if can_pdf else 403)
+            can_export = slug in {"org_owner", "security_engineer", "soc_admin", "soc_analyst"}
+            for fmt in ("csv", "pdf"):                    # same data, same permission (report.export)
+                r = await client.get(f"/lookalike/export/{fmt}?domain={DOMAIN}")
+                assert r.status_code == (404 if can_export else 403), (slug, fmt)
+            r = await client.get("/lookalike/export/csv?domain=other-brand.example")
+            assert r.status_code == (404 if can_export else 403), slug          # own domain, no stored scan yet
+            assert ('data-la-export' in page.text) is False
             assert db.lookalike_schedule(1, DOMAIN) is None
 
     asyncio.run(go())

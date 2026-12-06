@@ -20,6 +20,7 @@ Usage: python -m app.lookalike <domain>   (prints JSON)
 from __future__ import annotations
 
 import copy
+import http.client
 import ipaddress
 import json
 import math
@@ -28,15 +29,17 @@ import re
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlencode
 
 import dns.exception
 import dns.resolver
-import httpx
 
 from app import collector
 from app.collector import normalize_domain, offline_mode
@@ -163,6 +166,43 @@ def _discovery_snapshot(domain: str) -> dict:
         return {"results": [], "error": "discovery snapshot unavailable"}
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect from the CT provider is an error, never a second request to another host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _build_ct_opener() -> urllib.request.OpenerDirector:
+    """No proxies from the environment (an empty ProxyHandler replaces the default one) and no redirects."""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+
+
+_CT_OPENER = _build_ct_opener()
+
+
+def ct_transport(url: str, timeout: float, limit: int) -> tuple[int, dict, bytes]:
+    """GET one allow-listed CT endpoint (stdlib only). Returns (status, lower-case headers, body). Reads at most
+    limit + 1 bytes within one overall deadline; raises ValueError when the budget is exceeded."""
+    deadline = time.monotonic() + timeout
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "FailSafe lookalike check"})
+    try:
+        resp = _CT_OPENER.open(req, timeout=timeout)  # nosec B310 - fixed allow-listed https endpoint (CT_PROVIDERS)
+    except urllib.error.HTTPError as exc:
+        return exc.code, {k.lower(): v for k, v in (exc.headers or {}).items()}, b""
+    with resp:
+        headers = {k.lower(): v for k, v in resp.headers.items()}
+        body = bytearray()
+        while len(body) <= limit:
+            if time.monotonic() >= deadline:
+                raise ValueError("certificate transparency response exceeded budget")
+            chunk = resp.read(65536)
+            if not chunk:
+                break
+            body.extend(chunk)
+        return resp.status, headers, bytes(body)
+
+
 def _live_certificates(domain: str) -> dict:
     """Search the fixed CT endpoint when enabled. Bound request cadence, duration and response size."""
     global _next_ct_request
@@ -190,24 +230,22 @@ def _live_certificates(domain: str) -> dict:
     out = {"results": [], "error": "certificate transparency unavailable"}
     cooldown = 5
     try:
-        with httpx.stream("GET", endpoint, params={"q": f"%{brand}%", "output": "json"},
-                          timeout=CT_TIMEOUT, follow_redirects=False, trust_env=False) as response:
-            if response.status_code in (429, 503):
-                cooldown = 60
-                retry = response.headers.get("Retry-After", "")
-                if retry.isascii() and retry.isdecimal() and len(retry) <= 9:
-                    cooldown = max(cooldown, int(retry))
-            response.raise_for_status()
-            payload = bytearray()
-            for chunk in response.iter_bytes():
-                if len(payload) + len(chunk) > CT_RESPONSE_LIMIT or time.monotonic() - now >= CT_TIMEOUT:
-                    raise ValueError("certificate transparency response exceeded budget")
-                payload.extend(chunk)
-            rows = json.loads(payload)
-            if not isinstance(rows, list):
-                raise ValueError("invalid certificate transparency response")
-            out = discover(domain, certificates=rows)
-    except (httpx.HTTPError, ValueError):
+        url = endpoint + "?" + urlencode({"q": f"%{brand}%", "output": "json"})
+        status, headers, payload = ct_transport(url, CT_TIMEOUT, CT_RESPONSE_LIMIT)
+        if status in (429, 503):
+            cooldown = 60
+            retry = headers.get("retry-after", "")
+            if retry.isascii() and retry.isdecimal() and len(retry) <= 9:
+                cooldown = max(cooldown, int(retry))
+        if status != 200:
+            raise ValueError(f"certificate transparency answered HTTP {status}")
+        if len(payload) > CT_RESPONSE_LIMIT:
+            raise ValueError("certificate transparency response exceeded budget")
+        rows = json.loads(payload)
+        if not isinstance(rows, list):
+            raise ValueError("invalid certificate transparency response")
+        out = discover(domain, certificates=rows)
+    except (OSError, http.client.HTTPException, ValueError):   # URLError and socket timeouts are OSError
         pass
     with _ct_gate:
         finished = time.monotonic()

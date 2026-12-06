@@ -1618,7 +1618,7 @@ async def save_lookalike_schedule(request: Request, domain: str):
 async def export_lookalike(request: Request, format: str, domain: str = "", revision: str = ""):
     if format not in ("csv", "pdf"):
         return JSONResponse({"error": "Export format not found."}, status_code=404)
-    for permission in ("domain.view", "report.export") if format == "pdf" else ("domain.view",):
+    for permission in ("domain.view", "report.export"):      # CSV and PDF carry the same data: same permission
         denied = await _require_perm(request, permission)
         if denied:
             return denied
