@@ -2,6 +2,7 @@ import asyncio
 import json
 import socket
 from datetime import datetime, timedelta, timezone
+from threading import Event
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -212,7 +213,7 @@ def test_rescan_never_raises():
 
 # ---------------------------------------------------------------- scheduler
 
-def test_scheduler_survives_a_scan_that_raises_and_a_failed_cycle(monkeypatch):
+def test_scheduler_survives_a_scan_that_raises_and_a_failed_cycle(monkeypatch, caplog):
     db.add_monitored("bad.test")
     db.add_monitored("x.test")
     calls = {"x.test": 0, "bad.test": 0}
@@ -223,50 +224,86 @@ def test_scheduler_survives_a_scan_that_raises_and_a_failed_cycle(monkeypatch):
             raise RuntimeError("boom")
         return make_scan()
 
-    real_list = db.list_monitored
-    state = {"n": 0}
+    real_due = db.due_watch_targets
+    queries = 0
 
-    def flaky_list():
-        state["n"] += 1
-        if state["n"] == 2:
-            raise RuntimeError("database hiccup")        # a whole cycle fails
-        return real_list()
+    def flaky_due(now):
+        nonlocal queries
+        queries += 1
+        if queries == 2:
+            raise RuntimeError("database hiccup")
+        return real_due(now)
 
-    monkeypatch.setattr(monitor.db, "list_monitored", flaky_list)
+    monkeypatch.setattr(db, "due_watch_targets", flaky_due)
 
     async def run():
-        m = Monitor(interval=0.05, collect_fn=collect_fn)
+        m = Monitor(interval=1, tick=0, rand=lambda: 0.5, collect_fn=collect_fn)
+        tick = m.tick
+        next_tick = datetime.now(timezone.utc).timestamp() + 2
+        recovered = asyncio.Event()
+
+        async def advance_tick():
+            nonlocal next_tick
+            next_tick += 2
+            results = await tick(now=next_tick)
+            if m.cycles >= 2 and queries >= 3:
+                recovered.set()
+            return results
+
+        monkeypatch.setattr(m, "tick", advance_tick)
         m.start()
-        await asyncio.sleep(0.8)
-        alive = not m.task.done()
-        status = m.status()
-        await m.stop()
-        return alive, status
+        try:
+            await asyncio.wait_for(recovered.wait(), timeout=5)
+            return not m.task.done(), m.status()
+        finally:
+            await m.stop()
 
     alive, status = asyncio.run(run())
     assert alive and status["enabled"]
     assert calls["x.test"] >= 2 and calls["bad.test"] >= 2                  # kept cycling after both failures
     assert status["cycles"] >= 2
+    assert "tick failed; continuing" in caplog.text
+    assert "database hiccup" in caplog.text
 
 
-def test_scan_timeout_does_not_block_the_cycle():
-    import time as _t
+@pytest.mark.parametrize("scheduled_watch", [False, True])
+def test_scan_timeout_does_not_block_the_cycle(tmp_path, monkeypatch, scheduled_watch):
     db.add_monitored("slow.test")
     db.add_monitored("x.test")
+    original_db = db.db_path()
+    next_db = str(tmp_path / "next-test.db")
+    started = Event()
+    release = Event()
 
     def collect_fn(domain):
         if domain == "slow.test":
-            _t.sleep(1.0)
+            started.set()
+            release.wait()
         return make_scan(domain=domain)
 
     async def run():
         m = Monitor(interval=3600, collect_fn=collect_fn, scan_timeout=0.2)
-        results = await m.run_cycle()
-        await m.stop()
-        return {r["domain"]: r for r in results}
+        try:
+            if scheduled_watch:
+                results = await m.tick()
+            else:
+                results = await m.run_cycle()
+            by_domain = {r["domain"]: r for r in results}
+            assert started.is_set()
+            assert by_domain["slow.test"]["error"] == "timed out"
+            assert by_domain["x.test"]["error"] is None
+            assert db.latest_scan("x.test")["verdict"] == "PROTECTED_REJECT"
+            await m.stop()
+            monkeypatch.setenv("FAILSAFE_DB_PATH", next_db)
+            db.init_db()
+        finally:
+            release.set()
+            await asyncio.to_thread(m.pool.shutdown, wait=True, cancel_futures=True)
 
-    results = asyncio.run(run())
-    assert results["slow.test"]["error"] == "timed out" and results["x.test"]["error"] is None
+    asyncio.run(run())
+    assert db.portfolio() == []
+    monkeypatch.setenv("FAILSAFE_DB_PATH", original_db)
+    assert db.latest_scan("slow.test", successful_only=False) is None
 
 
 def test_offline_mode_issues_no_dns(tmp_path, monkeypatch):
