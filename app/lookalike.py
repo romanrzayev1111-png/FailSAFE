@@ -55,6 +55,8 @@ CT_RESPONSE_LIMIT = 1_048_576
 CT_TIMEOUT = 8.0
 CT_CACHE_SECONDS = 3600
 CT_PROVIDERS = {"crtsh": "https://crt.sh/"}
+CT_MIN_BRAND = 3          # shortest brand label searched in CT (akm.az, C1 live acceptance)
+CT_SHORT_BRAND = 4        # below this, a CT name must contain the brand as a whole hyphen-separated part
 _dns_gate = threading.Lock()
 _next_dns_query = 0.0
 _ct_gate = threading.Lock()
@@ -95,6 +97,16 @@ def _split(org: str) -> tuple[str, str]:
     return brand, suffix
 
 
+def _contains_brand(name: str, brand: str) -> bool:
+    """Does a CT name carry the brand text? Short brands must be a whole hyphen-separated part of a label."""
+    if len(brand) < CT_MIN_BRAND:
+        return False
+    labels = name.split(".")[:-1]
+    if len(brand) >= CT_SHORT_BRAND:
+        return any(brand in label for label in labels)
+    return any(brand in label.split("-") for label in labels)
+
+
 def discover(domain: str, *, certificates=(), activity=()) -> dict:
     """Read CT name_value rows and passive activity rows from an injected snapshot."""
     out = {"results": [], "error": None}
@@ -117,9 +129,7 @@ def discover(domain: str, *, certificates=(), activity=()) -> dict:
                         continue
                     score = lookalike_score(name, 0, org_domains=[domain])
                     if score["score"] < 65:
-                        if source != "certificate_transparency" or len(brand) < 4 or not any(
-                            brand in label for label in name.split(".")[:-1]
-                        ) or _within(name, domain):
+                        if source != "certificate_transparency" or not _contains_brand(name, brand)                                 or _within(name, domain):
                             continue
                         score = {"score": 65, "reasons": [f"certificate name contains the {brand} label text"]}
                     candidate = found.setdefault(name, {
@@ -216,7 +226,7 @@ def _live_certificates(domain: str) -> dict:
     if domain not in enabled:
         return {"results": [], "error": "certificate transparency not checked"}
     brand, _ = _split(domain)
-    if len(brand) < 4:
+    if len(brand) < CT_MIN_BRAND:
         return {"results": [], "error": "certificate transparency query too broad"}
     with _ct_gate:
         now = time.monotonic()

@@ -708,3 +708,28 @@ def test_a_timed_out_lookup_is_retried_once(monkeypatch):
     monkeypatch.setattr(lookalike.collector._resolver, "resolve", flaky)
     assert lookalike.dns_resolver(timeout=1)("gone.example", "A") == ([], "nxdomain")
     assert calls == ["A", "A"]
+
+
+def test_three_letter_brand_is_searched_in_ct_and_two_letters_are_refused(monkeypatch):
+    calls = []
+
+    def transport(url, timeout, limit):
+        calls.append(parse_qs(urlsplit(url).query)["q"])
+        return 200, {}, json.dumps([{"id": 5, "name_value": "akm-online.example\nmakmal.example\nmy-akm.example"}]).encode()
+
+    _ct_ready(monkeypatch)
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_CT_DOMAINS", "akm.az, ab.az")
+    monkeypatch.setattr(lookalike, "ct_transport", transport)
+    found = {r["domain"] for r in lookalike._live_certificates("akm.az")["results"]}
+    assert calls == [["%akm%"]]
+    assert {"akm-online.example", "my-akm.example"} <= found and "makmal.example" not in found
+    assert lookalike._live_certificates("ab.az") == {"results": [], "error": "certificate transparency query too broad"}
+    assert len(calls) == 1
+
+
+def test_short_brands_match_only_whole_name_parts():
+    from app.lookalike import _contains_brand
+    assert _contains_brand("akm-online.com", "akm") and _contains_brand("pay.akm.net", "akm")
+    assert not _contains_brand("makmal.az", "akm") and not _contains_brand("takma-bank.az", "akm")
+    assert _contains_brand("mynorthwind.net", "northwind")      # four letters or more: any part of a label
+    assert not _contains_brand("ab-online.com", "ab")           # below the CT minimum
