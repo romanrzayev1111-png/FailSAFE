@@ -112,3 +112,27 @@ def test_group_names_and_moved_links(org):
 
     asyncio.run(go())
 
+
+
+def test_how_verdicts_work_page_table_uses_the_new_names(org):
+    _, users = org
+
+    async def go():
+        client, _ = _client_for_user(users["org_owner"]["id"])
+        async with client as c:
+            return (await c.get("/how-verdicts-work")).text
+
+    html = asyncio.run(go())
+    table = html.split("What each page is for", 1)[1].split("</table>", 1)[0]
+    assert "Brand protection" not in table and "Automation (SOAR)" not in table
+    assert '<a href="/lookalike" class="link"><strong>Lookalike domains</strong></a>' in table
+    order = [t for t in re.findall(r"<strong>([^<]+)</strong>", table)]
+    # sidebar order: Reports is followed by its Periodic tab, Team & access by its Integrations tab
+    assert order.index("Periodic posture reports") == order.index("Reports") + 1
+    assert order.index("Integrations") == order.index("Team &amp; access") + 1
+    assert order[-1] == "My account"
+
+
+def test_roles_panel_group_is_called_automation():
+    labels = [label for label, _ in rbac.PERMISSION_GROUPS]
+    assert "Automation" in labels and not any("SOAR" in label or "Brand protection" in label for label in labels)

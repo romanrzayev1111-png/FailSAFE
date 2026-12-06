@@ -62,7 +62,7 @@ PERMISSION_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         ("report.view", "View executive spoofing risk reports and roadmaps"),
         ("report.export", "Export downloadable A4 PDF audit reports"),
     )),
-    ("Automation (SOAR)", (
+    ("Automation", (
         ("automation.view", "View automation cases, analyser results, playbooks and the workflow map"),
         ("automation.run", "Add mail to automation and run playbooks on cases"),
         ("automation.manage", "Configure playbooks, shadow mode, mail intake and the AI analyst"),

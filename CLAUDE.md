@@ -1,6 +1,6 @@
-# Project: FailSafe — Email Authentication, Anti-Spoofing and Automation (SOAR)
+# Project: FailSafe — Email Authentication, Anti-Spoofing and Automation
 Team project (6 people in 3 pairs). The core audit product is done. The team is now building the
-**Automation (SOAR)** and **Brand protection** sections. Most teammates are beginners: explain what you do
+**Automation** and **Lookalike domains** sections. Most teammates are beginners: explain what you do
 in plain words and follow the workflow below exactly.
 
 ## FIRST: agent workflow for every session (team members)

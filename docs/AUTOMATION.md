@@ -1,4 +1,4 @@
-# Automation (SOAR)
+# Automation
 
 Inbound mail that fails SPF, DKIM or DMARC is diverted into FailSafe instead of the spam folder. FailSafe
 opens a **case**, analyses each part of the message, scores it, and decides: **phishing → block and keep as

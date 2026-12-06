@@ -102,11 +102,11 @@ databases upgrade in place.
 | `lookalike_scans` | Stored lookalike check per organizational domain (counts + full result JSON, `seeded`) |
 | `lookalike_marks` | Owner marks per candidate (`owned` / `known`) with an optional note |
 | `held_messages` · `holdqueue_settings` | Reject hold queue: raw inbound mail (also the store for Automation cases), retention, per-org switch |
-| `automation_cases` · `automation_case_events` | Automation (SOAR) cases: message summary, verdict, score, engine action, shadow flag, analyst, human decision; per-case history |
+| `automation_cases` · `automation_case_events` | Automation cases: message summary, verdict, score, engine action, shadow flag, analyst, human decision; per-case history |
 | `automation_runs` | One row per playbook run: playbook id/version, per-analyser nodes, triage, breakdown, action result |
 | `automation_settings` | Per-org intake switch, shadow mode, AI provider/model/approval/redaction/daily cap, the org's playbook JSON |
 
-Automation (SOAR) has its own document: [`AUTOMATION.md`](AUTOMATION.md) (flows, scoring rules, AI rules, API)
+Automation has its own document: [`AUTOMATION.md`](AUTOMATION.md) (flows, scoring rules, AI rules, API)
 and [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT.md) (shared analyser types).
 
 ## Request path
