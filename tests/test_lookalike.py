@@ -1,8 +1,11 @@
 """Lookalike engine: generation, two-phase check, assessment, marks, API and offline mode. No network."""
+import base64
 import json
 import re
 import time
+import urllib.request
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -497,7 +500,7 @@ def test_junk_mx_is_not_mail_ready(name, reason):
 def test_junk_mx_why_sentence_and_web_risk():
     by = junk_assessed()
     assert by["northwlnd.example"]["why"] == "Resembles northwind.example (test), but its MX (localhost) cannot receive mail."
-    assert by["n0rthwind.example"]["risk"] == "MEDIUM" and "web server (198.18.0.1)" in by["n0rthwind.example"]["why"]
+    assert by["n0rthwind.example"]["risk"] == "MEDIUM" and "DNS points to 198.18.0.1" in by["n0rthwind.example"]["why"]
     assert by["northwlnd.example"]["risk"] == "LOW"
 
 
@@ -528,3 +531,205 @@ def test_mx_lookup_failure_counts_as_usable():
 def test_wording_rule_with_junk_mx():
     for r in junk_assessed().values():
         assert not FORBIDDEN.search(r["why"]), r["why"]
+def test_ct_provider_caches_and_limits_requests(monkeypatch):
+    from collections import OrderedDict
+
+    calls = []
+
+    def transport(url, timeout, limit):
+        calls.append(url)
+        assert timeout == lookalike.CT_TIMEOUT and limit == lookalike.CT_RESPONSE_LIMIT
+        return 200, {}, json.dumps([{"id": 17, "name_value": "*.northwind.net\nnot-related.example"}]).encode()
+
+    monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_CT_PROVIDER", "crtsh")
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_CT_DOMAINS", "northwind.example, another.example")
+    monkeypatch.setattr(lookalike, "_ct_cache", OrderedDict())
+    monkeypatch.setattr(lookalike, "_next_ct_request", 0.0)
+    monkeypatch.setattr(lookalike, "ct_transport", transport)
+    result = lookalike._live_certificates("northwind.example")
+    assert result["results"][0]["certificates"] == [{"id": "17", "name": "northwind.net", "wildcard": True}]
+    assert lookalike._live_certificates("northwind.example") == result
+    assert "rate limited" in lookalike._live_certificates("another.example")["error"]
+    monkeypatch.setenv("FAILSAFE_OFFLINE", "1")
+    assert "not checked" in lookalike._live_certificates("northwind.example")["error"]
+    assert len(calls) == 1
+    url = urlsplit(calls[0])
+    assert (url.scheme, url.hostname) == ("https", "crt.sh") and parse_qs(url.query)["q"] == ["%northwind%"]
+
+
+def _ct_ready(monkeypatch):
+    from collections import OrderedDict
+
+    monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_CT_PROVIDER", "crtsh")
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_CT_DOMAINS", "northwind.example")
+    monkeypatch.setattr(lookalike, "_ct_cache", OrderedDict())
+    monkeypatch.setattr(lookalike, "_next_ct_request", 0.0)
+
+
+def test_ct_throttling_honours_retry_after(monkeypatch):
+    _ct_ready(monkeypatch)
+    monkeypatch.setattr(lookalike, "ct_transport", lambda *a: (429, {"retry-after": "120"}, b""))
+    before = lookalike.time.monotonic()
+    assert lookalike._live_certificates("northwind.example") == {"results": [],
+                                                                  "error": "certificate transparency unavailable"}
+    assert lookalike._next_ct_request >= before + 120
+
+
+def _raise(exc):
+    def transport(*a):
+        raise exc
+    return transport
+
+
+@pytest.mark.parametrize("answer", [
+    lambda *a: (200, {}, b"x" * (lookalike.CT_RESPONSE_LIMIT + 1)),      # too large
+    lambda *a: (200, {}, b"{not json"),                                   # broken JSON
+    lambda *a: (200, {}, b'{"rows": []}'),                                # not a list
+    lambda *a: (302, {"location": "https://elsewhere.example/"}, b""),    # a redirect is never followed
+    _raise(OSError("connection refused")),                                # network failure / timeout
+    _raise(ValueError("certificate transparency response exceeded budget")),   # deadline in the transport
+])
+def test_ct_failures_say_unavailable_and_never_raise(monkeypatch, answer):
+    _ct_ready(monkeypatch)
+    monkeypatch.setattr(lookalike, "ct_transport", answer)
+    assert lookalike._live_certificates("northwind.example") == {"results": [],
+                                                                  "error": "certificate transparency unavailable"}
+
+
+def test_ct_opener_ignores_proxy_variables_and_refuses_redirects(monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")
+    proxied = lambda opener: [h for h in opener.handlers if isinstance(h, urllib.request.ProxyHandler) and h.proxies]  # noqa: E731
+    assert proxied(urllib.request.build_opener())               # the stdlib default would use the variable
+    assert not proxied(lookalike._build_ct_opener())            # the CT opener never does
+    handlers = lookalike._build_ct_opener().handlers
+    redirect = [h for h in handlers if isinstance(h, urllib.request.HTTPRedirectHandler)]
+    assert redirect and all(isinstance(h, lookalike._NoRedirect) for h in redirect)
+    assert redirect[0].redirect_request(None, None, 302, "Found", {}, "https://elsewhere.example/") is None
+    assert "httpx" not in vars(lookalike)
+
+
+@pytest.mark.parametrize(("provider", "error"), [
+    (None, "certificate transparency not checked"),
+    ("unknown", "unsupported certificate transparency provider"),
+    ("https://other.example/", "unsupported certificate transparency provider"),
+])
+def test_ct_provider_rejects_disabled_or_unsupported_configuration(monkeypatch, provider, error):
+    monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
+    monkeypatch.delenv("FAILSAFE_LOOKALIKE_CT_PROVIDER", raising=False)
+    if provider is not None:
+        monkeypatch.setenv("FAILSAFE_LOOKALIKE_CT_PROVIDER", provider)
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_CT_DOMAINS", "northwind.example")
+    monkeypatch.setattr(lookalike, "ct_transport", lambda *a, **k: pytest.fail("live CT must not run"))
+    assert lookalike._live_certificates("northwind.example") == {"results": [], "error": error}
+
+
+def test_subdomain_candidate_and_dns_rate_limit(monkeypatch):
+    rows = lookalike.generate("northwind.example")["candidates"]
+    assert any(row["ascii"] == "north.wind.example" and row["technique"] == "subdomain" for row in rows)
+    monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
+    monkeypatch.setattr(lookalike, "_next_dns_query", 20.0)
+    monkeypatch.setattr(lookalike.time, "monotonic", lambda: 10.0)
+    monkeypatch.setattr(lookalike.collector._resolver, "resolve", lambda *a, **k: pytest.fail("DNS budget exhausted"))
+    assert lookalike.dns_resolver(timeout=1)("northwind.example", "A") == ([], "rate limited")
+
+
+def test_passive_dkim_evidence_does_not_assert_a_website():
+    base, variant = "northwind.example", "northwidn.example"
+    public_key = base64.b64encode(bytes(range(32))).decode()
+    zone = {
+        base: {"NS": ["ns.owner.example."]},
+        variant: {"A": ["192.0.2.25"], "MX": ["0 ."], "TXT": ["v=spf1 -all"]},
+    }
+    resolve_domain = fake_resolver(zone=zone)
+
+    def resolve(name, rtype):
+        if name == f"default._domainkey.{variant}" and rtype == "TXT":
+            return [f"v=DKIM1; k=ed25519; p={public_key}"], "ok"
+        return resolve_domain(name, rtype)
+
+    out = scan(base, resolver=resolve)
+    assert out["error"] is None
+    row, = out["results"]
+    assert row["dkim_key_seen"] and row["sending_dns_evidence"]
+    assert row["can_receive_email"] is False and row["web_available"] is None
+    assert not row["locked_down"] and "mail-signing setup" in row["why"]
+
+
+def test_one_nxdomain_answer_means_the_name_does_not_exist_even_if_another_lookup_timed_out():
+    """C1 live acceptance: public resolvers often time out on NS while A/AAAA/MX already answer NXDOMAIN."""
+    answers = {"NS": "timeout", "A": "nxdomain", "AAAA": "nxdomain", "MX": "timeout"}
+    r = lookalike._phase1({"ascii": "akm-invoice.example", "domain": "akm-invoice.example"},
+                          lambda name, rtype: ([], answers[rtype]))
+    assert r["status"] == "does not resolve" and r["error"] is None
+    every_lookup_failed = lookalike._phase1({"ascii": "slow.example", "domain": "slow.example"},
+                                            lambda name, rtype: ([], "timeout"))
+    assert every_lookup_failed["status"] == "check_failed" and "NS timeout" in every_lookup_failed["error"]
+    exists_without_records = lookalike._phase1({"ascii": "empty.example", "domain": "empty.example"},
+                                               lambda name, rtype: ([], "nodata" if rtype != "MX" else "timeout"))
+    assert exists_without_records["status"] == "check_failed"     # no proof either way: never reported as safe
+
+
+def test_dns_timeout_leaves_room_for_slow_public_resolvers():
+    assert lookalike.DEFAULT_TIMEOUT >= 5
+
+
+def test_failed_mail_lookups_are_never_reported_as_no_mail():
+    """C1 live acceptance: a timed-out MX/TXT lookup must not lower the risk or claim 'no mail records'."""
+    def resolver(answers):
+        return lambda name, rtype: answers.get(rtype, ([], "nodata"))
+
+    org = {"ascii": "northwind.example", "domain": "northwind.example", "ns": ["ns1.northwind.example"], "mx": []}
+    cand = {"ascii": "northwlnd.example", "domain": "northwlnd.example", "technique": "replacement",
+            "detail": "'l' for 'i'", "rank": 1}
+    unknown = check([cand], resolver({"NS": (["ns1.other.example."], "ok"), "MX": ([], "timeout"),
+                                      "TXT": ([], "timeout")}), 1, 1)["checked"]
+    r = assess(org, unknown)["results"][0]
+    assert r["mail_checked"] is False and r["risk"] == "MEDIUM"
+    assert "could not be checked" in r["why"] and "no address or usable mail" not in r["why"]
+    assert not FORBIDDEN.search(r["why"])
+    known = check([cand], resolver({"NS": (["ns1.other.example."], "ok")}), 1, 1)["checked"]
+    r = assess(org, known)["results"][0]
+    assert r["mail_checked"] is True and r["risk"] == "LOW"          # checked and really empty
+
+
+def test_a_timed_out_lookup_is_retried_once(monkeypatch):
+    monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
+    monkeypatch.setattr(lookalike, "_next_dns_query", 0.0)
+    calls = []
+
+    def flaky(name, rtype, lifetime):
+        calls.append(rtype)
+        if len(calls) == 1:
+            raise lookalike.dns.exception.Timeout()
+        raise lookalike.dns.resolver.NXDOMAIN()
+
+    monkeypatch.setattr(lookalike.collector._resolver, "resolve", flaky)
+    assert lookalike.dns_resolver(timeout=1)("gone.example", "A") == ([], "nxdomain")
+    assert calls == ["A", "A"]
+
+
+def test_three_letter_brand_is_searched_in_ct_and_two_letters_are_refused(monkeypatch):
+    calls = []
+
+    def transport(url, timeout, limit):
+        calls.append(parse_qs(urlsplit(url).query)["q"])
+        return 200, {}, json.dumps([{"id": 5, "name_value": "akm-online.example\nmakmal.example\nmy-akm.example"}]).encode()
+
+    _ct_ready(monkeypatch)
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_CT_DOMAINS", "akm.az, ab.az")
+    monkeypatch.setattr(lookalike, "ct_transport", transport)
+    found = {r["domain"] for r in lookalike._live_certificates("akm.az")["results"]}
+    assert calls == [["%akm%"]]
+    assert {"akm-online.example", "my-akm.example"} <= found and "makmal.example" not in found
+    assert lookalike._live_certificates("ab.az") == {"results": [], "error": "certificate transparency query too broad"}
+    assert len(calls) == 1
+
+
+def test_short_brands_match_only_whole_name_parts():
+    from app.lookalike import _contains_brand
+    assert _contains_brand("akm-online.com", "akm") and _contains_brand("pay.akm.net", "akm")
+    assert not _contains_brand("makmal.az", "akm") and not _contains_brand("takma-bank.az", "akm")
+    assert _contains_brand("mynorthwind.net", "northwind")      # four letters or more: any part of a label
+    assert not _contains_brand("ab-online.com", "ab")           # below the CT minimum

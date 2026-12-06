@@ -308,16 +308,18 @@ def _upgrade_composite_pks(conn: sqlite3.Connection) -> None:
             DROP TABLE inventories;
             ALTER TABLE inventories_v2 RENAME TO inventories;
         """)
-    if _pk_columns(conn, "lookalike_marks") != ["org_id", "domain", "candidate"]:
+    mark_schema = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'lookalike_marks'").fetchone()[0]
+    if _pk_columns(conn, "lookalike_marks") != ["org_id", "domain", "candidate"] or "'ignore'" not in mark_schema:
         have_org = "org_id" in {r[1] for r in conn.execute("PRAGMA table_info(lookalike_marks)")}
         if not have_org:
             conn.execute("ALTER TABLE lookalike_marks ADD COLUMN org_id INTEGER NOT NULL DEFAULT 1")
         conn.executescript("""
+            BEGIN IMMEDIATE;
             CREATE TABLE lookalike_marks_v2 (
                 org_id     INTEGER NOT NULL DEFAULT 1,
                 domain     TEXT NOT NULL,
                 candidate  TEXT NOT NULL,
-                mark       TEXT NOT NULL CHECK (mark IN ('owned', 'known')),
+                mark       TEXT NOT NULL CHECK (mark IN ('owned', 'known', 'ignore')),
                 note       TEXT,
                 created_at TEXT NOT NULL,
                 PRIMARY KEY (org_id, domain, candidate)
@@ -326,6 +328,7 @@ def _upgrade_composite_pks(conn: sqlite3.Connection) -> None:
             SELECT COALESCE(org_id, 1), domain, candidate, mark, note, created_at FROM lookalike_marks;
             DROP TABLE lookalike_marks;
             ALTER TABLE lookalike_marks_v2 RENAME TO lookalike_marks;
+            COMMIT;
         """)
 
 
@@ -357,6 +360,10 @@ def _backfill_role_permissions(conn: sqlite3.Connection) -> None:
         conn.execute("INSERT INTO auth_meta (key, value) VALUES (?, ?)", (key, _now()))
 
 
+def demo_mode() -> bool:
+    return os.getenv("FAILSAFE_DEMO_MODE", "").strip() == "1"
+
+
 def init_db() -> bool:
     try:
         with closing(_connect()) as conn:
@@ -367,7 +374,8 @@ def init_db() -> bool:
             conn.executescript(SUPPLIER_SCHEMA)
             conn.executescript(HOLDQUEUE_SCHEMA)
             conn.executescript(AUTOMATION_SCHEMA)
-            conn.executescript(BREACH_SCHEMA)
+            conn.execute("DROP TABLE IF EXISTS breach_notifications")
+            conn.execute("DELETE FROM role_permissions WHERE permission = 'leak.view'")
             conn.executescript(POSTURE_SCHEDULE_SCHEMA)
             if "seeded" not in [row[1] for row in conn.execute("PRAGMA table_info(scans)")]:
                 conn.execute("ALTER TABLE scans ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0")
@@ -376,6 +384,12 @@ def init_db() -> bool:
                 for name, decl in columns:
                     if name not in have:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+            if not demo_mode():
+                conn.execute(
+                    "UPDATE domains SET status = 'pending', seeded_demo = 0, verified_at = NULL, "
+                    "last_checked_at = NULL, last_error = NULL WHERE seeded_demo = 1 OR "
+                    "(status = 'verified' AND name IN ('demo.failsafe.example', 'contoso-sandbox.example'))"
+                )
             _upgrade_composite_pks(conn)
             conn.executescript("""
                 CREATE INDEX IF NOT EXISTS scans_org_domain_time ON scans (org_id, domain, scanned_at DESC);
@@ -947,13 +961,14 @@ def scan_by_id(scan_id: int, *, org_id: int | None = None) -> dict | None:
     return _row(r, full=True) if r else None
 
 
-def save_events(events: list[dict], *, org_id: int = 1) -> int:
+def save_events(events: list[dict], *, org_id: int = 1, conn: sqlite3.Connection | None = None) -> int:
     """Insert change events; returns how many were stored."""
     stored = 0
     for e in events:
         try:
             ev_org = int(e.get("org_id") or org_id)
-            rid = _execute(
+            execute = conn.execute if conn is not None else _execute
+            rid = execute(
                 "INSERT INTO change_events (org_id, domain, detected_at, type, severity, description, old_value, new_value, "
                 "scan_id, prev_scan_id, seeded) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (ev_org, e["domain"], e.get("detected_at") or _now(), e["type"], e["severity"], e["description"],
@@ -1041,16 +1056,80 @@ CREATE TABLE IF NOT EXISTS lookalike_scans (
 );
 CREATE INDEX IF NOT EXISTS lookalike_scans_domain_time ON lookalike_scans (domain, scanned_at DESC);
 
+CREATE TABLE IF NOT EXISTS lookalike_schedules (
+    org_id INTEGER NOT NULL,
+    domain TEXT NOT NULL,
+    cadence TEXT NOT NULL CHECK (cadence IN ('off', 'daily', 'weekly')),
+    next_run_at REAL,
+    claimed_until REAL,
+    last_error TEXT,
+    PRIMARY KEY (org_id, domain)
+);
+
 CREATE TABLE IF NOT EXISTS lookalike_marks (
     org_id     INTEGER NOT NULL DEFAULT 1,
     domain     TEXT NOT NULL,
     candidate  TEXT NOT NULL,
-    mark       TEXT NOT NULL CHECK (mark IN ('owned', 'known')),
+    mark       TEXT NOT NULL CHECK (mark IN ('owned', 'known', 'ignore')),
     note       TEXT,
     created_at TEXT NOT NULL,
     PRIMARY KEY (org_id, domain, candidate)
 );
 """
+
+
+LOOKALIKE_CADENCES = {"daily": 86400, "weekly": 604800}
+
+
+def lookalike_schedule(org_id: int, domain: str) -> dict | None:
+    row = _execute("SELECT cadence, next_run_at, last_error FROM lookalike_schedules WHERE org_id = ? AND domain = ?",
+                   (org_id, domain), fetch="one")
+    return dict(row) if row else None
+
+
+def set_lookalike_schedule(org_id: int, domain: str, cadence: str, now: float) -> bool:
+    interval = LOOKALIKE_CADENCES.get(cadence)
+    return _execute(
+        "INSERT INTO lookalike_schedules (org_id, domain, cadence, next_run_at) SELECT ?, ?, ?, ? "
+        "WHERE EXISTS (SELECT 1 FROM domains WHERE org_id = ? AND name = ? AND status = 'verified') "
+        "ON CONFLICT(org_id, domain) DO UPDATE SET cadence = excluded.cadence, "
+        "next_run_at = CASE WHEN lookalike_schedules.cadence = excluded.cadence THEN lookalike_schedules.next_run_at "
+        "ELSE excluded.next_run_at END, "
+        "last_error = CASE WHEN lookalike_schedules.cadence = excluded.cadence THEN lookalike_schedules.last_error END "
+        "RETURNING cadence",
+        (org_id, domain, cadence, now + interval if interval else None, org_id, domain), fetch="write_one",
+    ) is not None
+
+
+def due_lookalike_schedules(now: float) -> list[tuple[int, str]]:
+    rows = _execute(
+        "SELECT s.org_id, s.domain FROM lookalike_schedules s JOIN domains d ON d.org_id = s.org_id AND d.name = s.domain "
+        "WHERE d.status = 'verified' AND s.next_run_at <= ? AND (s.claimed_until IS NULL OR s.claimed_until < ?) "
+        "ORDER BY s.next_run_at, s.org_id, s.domain LIMIT 50",
+        (now, now), fetch="all",
+    ) or []
+    return [(row["org_id"], row["domain"]) for row in rows]
+
+
+def claim_lookalike_schedule(org_id: int, domain: str, now: float, lease: float) -> str | None:
+    with closing(_connect()) as conn, conn:
+        row = conn.execute(
+            "UPDATE lookalike_schedules SET claimed_until = ? WHERE org_id = ? AND domain = ? AND next_run_at <= ? "
+            "AND (claimed_until IS NULL OR claimed_until < ?) "
+            "AND EXISTS (SELECT 1 FROM domains WHERE org_id = ? AND name = ? AND status = 'verified') RETURNING cadence",
+            (lease, org_id, domain, now, now, org_id, domain),
+        ).fetchone()
+        return row["cadence"] if row else None
+
+
+def finish_lookalike_schedule(org_id: int, domain: str, cadence: str, lease: float, now: float, error: str | None) -> None:
+    _execute(
+        "UPDATE lookalike_schedules SET claimed_until = NULL, "
+        "next_run_at = CASE WHEN cadence = ? THEN ? ELSE next_run_at END, "
+        "last_error = CASE WHEN cadence = ? THEN ? ELSE last_error END "
+        "WHERE org_id = ? AND domain = ? AND claimed_until = ?",
+        (cadence, now + LOOKALIKE_CADENCES[cadence], cadence, error, org_id, domain, lease),
+    )
 
 
 def save_lookalike_scan(domain: str, result: dict, *, seeded: bool = False, scanned_at: str | None = None,
@@ -1065,6 +1144,45 @@ def save_lookalike_scan(domain: str, result: dict, *, seeded: bool = False, scan
         "INSERT INTO lookalike_scans (org_id, domain, scanned_at, counts, results_json, seeded) VALUES (?,?,?,?,?,?)",
         (org_id, domain, scanned_at or _now(), counts, payload, 1 if seeded else 0),
     )
+
+
+def save_lookalike_observation(domain: str, result: dict, *, org_id: int) -> tuple[int, list[dict]]:
+    """Store an observation and its drift events in the same org-scoped transaction."""
+    from app.lookalike import stamp_observations
+    from app.monitor import detect_lookalike_changes
+
+    with closing(_connect()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if not conn.execute(
+            "SELECT 1 FROM domains WHERE org_id = ? AND name = ? AND status = 'verified'",
+            (org_id, domain),
+        ).fetchone():
+            raise PermissionError("lookalike scan requires a verified organizational domain")
+        now = _now()
+        rows = conn.execute(
+            "SELECT id, scanned_at, seeded, results_json FROM lookalike_scans "
+            "WHERE org_id = ? AND domain = ? AND COALESCE(json_extract(results_json, '$.offline'), 0) = ? "
+            "ORDER BY id DESC LIMIT 1",
+            (org_id, domain, int(bool(result.get("offline")))),
+        ).fetchone()
+        previous = json.loads(rows["results_json"]) if rows else {}
+        stamp_observations(result, previous, rows["scanned_at"] if rows else now, now)
+        sid = conn.execute(
+            "INSERT INTO lookalike_scans (org_id, domain, scanned_at, counts, results_json, seeded) VALUES (?,?,?,?,?,0)",
+            (org_id, domain, now, json.dumps(result.get("counts") or {}), json.dumps(result, ensure_ascii=False)),
+        ).lastrowid
+        events = []
+        if rows and not result.get("offline"):
+            marks = {row["candidate"]: dict(row) for row in conn.execute(
+                "SELECT candidate, mark, note FROM lookalike_marks WHERE org_id = ? AND domain = ?", (org_id, domain),
+            )}
+            events = detect_lookalike_changes(domain, previous, result, marks)
+            for event in events:
+                event["new_value"].update(lookalike_scan_id=sid, prev_lookalike_scan_id=rows["id"])
+                event.update(seeded=bool(rows["seeded"]), org_id=org_id)
+            if save_events(events, org_id=org_id, conn=conn) != len(events):
+                raise ValueError("could not store lookalike events")
+        return sid, events
 
 
 def latest_lookalike_scan(domain: str, real_only: bool = False, *, org_id: int = 1) -> dict | None:
@@ -1254,47 +1372,6 @@ def _org_row(r) -> dict:
     }
 
 
-BREACH_SCHEMA = """
-CREATE TABLE IF NOT EXISTS breach_notifications (
-    id INTEGER PRIMARY KEY,
-    org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-    domain TEXT NOT NULL,
-    notice TEXT NOT NULL,
-    breach_date TEXT NOT NULL,
-    data_classes TEXT NOT NULL,
-    affected_accounts INTEGER NOT NULL,
-    received_at TEXT NOT NULL,
-    UNIQUE (org_id, domain, notice, breach_date)
-);
-"""
-
-
-def save_breach_notification(org_id: int, domain: str, notice: str, breach_date: str,
-                             data_classes: list[str], affected_accounts: int) -> bool:
-    return _execute(
-        "INSERT INTO breach_notifications (org_id, domain, notice, breach_date, data_classes, affected_accounts, received_at) "
-        "SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS ("
-        "SELECT 1 FROM domains WHERE org_id = ? AND name = ? AND status = 'verified') "
-        "ON CONFLICT (org_id, domain, notice, breach_date) DO NOTHING RETURNING id",
-        (org_id, domain, notice, breach_date, json.dumps(data_classes), affected_accounts, _now(), org_id, domain),
-        fetch="write_one",
-    ) is not None
-
-
-def breach_notifications(org_id: int, *, since: str, notification_id: int | None = None) -> list[dict]:
-    rows = _execute(
-        "SELECT b.* FROM breach_notifications b JOIN domains d ON d.org_id = b.org_id AND d.name = b.domain "
-        "WHERE b.org_id = ? AND d.status = 'verified' AND b.received_at >= ? AND (? IS NULL OR b.id = ?) "
-        "ORDER BY b.id DESC LIMIT 200",
-        (org_id, since, notification_id, notification_id), fetch="all",
-    ) or []
-    return [{**dict(row), "data_classes": json.loads(row["data_classes"])} for row in rows]
-
-
-def purge_breach_notifications(org_id: int, before: str) -> None:
-    _execute("DELETE FROM breach_notifications WHERE org_id = ? AND received_at < ?", (org_id, before))
-
-
 POSTURE_SCHEDULE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS integration_options (
     org_id INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
@@ -1336,6 +1413,17 @@ def save_integration_options(org_id: int, options: dict) -> bool:
         "ON CONFLICT (org_id) DO UPDATE SET telegram = excluded.telegram, webhook = excluded.webhook, "
         "weekly = excluded.weekly, monthly = excluded.monthly, report_delivery = excluded.report_delivery",
         (org_id, *(int(options[key]) for key in ("telegram", "webhook", "weekly", "monthly")), int(options.get("report_delivery", False))),
+    ) is not None
+
+
+def patch_integration_options(org_id: int, options: dict) -> bool:
+    values = [options.get(key) for key in ("telegram", "webhook", "weekly", "monthly", "report_delivery")]
+    return _execute(
+        "INSERT INTO integration_options (org_id, telegram, webhook, weekly, monthly, report_delivery) "
+        "VALUES (?, COALESCE(?, 0), COALESCE(?, 0), COALESCE(?, 0), COALESCE(?, 0), COALESCE(?, 0)) "
+        "ON CONFLICT (org_id) DO UPDATE SET telegram = COALESCE(?, telegram), webhook = COALESCE(?, webhook), "
+        "weekly = COALESCE(?, weekly), monthly = COALESCE(?, monthly), report_delivery = COALESCE(?, report_delivery)",
+        (org_id, *values, *values),
     ) is not None
 
 
@@ -1466,6 +1554,8 @@ def add_org_domain(org_id: int, name: str, verify_token: str, *, status: str = "
                    seeded_demo: bool = False, created_by: int | None = None) -> tuple[dict | None, str | None]:
     if status not in DOMAIN_STATUSES:
         return None, "invalid domain status"
+    if seeded_demo and not demo_mode():
+        return None, "demo mode is disabled"
     clean = name.strip().lower()
     now = _now()
     verified_at = now if status == "verified" else None
@@ -1489,6 +1579,8 @@ def add_org_domain(org_id: int, name: str, verify_token: str, *, status: str = "
 def upsert_verified_domain(org_id: int, name: str, *, seeded_demo: bool = False,
                            verify_token: str | None = None) -> dict | None:
     clean = name.strip().lower()
+    if seeded_demo and not demo_mode():
+        return None
     tok = verify_token or ("failsafe-verify=" + secrets.token_hex(24))
     now = _now()
     _execute(
@@ -1513,6 +1605,23 @@ def get_org_domain(org_id: int, name: str) -> dict | None:
 def list_org_domains(org_id: int) -> list[dict]:
     rows = _execute("SELECT * FROM domains WHERE org_id = ? ORDER BY name ASC", (org_id,), fetch="all") or []
     return [_domain_row(r) for r in rows]
+
+
+def due_domain_verifications(cutoff: str, limit: int = 50) -> list[tuple[int, str]]:
+    rows = _execute(
+        "SELECT org_id, name FROM domains WHERE status = 'verified' AND seeded_demo = 0 "
+        "AND (last_checked_at IS NULL OR last_checked_at <= ?) "
+        "ORDER BY last_checked_at, org_id, name LIMIT ?", (cutoff, limit), fetch="all",
+    ) or []
+    return [(row["org_id"], row["name"]) for row in rows]
+
+
+def record_domain_verification_error(org_id: int, name: str, token: str, error: str | None) -> None:
+    _execute(
+        "UPDATE domains SET last_checked_at = ?, last_error = ? "
+        "WHERE org_id = ? AND name = ? AND verify_token = ? AND status = 'verified'",
+        (_now(), (error or "")[:300] or None, org_id, name, token),
+    )
 
 
 def set_domain_verification(org_id: int, name: str, *, status: str, error: str | None = None) -> dict | None:
@@ -1541,6 +1650,11 @@ def remove_org_domain(org_id: int, name: str) -> bool:
         return False
     _execute("DELETE FROM monitored_domains WHERE org_id = ? AND domain = ? COLLATE NOCASE", (org_id, clean))
     return _execute("DELETE FROM domains WHERE org_id = ? AND name = ? COLLATE NOCASE", (org_id, clean)) is not None
+
+
+def is_verified(domain: str, org: int) -> bool:
+    """Return whether an organisation can use this exact domain for mailbox intake."""
+    return is_verified_org_domain(org, domain)
 
 
 def is_verified_org_domain(org_id: int, domain: str) -> bool:
@@ -1900,6 +2014,7 @@ def reset_demo_data() -> bool:
                 DELETE FROM monitored_domains;
                 DELETE FROM lookalike_scans;
                 DELETE FROM lookalike_marks;
+                DELETE FROM lookalike_schedules;
                 DELETE FROM reputation_checks;
                 DELETE FROM login_attempts;
                 DELETE FROM domains WHERE seeded_demo = 1;

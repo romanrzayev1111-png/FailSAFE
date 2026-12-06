@@ -44,7 +44,7 @@ from typing import Callable
 from app import db, smtp_demo
 from app.collector import collect, offline_mode
 from app.dmarc import organizational_domain
-from app.lookalike import TECHNIQUE_LABELS, _usable_mx, apply_marks
+from app.lookalike import TECHNIQUE_LABELS, _usable_mx, changed_observations
 from app.lookalike import scan as lookalike_scan
 from app.roadmap import build_roadmap
 from app.verdict import VERDICTS, evaluate, posture_score
@@ -210,10 +210,23 @@ def detect_changes(domain: str, prev_scan: dict, prev_verdict: str | None,
 def rescan_domain(domain: str, collect_fn: Callable = collect, baseline: dict | None = None,
                   *, org_id: int = 1) -> dict:
     """Scan, store, compare with the previous successful scan, store events. Never raises."""
+    try:
+        scan = collect_fn(domain)
+    except Exception as exc:
+        return _failed_rescan(domain, exc)
+    return _store_domain_scan(domain, scan, baseline=baseline, org_id=org_id)
+
+
+def _failed_rescan(domain: str, exc: Exception) -> dict:
+    log.exception("re-scan of %s failed", domain)
+    return {"domain": domain, "scan_id": None, "verdict": None, "events": [],
+            "error": f"re-scan failed: {exc.__class__.__name__}"}
+
+
+def _store_domain_scan(domain: str, scan: dict, *, baseline: dict | None = None, org_id: int) -> dict:
     out = {"domain": domain, "scan_id": None, "verdict": None, "events": [], "error": None}
     try:
         prev = baseline or db.latest_scan(domain, org_id=org_id)
-        scan = collect_fn(domain)
         if not isinstance(scan, dict):
             scan = {"domain": domain, "error": "scan returned no data"}
         verdict = evaluate(scan)
@@ -238,7 +251,7 @@ def rescan_domain(domain: str, collect_fn: Callable = collect, baseline: dict | 
 
 def _mail_ready(r: dict) -> bool:
     """A usable MX (junk such as localhost, "~" or a private IP does not count) or an SPF record that authorizes senders."""
-    return bool(_usable_mx(r)) or bool(r.get("spf_authorizes"))
+    return bool(_usable_mx(r) or r.get("spf_authorizes") or r.get("dkim_key_seen"))
 
 
 def _lookalike_evidence(r: dict) -> dict:
@@ -246,7 +259,8 @@ def _lookalike_evidence(r: dict) -> dict:
     return {"candidate": r.get("domain"), "ascii": r.get("ascii"),
             "technique": TECHNIQUE_LABELS.get(r.get("technique"), r.get("technique")), "detail": r.get("detail"),
             "risk": r.get("risk"), "mx": mx[0] if mx else None, "mx_hosts": mx, "spf": r.get("spf"),
-            "dmarc": r.get("dmarc"), "web_available": r.get("web_available"), "why": r.get("why")}
+            "dmarc": r.get("dmarc"), "web_available": r.get("web_available"), "why": r.get("why"),
+            **{key: r.get(key) for key in ("status", "a", "aaaa", "ns", "dkim_key_seen", "certificates")}}
 
 
 LOOKALIKE_ALERT_EVENTS = frozenset({"LOOKALIKE_NEW", "LOOKALIKE_MAIL_READY"})
@@ -258,32 +272,34 @@ def detect_lookalike_changes(domain: str, prev_result: dict, new_result: dict, m
     events: list[dict] = []
     if not prev_result or not new_result or prev_result.get("error") or new_result.get("error"):
         return events
-    before = {r.get("ascii"): r for r in prev_result.get("results") or []}
-    for r in apply_marks(new_result, marks).get("results") or []:
-        if r.get("mark") or r.get("defensive") or r.get("likely_yours"):
+    before = {r.get("ascii"): r for r in [*prev_result.get("not_resolving", []), *prev_result.get("results", [])]}
+    for r in [*new_result.get("results", []), *new_result.get("not_resolving", [])]:
+        if r.get("ascii") in (marks or {}) or r.get("defensive") or r.get("likely_yours"):
             continue
         old, ev = before.get(r.get("ascii")), _lookalike_evidence(r)
-        if old is None:
+        new_resolution = old is None or old.get("status") == "does not resolve"
+        if new_resolution:
             if r.get("risk") in ("HIGH", "MEDIUM"):
-                what = "can send or receive email" if r["risk"] == "HIGH" else "points to a web server"
+                what = "can send or receive email" if r["risk"] == "HIGH" else "has an address record"
                 events.append(_event(domain, "LOOKALIKE_NEW", r["risk"].lower(),
                                      f"lookalike {r['domain']} now resolves and {what} ({ev['technique']})", None, ev))
+            elif old is None and r.get("certificates"):
+                events.append(_event(domain, "LOOKALIKE_ACTIVITY_CHANGED", "low",
+                                     f"certificate evidence seen for {r['domain']}", None, ev))
         elif r.get("risk") == "HIGH" and _mail_ready(r) and not _mail_ready(old):
-            how = f"MX {ev['mx']}" if ev["mx"] else f"SPF '{r.get('spf')}'"
+            how = f"MX {ev['mx']}" if ev["mx"] else f"SPF '{r['spf']}'" if r.get("spf_authorizes") else "DKIM public key"
             events.append(_event(domain, "LOOKALIKE_MAIL_READY", "high",
                                  f"lookalike {r['domain']} can now send or receive email ({how})",
                                  {"mx_hosts": _usable_mx(old), "spf": old.get("spf")}, ev))
         if old is not None:
             previous = _lookalike_evidence(old)
-            observed = {
-                "mx_hosts": old.get("mx_observed") and r.get("mx_observed"),
-                "spf": old.get("spf_observed") and r.get("spf_observed"),
-                "dmarc": old.get("dmarc") and not old["dmarc"].get("error") and r.get("dmarc") and not r["dmarc"].get("error"),
-                "web_available": isinstance(previous["web_available"], bool) and isinstance(ev["web_available"], bool),
-            }
-            changed = [field for field, checked in observed.items() if checked and previous[field] != ev[field]]
+            changed = changed_observations(old, r)
+            if new_resolution and r.get("risk") in ("HIGH", "MEDIUM") and "status" in changed:
+                changed.remove("status")
             if changed:
-                labels = {"mx_hosts": "MX", "spf": "SPF", "dmarc": "DMARC", "web_available": "web availability"}
+                labels = {"mx_hosts": "MX", "spf": "SPF", "dmarc": "DMARC", "web_available": "web availability",
+                          "status": "resolution", "dkim_key_seen": "DKIM evidence", "certificates": "certificate evidence",
+                          "a": "A records", "aaaa": "AAAA records", "ns": "NS records"}
                 events.append(_event(domain, "LOOKALIKE_ACTIVITY_CHANGED", "low",
                                      f"lookalike {r['domain']} changed " + ", ".join(labels[field] for field in changed),
                                      previous, {**ev, "changed": changed}))
@@ -294,27 +310,25 @@ def detect_lookalike_changes(domain: str, prev_result: dict, new_result: dict, m
 def rescan_lookalikes(domain: str, scan_fn: Callable = lookalike_scan, *, org_id: int = 1) -> dict:
     """Lookalike scan of a watched domain, stored under its organizational domain, compared with the
     previously stored lookalike scan; events are stored. The first scan has nothing to compare. Never raises."""
-    out = {"domain": domain, "lookalike_scan_id": None, "events": [], "error": None}
     try:
         org = organizational_domain(domain)
-        prev = db.last_stored_lookalike_scan(org, org_id=org_id)
-        result = scan_fn(domain)
-        if not isinstance(result, dict) or result.get("error"):
-            out["error"] = (result or {}).get("error") if isinstance(result, dict) else "lookalike scan returned no data"
-            return out
-        sid = db.save_lookalike_scan(org, result, org_id=org_id)
-        out["lookalike_scan_id"] = sid
-        if prev and sid and not result.get("offline") and not prev["result"].get("offline"):
-            events = detect_lookalike_changes(domain, prev["result"], result, db.lookalike_marks(org, org_id=org_id))
-            for e in events:   # scan_id refers to the scans table, so the lookalike scan ids go in the evidence
-                e["new_value"].update(lookalike_scan_id=sid, prev_lookalike_scan_id=prev["id"])
-                e["seeded"] = prev["seeded"]
-                e["org_id"] = org_id
-            db.save_events(events, org_id=org_id)
-            out["events"] = events
+        if not db.is_verified_org_domain(org_id, org):
+            return _store_lookalike_result(org, {"error": "lookalike scan requires a verified organizational domain"},
+                                           org_id=org_id)
+        return _store_lookalike_result(org, scan_fn(org), org_id=org_id)
     except Exception as exc:
         log.exception("lookalike scan of %s failed", domain)
-        out["error"] = f"lookalike scan failed: {exc.__class__.__name__}"
+        return _store_lookalike_result(domain, {"error": f"lookalike scan failed: {exc.__class__.__name__}"}, org_id=org_id)
+
+
+def _store_lookalike_result(domain: str, result: dict, *, org_id: int) -> dict:
+    out = {"domain": domain, "lookalike_scan_id": None, "events": [], "error": None}
+    if not isinstance(result, dict) or result.get("error"):
+        out["error"] = result.get("error") if isinstance(result, dict) else "lookalike scan returned no data"
+        return out
+    out["lookalike_scan_id"], out["events"] = db.save_lookalike_observation(domain, result, org_id=org_id)
+    db.append_audit_log(org_id, None, None, "lookalike.scheduled_scan", target_type="domain", target_id=domain,
+                        detail={"scan_id": out["lookalike_scan_id"]})
     return out
 
 
@@ -486,20 +500,24 @@ class Monitor:
                 "last_cycle_seconds": self.last_cycle_seconds, "last_events": self.last_events,
                 "last_error": self.last_error}
 
+    async def _scan_domain(self, domain: str, org_id: int) -> dict:
+        loop = asyncio.get_running_loop()
+        # A timed-out executor job can keep running, so the timeout covers only the network scan (which writes
+        # nothing). The write starts after the scan was accepted and is awaited to the end: it is never reported
+        # as "timed out" while it may still land in the database.
+        try:
+            async with asyncio.timeout(self.scan_timeout):
+                scan = await loop.run_in_executor(self.pool, self.collect_fn, domain)
+        except asyncio.TimeoutError:
+            log.warning("monitor: %s timed out after %ss", domain, self.scan_timeout)
+            return {"domain": domain, "events": [], "error": "timed out"}
+        except Exception as exc:
+            return _failed_rescan(domain, exc)
+        return await loop.run_in_executor(self.pool, lambda: _store_domain_scan(domain, scan, org_id=org_id))
+
     async def _one(self, domain: str, sem: asyncio.Semaphore, org_id: int = 1) -> dict:
         async with sem:
-            loop = asyncio.get_running_loop()
-            try:
-                return await asyncio.wait_for(
-                    loop.run_in_executor(self.pool, lambda: rescan_domain(domain, self.collect_fn, org_id=org_id)),
-                    self.scan_timeout,
-                )
-            except asyncio.TimeoutError:
-                log.warning("monitor: %s timed out after %ss", domain, self.scan_timeout)
-                return {"domain": domain, "events": [], "error": "timed out"}
-            except Exception as exc:
-                log.exception("monitor: %s failed", domain)
-                return {"domain": domain, "events": [], "error": exc.__class__.__name__}
+            return await self._scan_domain(domain, org_id)
 
     async def run_cycle(self) -> list[dict]:
         started = time.monotonic()
@@ -529,7 +547,7 @@ class Monitor:
                             next_run_at=now + self.interval, consecutive_failures=0, org_id=org_id)
             db.update_watch(domain, org_id=org_id, enabled=False)
             return {"domain": domain, "events": [], "skipped": True, "error": f"domain status is {dom_row['status']}"}
-        if dom_row.get("seeded_demo") or offline_mode():
+        if dom_row.get("seeded_demo"):
             return None
         recheck_every = verify_recheck_seconds()
         if dom_row.get("last_checked_at") and recheck_every > 0:
@@ -569,8 +587,24 @@ class Monitor:
                 detail={"reason": err_msg},
             )
             return {"domain": domain, "events": [ev], "verification_lost": True, "error": err_msg}
-        # Transient DNS failure (e.g. timeout/servfail): do not revoke ownership on temporary blips.
+        # Keep the previous verification on transient resolver errors.
+        db.record_domain_verification_error(org_id, domain, dom_row["verify_token"], v.get("error"))
         return None
+
+    async def reverify_domains(self, now: float | None = None) -> None:
+        """Recheck ownership independently of the posture watch schedule."""
+        loop = asyncio.get_running_loop()
+        now = time.time() if now is None else now
+        interval = max(verify_recheck_seconds(), 1)
+        cutoff = datetime.fromtimestamp(now - interval, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        targets = await loop.run_in_executor(self.pool, db.due_domain_verifications, cutoff)
+        sem = asyncio.Semaphore(self.concurrency)
+
+        async def recheck(org_id: int, domain: str) -> None:
+            async with sem:
+                await loop.run_in_executor(self.pool, self._reverify_domain_sync, org_id, domain, now)
+
+        await asyncio.gather(*(recheck(org_id, domain) for org_id, domain in targets))
 
     def _finish(self, domain: str, result: dict, now: float, org_id: int = 1) -> None:
         """Record the outcome of one watch run, schedule the next, write SCAN_FAILING / SCAN_RECOVERED."""
@@ -609,6 +643,9 @@ class Monitor:
         watch = await loop.run_in_executor(self.pool, lambda: db.get_watch(domain, org_id=org_id))
         lookalikes_due = bool(watch and watch["lookalikes_enabled"] and (
             watch["lookalike_last_run_at"] is None or started - watch["lookalike_last_run_at"] >= self.lookalike_every))
+        if lookalikes_due:
+            configured = await loop.run_in_executor(self.pool, db.lookalike_schedule, org_id, organizational_domain(domain))
+            lookalikes_due = configured is None
         hold = self.scan_timeout + 5 + (self.lookalike_timeout if lookalikes_due else 0)
         claimed = await loop.run_in_executor(
             self.pool, lambda: db.claim_watch(domain, started, hold, not force, org_id=org_id)
@@ -618,28 +655,9 @@ class Monitor:
         lost = await loop.run_in_executor(self.pool, self._reverify_domain_sync, org_id, domain, started)
         if lost is not None:
             return lost
-        try:
-            result = await asyncio.wait_for(
-                loop.run_in_executor(self.pool, lambda: rescan_domain(domain, self.collect_fn, org_id=org_id)),
-                self.scan_timeout,
-            )
-        except asyncio.TimeoutError:
-            log.warning("monitor: %s timed out after %ss", domain, self.scan_timeout)
-            result = {"domain": domain, "events": [], "error": "timed out"}
-        except Exception as exc:
-            log.exception("monitor: %s failed", domain)
-            result = {"domain": domain, "events": [], "error": exc.__class__.__name__}
+        result = await self._scan_domain(domain, org_id)
         if lookalikes_due:   # still inside the claim; its outcome never fails the watch
-            try:
-                la = await asyncio.wait_for(
-                    loop.run_in_executor(self.pool, lambda: rescan_lookalikes(domain, self.lookalike_fn, org_id=org_id)),
-                    self.lookalike_timeout)
-            except asyncio.TimeoutError:
-                la = {"events": [], "error": f"lookalike scan timed out after {self.lookalike_timeout}s"}
-            except Exception as exc:
-                la = {"events": [], "error": exc.__class__.__name__}
-            if la.get("error"):
-                log.warning("monitor: lookalike scan of %s: %s", domain, la["error"])
+            la = await self._scan_lookalikes(organizational_domain(domain), org_id)
             result["lookalike"] = {"scan_id": la.get("lookalike_scan_id"), "error": la.get("error")}
             result["events"] = list(result.get("events") or []) + list(la.get("events") or [])
             try:
@@ -654,6 +672,40 @@ class Monitor:
         except Exception:
             log.exception("monitor: could not record the run of %s", domain)
         return result
+
+    async def _scan_lookalikes(self, domain: str, org_id: int) -> dict:
+        loop = asyncio.get_running_loop()
+        try:
+            async with asyncio.timeout(self.lookalike_timeout):
+                verified = await loop.run_in_executor(self.pool, db.is_verified_org_domain, org_id, domain)
+                if not verified:
+                    return {"events": [], "error": "lookalike scan requires a verified organizational domain"}
+                result = await loop.run_in_executor(self.pool, self.lookalike_fn, domain)
+                return await loop.run_in_executor(self.pool, lambda: _store_lookalike_result(domain, result, org_id=org_id))
+        except asyncio.TimeoutError:
+            error = f"lookalike scan timed out after {self.lookalike_timeout}s"
+        except Exception as exc:
+            error = exc.__class__.__name__
+        log.warning("monitor: lookalike scan of %s: %s", domain, error)
+        return {"events": [], "error": error}
+
+    async def run_lookalike_schedules(self, now: float | None = None) -> None:
+        loop = asyncio.get_running_loop()
+        started = time.time() if now is None else now
+        targets = await loop.run_in_executor(self.pool, db.due_lookalike_schedules, started)
+        concurrency = asyncio.Semaphore(self.concurrency)
+
+        async def run(org_id, domain):
+            async with concurrency:
+                current = time.time() if now is None else now
+                lease = current + self.lookalike_timeout + 5
+                cadence = await loop.run_in_executor(self.pool, db.claim_lookalike_schedule, org_id, domain, current, lease)
+                if cadence:
+                    outcome = await self._scan_lookalikes(domain, org_id)
+                    await loop.run_in_executor(self.pool, db.finish_lookalike_schedule, org_id, domain,
+                                               cadence, lease, time.time() if now is None else now, outcome["error"])
+
+        await asyncio.gather(*(run(org_id, domain) for org_id, domain in targets))
 
     async def tick(self, now: float | None = None) -> list[dict]:
         """Run every enabled watch that is due across all orgs, oldest first, at most `concurrency` at a time."""
@@ -697,7 +749,9 @@ class Monitor:
             self.pool, db.spread_overdue, time.time(), min(STARTUP_SPREAD_SECONDS, self.interval), self.rand)
         while True:
             try:
+                await self.reverify_domains()
                 await self.tick()
+                await self.run_lookalike_schedules()
                 await self.run_suppliers()
                 await asyncio.get_running_loop().run_in_executor(
                     self.pool, lambda: run_schedule(deliver=live_transport()))

@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from fpdf import FPDF
 
-from app import db, leak_monitor
+from app import db
 from app.collector import offline_mode
 from app.lookalike import apply_marks, panel_counts
 from app.monitor import VERDICT_RANK
@@ -135,9 +135,6 @@ def collect_alerts(org_id: int, now: datetime) -> list[tuple[str, dict]]:
         elif kind in LOOKALIKE_EVENTS:
             alerts.append((f"drift:{event['id']}", {"type": "active_lookalike", "domain": event["domain"],
                                                    "candidate": (event["new_value"] or {}).get("ascii")}))
-    for notice in leak_monitor.notifications(org_id, since=since):
-        if notice["received_at"] <= end:
-            alerts.append((f"breach:{notice['id']}", {"type": leak_monitor.BREACH_EVENT, "domain": notice["domain"]}))
     day = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     start = timestamp(day - timedelta(days=1))
     today = timestamp(day)
@@ -192,10 +189,6 @@ def build_posture_pdf(org_id: int, cadence: str, start: str, end: str) -> bytes:
         if snapshot and not snapshot.get("offline"):
             counts = panel_counts(apply_marks(snapshot, db.lookalike_marks(domain, org_id=org_id)))
             line(f"{domain}: {counts['mail']} mail-ready and {counts['web']} web-address observations")
-    line("Breach notification summaries")
-    for item in leak_monitor.notifications(org_id, since=start):
-        if item["received_at"] < end:
-            line(f"{item['domain']}: {item['affected_accounts']} affected accounts (synthetic)")
     return bytes(pdf.output())
 
 

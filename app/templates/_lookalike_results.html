@@ -1,180 +1,152 @@
-{# Lookalike results fragment. Rendered inside /lookalike and returned alone by GET/POST /lookalike/results. #}
 {% set can_la = 'lookalike.manage' in (user_permissions or []) %}
+{% set can_export = 'report.export' in (user_permissions or []) %}
 <div id="la-results" class="la" data-domain="{{ la_domain or '' }}">
 {% if la_error %}
-  <div class="fs-error"><strong>Lookalike check unavailable:</strong> {{ la_error }}</div>
-{% elif la_domain and not la_result %}
-  <div class="la-start">
-    <p class="prose">No stored lookalike check for <span class="mono t1">{{ la_domain }}</span>. The check generates
-      look-alike domain names (typos, confusable letters, alternate TLDs) and checks each one in public DNS.
-      It takes 10 to 20 seconds.</p>
+<p class="fs-error" role="alert"><strong>Lookalike check unavailable.</strong> {{ la_error }}</p>
+{% endif %}
+{% if la_domain %}
+<section class="fs-panel la-settings"><div class="fs-panel-body">
+  <div class="la-controls">
+    {% if can_la %}<button type="button" class="fs-btn primary" data-la-run>Scan now</button>{% endif %}
     {% if can_la %}
-    <button type="button" class="fs-btn primary" data-la-run>Check lookalikes</button>
+    <form data-la-schedule class="la-controls">
+      <label for="la-cadence">Schedule</label>
+      <select id="la-cadence" name="cadence" class="fs-in">
+        {% if la_legacy_schedule %}<option selected disabled>Existing watch</option>{% endif %}
+        {% for value, label in [('off', 'Off'), ('daily', 'Daily'), ('weekly', 'Weekly')] %}
+        <option value="{{ value }}"{% if (la_schedule and la_schedule.cadence == value) or (not la_schedule and not la_legacy_schedule and value == 'off') %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button class="fs-btn" type="submit">Save schedule</button>
+    </form>
     {% else %}
-    <span class="cap-12">Running lookalike DNS checks requires <span class="mono">lookalike.manage</span>.</span>
+    <span>Schedule {{ la_schedule.cadence if la_schedule else ('follows the existing watch' if la_legacy_schedule else 'off') }}</span>
     {% endif %}
   </div>
-{% elif la_result %}
-  {% set r0 = la_result %}
-  <div class="la-meta">
-    <span>{{ r0.checked }} names checked{% if la_age %} · {{ la_age }}{% endif %}{% if r0.stored_at %} ({{ r0.stored_at|replace("T", " ")|replace("Z", " UTC") }}){% endif %}</span>
-    {% if r0.offline %}<span class="fs-badge neutral">Cached data captured {{ r0.cached_at or "earlier" }} · not a live check</span>{% endif %}
-    <span class="la-tools">
-      {% if can_la %}
-      <button type="button" class="fs-btn sm" data-la-run>Re-run</button>
-      {% endif %}
-      <button type="button" class="fs-btn sm" data-la-csv>Export CSV</button>
-    </span>
+  {% if la_offline %}<p class="la-state">Offline mode. Scan now uses a recorded snapshot.</p>{% endif %}
+  {% if la_next_run and not la_monitor_enabled %}<p class="la-state">Schedule saved. Background monitoring is disabled.</p>
+  {% elif la_next_run %}<p class="la-state">Next scheduled run <time>{{ la_next_run }}</time></p>
+  {% elif la_legacy_schedule %}<p class="la-state">The existing monitoring watch controls the schedule until you save a cadence here.</p>{% endif %}
+  {% if la_schedule and la_schedule.last_error %}<p class="la-state">Last scheduled scan unavailable. {{ la_schedule.last_error }}</p>{% endif %}
+</div></section>
+{% endif %}
+{% if la_result %}
+{% set scan = la_result %}
+<section class="fs-panel la-results-panel">
+  <div class="fs-panel-body">
+    <div class="la-result-heading">
+      <div><h2>Candidate results</h2>
+        <p class="la-state">
+          {% if scan.offline %}Cached snapshot{% if scan.cached_at %} · {{ scan.cached_at }}{% endif %}
+          {% elif scan.stored_at %}Stored scan · {{ scan.stored_at }}{% else %}Stored scan{% endif %}
+          · {{ la_view.rows|length }} of {{ la_view.total }} candidates
+        </p>
+      </div>
+      <div class="la-controls">
+        {% if can_export %}<a class="fs-btn" data-la-export href="/lookalike/export/csv?{{ la_export_query }}">Export CSV</a>
+        <a class="fs-btn" data-la-export href="/lookalike/export/pdf?{{ la_export_query }}">Export PDF</a>{% endif %}
+      </div>
+    </div>
+    {% if scan.discovery and scan.discovery.error %}<p class="la-state">{{ scan.discovery.error }}</p>{% endif %}
+    {% if scan.discovery and scan.discovery.ct_error %}<p class="la-state">{{ scan.discovery.ct_error|capitalize }}.</p>{% endif %}
+    {% if la_panel.check_failed %}<p class="la-state">{{ la_panel.check_failed }} DNS {{ 'check' if la_panel.check_failed == 1 else 'checks' }} unavailable.</p>{% endif %}
+    <form data-la-filter action="/lookalike" method="get" class="la-controls la-filters">
+      <input type="hidden" name="domain" value="{{ la_domain }}">
+      <label for="la-query">Find</label>
+      <input class="fs-in" type="search" id="la-query" name="q" placeholder="Candidate or technique" maxlength="100" value="{{ la_view.query }}">
+      <label for="la-category">Show</label>
+      <select class="fs-in" id="la-category" name="category">
+        {% for key, label in la_view.filters.items() %}<option value="{{ key }}"{% if key == la_view.category %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <input type="hidden" name="sort" value="{{ la_view.sort }}">
+      <input type="hidden" name="direction" value="{{ la_view.direction }}">
+      <button class="fs-btn" type="submit">Apply filters</button>
+    </form>
   </div>
-
-  <div class="fs-readouts la-counters">
-    <div class="fs-readout st-PARTIALLY_PROTECTED"><div class="k">Mail-ready</div><div class="v" data-la-count="mail">{{ la_panel.mail }}</div></div>
-    <div class="fs-readout st-MONITORED_ONLY"><div class="k">Website only</div><div class="v" data-la-count="web">{{ la_panel.web }}</div></div>
-    <div class="fs-readout"><div class="k">Defensive or yours</div><div class="v" data-la-count="yours">{{ la_panel.yours }}</div></div>
-    <div class="fs-readout st-ENFORCED"><div class="k">Locked down</div><div class="v" data-la-count="locked">{{ la_panel.locked }}</div></div>
-    <div class="fs-readout"><div class="k">Checked</div><div class="v" data-la-count="checked">{{ la_panel.checked }}</div></div>
-  </div>
-  {% if la_panel.check_failed %}
-  <div class="la-note">{{ la_panel.check_failed }} name{{ '' if la_panel.check_failed == 1 else 's' }} could not be checked (DNS did not answer).</div>
-  {% endif %}
-
-  <p class="la-lead">DMARC protects only <span class="mono">{{ r0.domain }}</span>. These names resemble it and exist in DNS.</p>
-
-  {% if r0.discovery and r0.discovery.error %}<p class="la-note">{{ r0.discovery.error }}</p>{% endif %}
-  {% if r0.discovery and r0.discovery.results %}
-  <details class="fs-details">
-    <summary>Passive discovery observations</summary>
-    {% set source_labels = {'certificate_transparency': 'Certificate Transparency', 'domain_activity': 'Domain activity'} %}
-    <ul>
-      {% for item in r0.discovery.results %}
-      <li>{{ item.domain }} · {{ item.detail }} ·
-        {% for source in item.sources %}{{ source_labels.get(source, source) }}{% if not loop.last %}, {% endif %}{% endfor %}
-        {% if item.web_available is sameas true %} · Website observed available{% elif item.web_available is sameas false %} · Website observed unavailable{% endif %}
-      </li>
-      {% endfor %}
-    </ul>
-  </details>
-  {% endif %}
-  {% if la_trend %}
-  <details class="fs-details">
-    <summary>Risk trends and activity</summary>
-    <p>Recent check totals use current ownership markings.</p>
-    <table class="fs-table">
-      <thead><tr><th>Checked at (UTC)</th><th>Mail-ready</th><th>Website only</th><th>Defensive or yours</th></tr></thead>
-      <tbody>{% for point in la_trend %}
-        <tr><td>{{ point.scanned_at }}{% if point.sample %} (cached or sample){% endif %}</td><td>{{ point.mail }}</td><td>{{ point.web }}</td><td>{{ point.yours }}</td></tr>
-      {% endfor %}</tbody>
-    </table>
-    {% if la_activity %}<ul>{% for event in la_activity %}<li>{{ event.detected_at }} · {{ event.description }}</li>{% endfor %}</ul>{% endif %}
-  </details>
-  {% endif %}
-
-  {% if not r0.results %}
-  <div class="fs-banner st-ENFORCED la-clean">
-    <div class="k">No lookalikes resolve</div>
-    <div class="prose t1">None of the {{ r0.checked }} lookalikes checked resolve today.</div>
-  </div>
-  {% endif %}
-
-  <div class="la-toolbar">
-    <input type="search" class="fs-in" data-la-search placeholder="Filter lookalike names..." aria-label="Filter lookalike names" style="width:210px;height:28px;margin-right:auto">
-    <label for="la-filter" class="t3">Show</label>
-    <select id="la-filter" class="fs-in" data-la-filter>
-      <option value="resolving">Resolving only ({{ r0.results|length }})</option>
-      <option value="all">All checked ({{ r0.checked }})</option>
-    </select>
-  </div>
-  <div class="fs-scroll">
+  {% if la_view.rows %}
+  <div class="fs-scroll la-scroll" tabindex="0" aria-label="Lookalike results">
     <table class="fs-table la-table">
-      <thead>
-        <tr><th>Name</th><th>Technique</th><th>MX</th><th>SPF</th><th>DMARC</th><th>Web</th><th>Status</th>
-            <th>Why</th><th>Actions</th></tr>
-      </thead>
+      <thead><tr>{% for key, label in la_view.columns %}
+        <th scope="col"{% if la_view.sort == key %} aria-sort="{{ 'ascending' if la_view.direction == 'asc' else 'descending' }}"{% endif %}>
+          <button type="button" class="la-sort" data-la-sort="{{ key }}">{{ label }}{% if la_view.sort == key %} <span aria-hidden="true">{{ '↑' if la_view.direction == 'asc' else '↓' }}</span>{% endif %}</button>
+        </th>
+      {% endfor %}</tr></thead>
       <tbody>
-      {% for r in r0.results %}
-        {% set real_mx = r.mx|selectattr("exchange")|list %}
-        {% set junk_mx = real_mx|selectattr("usable", "sameas", false)|list %}
-        <tr class="la-row la-b-{{ la_bucket(r) }}{% if r.mark %} la-marked{% endif %}" data-ascii="{{ r.ascii }}">
-          <td class="la-name"><span class="t1">{{ r.domain }}</span>
-            {% if r.ascii != r.domain %}<div class="la-puny">{{ r.ascii }}</div>{% endif %}</td>
-          <td><div class="t1 fs-sans">{{ la_technique.get(r.technique, r.technique) }}</div><div class="la-detail">{{ r.detail }}</div></td>
-          <td class="la-yn">{% if r.null_mx %}null{% elif real_mx|length > junk_mx|length %}yes{% elif junk_mx %}<span class="la-junk">unusable</span>
-            {% for h in junk_mx[:2] %}<div class="la-detail" title="{{ h.unusable_reason }}">{{ h.exchange }}</div>{% endfor %}{% else %}no{% endif %}</td>
-          <td class="la-yn">{% if r.spf_authorizes %}yes{% elif r.spf %}-all{% else %}no{% endif %}</td>
-          <td class="la-yn">{% if r.dmarc and r.dmarc.found %}p={{ r.dmarc.p or "?" }}{% else %}no{% endif %}</td>
-          <td class="la-yn">{{ "DNS address" if r.web else "No address observed" }}
-            {% if r.web_available is sameas true %}<div class="la-detail">Website observed available</div>
-            {% elif r.web_available is sameas false %}<div class="la-detail">Website observed unavailable</div>{% endif %}</td>
-          <td class="la-risk">
-            {% if r.risk == 'HIGH' %}
-            <span class="fs-tag solid st-PARTIALLY_PROTECTED">Review</span>
-            {% elif r.risk == 'MEDIUM' %}
-            <span class="fs-tag solid st-MONITORED_ONLY">Website only</span>
-            {% else %}
-            <span class="fs-tag solid st-ENFORCED">Locked down</span>
-            {% endif %}
-            {% if r.risk_unmarked and r.risk_unmarked != r.risk %}<s class="la-was" title="evidence classification before mark">{{ r.risk_unmarked }}</s>{% endif %}
-            {% if r.defensive %}<span class="fs-tag la-def">defensive</span>{% endif %}
-            {% if r.mark %}<span class="fs-tag la-mark">{{ "ours" if r.mark == "owned" else "known" }}</span>{% endif %}
-          </td>
-          <td class="la-why">{{ r.why }}{% if r.mark_note %}<div class="la-detail">note: {{ r.mark_note }}</div>{% endif %}
-            {% if la_variant_history is defined and la_variant_history.get(r.ascii) %}
-            <details>
-              <summary>Candidate history</summary>
-              <ul>
-                {% for point in la_variant_history[r.ascii] %}
-                <li>{{ point.scanned_at }}{% if point.sample %} (cached or sample){% endif %} · {{ point.status }}
-                  {% if point.risk %} · {{ point.risk|lower }} risk
-                    · MX {{ 'not checked' if point.mx is none else ('present' if point.mx else 'absent') }}
-                    · SPF {{ (point.spf or 'absent') if point.spf_observed else 'not checked' }}
-                    · DMARC {{ point.dmarc.record or 'absent' if point.dmarc and not point.dmarc.error else 'not checked' }}
-                    · Web {{ 'available' if point.web_available is sameas true else ('unavailable' if point.web_available is sameas false else 'not checked') }}
-                  {% endif %}
-                </li>
-                {% endfor %}
-              </ul>
-            </details>
-            {% endif %}
-          </td>
-          <td class="la-actions">
-            {% if can_la %}
-              {% if r.mark %}
-                <button type="button" class="fs-btn sm" data-la-mark="" data-ascii="{{ r.ascii }}">Unmark</button>
-              {% else %}
-                <button type="button" class="fs-btn sm" data-la-mark="owned" data-ascii="{{ r.ascii }}">Mark as ours</button>
-                <button type="button" class="fs-btn sm" data-la-mark="known" data-ascii="{{ r.ascii }}">Known</button>
-              {% endif %}
-            {% endif %}
-          </td>
-        </tr>
-      {% endfor %}
-      {% for r in r0.not_resolving or [] %}
-        <tr class="la-row la-nr" data-ascii="{{ r.ascii }}">
-          <td class="la-name"><span class="t2">{{ r.domain }}</span>
-            {% if r.ascii != r.domain %}<div class="la-puny">{{ r.ascii }}</div>{% endif %}</td>
-          <td><div class="t2 fs-sans">{{ la_technique.get(r.technique, r.technique) }}</div><div class="la-detail">{{ r.detail }}</div></td>
-          <td class="la-yn" colspan="4">-</td>
-          <td class="la-risk"><span class="t3">{{ "check failed" if r.status == "check_failed" else "does not resolve" }}</span></td>
-          <td class="la-why t3">{% if r.status == "check_failed" %}{{ r.error }}{% endif %}</td>
-          <td></td>
-        </tr>
+      {% for row in la_view.rows %}
+      <tr class="la-row{% if row.mark %} la-marked{% endif %}" data-ascii="{{ row.ascii }}">
+        <th scope="row"><button type="button" class="la-candidate" data-la-detail="{{ loop.index0 }}">{{ row.candidate }}</button>
+          {% if row.ascii != row.candidate %}<span class="la-detail">{{ row.ascii }}</span>{% endif %}
+        </th>
+        {% for key, _ in la_view.columns[1:] %}
+        <td>{% if key == 'risk' and row.risk in ('High', 'Medium', 'Low') %}<span class="la-risk-label la-risk-{{ row.risk|lower }}">{{ row.risk }}</span>
+          {% elif key == 'status' and row.mark %}<span class="fs-tag la-mark">{{ row.status }}</span>
+          {% elif key in ('first', 'changed') and 'T' in row[key] %}<time class="la-date" datetime="{{ row[key] }}"><span>{{ row[key].split('T', 1)[0] }}</span><span>{{ row[key].split('T', 1)[1] }}</span></time>
+          {% else %}{{ row[key] }}{% endif %}</td>
+        {% endfor %}
+      </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
-
-  {% if r0.counts.unresolved %}
-  <details class="fs-details la-unresolved">
-    <summary>{{ r0.counts.unresolved }} names did not resolve</summary>
-    <ol class="la-top">
-      {% for u in r0.unresolved_top %}
-      <li><span class="t1">{{ u.domain }}</span>{% if u.ascii != u.domain %} <span class="la-puny">{{ u.ascii }}</span>{% endif %}
-        <span class="la-detail">{{ la_technique.get(u.technique, u.technique) }} · {{ u.detail }}</span></li>
-      {% endfor %}
-    </ol>
-  </details>
+  {% else %}
+  <div class="fs-panel-body la-state">{{ 'No candidates match these filters. Change the search or filter to see more results.' if la_view.total else 'This scan contains no candidate rows.' }}</div>
   {% endif %}
+</section>
 
-  <script type="application/json" id="la-data">{{ r0|tojson }}</script>
+<dialog class="la-drawer" data-la-drawer aria-labelledby="la-drawer-title">
+  <header><h2 id="la-drawer-title">Candidate evidence</h2><form method="dialog"><button class="fs-btn">Close</button></form></header>
+  <div data-la-drawer-body></div>
+</dialog>
+{% for row in la_view.rows %}
+{% set r = row.evidence %}
+<template data-la-evidence="{{ loop.index0 }}">
+  <h3>{{ row.candidate }}</h3>
+  <p>{{ row.technique }} · {{ row.status }}{% if r.detail %} · {{ r.detail }}{% endif %}</p>
+  {% if r.defensive %}<p>Defensive indicators observed.</p>{% endif %}
+  {% if r.risk_unmarked and r.risk_unmarked != r.risk %}<p>Risk before disposition or defensive adjustment: {{ r.risk_unmarked|lower }}.</p>{% endif %}
+  {% if r.why %}<p>{{ r.why }}</p>{% endif %}
+  {% if r.error %}<p class="fs-error">{{ r.error }}</p>{% endif %}
+  {% if r.mark_note %}<p>{{ r.mark_note }}</p>{% endif %}
+  <h3>DNS evidence</h3>
+  <dl class="la-evidence">
+    {% for label, field in [('A', 'a'), ('AAAA', 'aaaa'), ('NS', 'ns')] %}
+    <dt>{{ label }}</dt><dd>{{ r[field]|join(', ') if r[field] else ('None observed' if label in r.dns_observed|default([], true) else 'Not checked') }}</dd>
+    {% endfor %}
+    <dt>MX</dt><dd>{% if r.mx %}{% for host in r.mx %}<div>{{ host.exchange or 'Null MX' }}{% if host.usable is sameas false and host.unusable_reason %} (unusable: {{ host.unusable_reason }}){% endif %}</div>{% endfor %}{% else %}{{ row.mx }}{% endif %}</dd>
+    <dt>SPF</dt><dd>{{ r.spf or ('None observed' if r.spf_observed else 'Not checked') }}</dd>
+    <dt>DMARC</dt><dd>{{ r.dmarc.record or 'None observed' if r.dmarc and not r.dmarc.error else 'Not checked' }}</dd>
+    <dt>DKIM</dt><dd>{% if r.dkim and r.dkim.found %}{% for entry in r.dkim.found %}<div>{{ entry.selector }} · {{ entry.record }}</div>{% endfor %}{% else %}{{ 'No key observed at checked selectors' if r.dkim and not r.dkim.error and not r.dkim.dns_errors else 'Not checked or unavailable' }}{% endif %}</dd>
+    <dt>Website</dt><dd>{{ row.web }}</dd>
+  </dl>
+  <h3>Certificate Transparency</h3>
+  {% if r.certificates %}<ul>{% for cert in r.certificates %}
+    <li>{{ '*.' if cert.wildcard else '' }}{{ cert.name }}{% if cert.id %} · entry {{ cert.id }}{% endif %}{% if cert.issuer_name %} · {{ cert.issuer_name }}{% endif %}
+      {% if cert.entry_timestamp %}<div>Logged {{ cert.entry_timestamp }}</div>{% endif %}
+      {% if cert.not_before or cert.not_after %}<div>Validity {{ cert.not_before or 'not recorded' }} to {{ cert.not_after or 'not recorded' }}</div>{% endif %}</li>
+  {% endfor %}</ul>{% else %}<p>No certificate observation stored.</p>{% endif %}
+  <h3>Candidate history</h3>
+  {% if la_variant_history.get(row.ascii) %}<ol>{% for point in la_variant_history[row.ascii] %}
+    <li>{{ point.scanned_at }} UTC · {{ point.status }}{% if point.sample %} · cached or sample{% endif %}
+      {% if point.risk %} · {{ point.risk|lower }} risk{% endif %}
+      {% if point.mx is not none and point.mx is defined %} · MX {{ 'present' if point.mx else 'absent' }}{% endif %}
+      {% if point.spf_observed %} · SPF {{ point.spf or 'absent' }}{% endif %}
+      {% if point.dmarc and not point.dmarc.error %} · DMARC {{ point.dmarc.record or 'absent' }}{% endif %}
+    </li>
+  {% endfor %}</ol>{% else %}<p>No history stored for this candidate.</p>{% endif %}
+  {% if can_la %}
+  <div class="la-controls">
+    {% if row.mark %}<button type="button" class="fs-btn" data-la-mark="" data-ascii="{{ row.ascii }}">Unmark</button>
+    {% else %}{% for key, label in [('owned', 'Mark as ours'), ('known', 'Known'), ('ignore', 'Ignore')] %}
+    <button type="button" class="fs-btn" data-la-mark="{{ key }}" data-ascii="{{ row.ascii }}">{{ label }}</button>
+    {% endfor %}{% endif %}
+  </div>
+  {% endif %}
+</template>
+{% endfor %}
+{% elif la_domain and not la_error %}
+<section class="fs-panel"><div class="fs-panel-body la-state">
+  No stored scan for <strong>{{ la_domain }}</strong>.
+  {{ 'Choose Scan now or set a schedule to collect evidence.' if can_la else 'An owner or security engineer can start a scan.' }}
+</div></section>
 {% endif %}
 </div>

@@ -1,5 +1,5 @@
 {# Shared Option B shell: grouped IOCtopus-style sidebar + Splunk workspace top bar + cached-data banner.
-   Variables: `active` ('overview'|'domains'|'senders'|'monitoring'|'reports'|'how'|'settings'|'email-analysis'|'inbox-triage'|'attachments'|'credential-leaks'|'integrations'),
+   Variables: `active` ('overview'|'domains'|'senders'|'monitoring'|'reports'|'how'|'settings'|'email-analysis'|'inbox-triage'|'attachments'|'integrations'),
    `crumb`, optional `crumb_href`, optional `crumb_sub`, optional `active_domain`. #}
 {% set nc = nav_counts or {} %}
 {% set uperms = user_permissions or [] %}
@@ -112,15 +112,9 @@
     </nav>
     {% endif %}
 
-    {% if 'leak.view' in uperms or 'integration.manage' in uperms or 'report.view' in uperms %}
+    {% if 'integration.manage' in uperms or 'report.view' in uperms %}
     <nav class="fs-sb-group" aria-label="Brand protection">
       <div class="fs-sb-head">Brand protection</div>
-      {% if 'leak.view' in uperms %}
-      <a href="/credential-leaks" class="fs-nav-item{{ ' on' if active == 'credential-leaks' }}">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
-        <span class="fs-nav-lbl">Credential leaks</span>
-      </a>
-      {% endif %}
       {% if 'integration.manage' in uperms %}
       <a href="/integrations" class="fs-nav-item{{ ' on' if active == 'integrations' }}">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/></svg>

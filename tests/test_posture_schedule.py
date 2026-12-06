@@ -38,9 +38,6 @@ def test_periods_alert_rules_and_at_most_once_delivery(orgs, monkeypatch):
         return 6 if org_id == org and end.startswith("2026-12-07") else 2
 
     monkeypatch.setattr(db, "phishing_case_count", counts)
-    mock_notice = {"id": 1, "domain": "northwind.example", "received_at": ts, "affected_accounts": 3}
-    monkeypatch.setattr(posture_schedule.leak_monitor, "notifications",
-                        lambda org_id, **kwargs: [mock_notice] if org_id == org else [])
     delivered = []
 
     def transport(org_id, channel, message):
@@ -50,15 +47,15 @@ def test_periods_alert_rules_and_at_most_once_delivery(orgs, monkeypatch):
 
     for _ in range(2):
         posture_schedule.run_schedule(clock=lambda: NOW, deliver=transport)
-    assert len(delivered) == 8
+    assert len(delivered) == 6
     assert {entry[0] for entry in delivered} == {org}
-    assert {entry[2] for entry in delivered} == {"verdict_regression", "active_lookalike", "phishing_spike", "breach_notification"}
+    assert {entry[2] for entry in delivered} == {"verdict_regression", "active_lookalike", "phishing_spike"}
     reports = db.list_posture_pdfs(org)
     assert {report["cadence"] for report in reports} == {"weekly", "monthly"}
     assert all(db.get_posture_pdf(org, report["id"]).startswith(b"%PDF-") for report in reports)
     assert db.list_posture_pdfs(other) == []
     rows = db.list_audit_log(org, action="integration.outcome")
-    assert len(rows) == 8
+    assert len(rows) == 6
 
 
 def test_opt_in_posture_pdf_delivery_is_deduplicated(orgs):
@@ -95,22 +92,37 @@ def test_periodic_pdf_idor_and_channel_permission(orgs, role, export):
             token, csrf, _ = auth.create_session(user["id"])
             client.cookies.set(auth.AUTH_COOKIE_NAME, token)
             client.headers["X-CSRF-Token"] = csrf
-            assert (await client.get("/reports/periodic")).status_code == 200
+            legacy_report = await client.get("/reports/periodic")
+            assert legacy_report.status_code == 307 and legacy_report.headers["location"] == "/reports?tab=periodic"
+            report_page = await client.get("/reports?tab=periodic")
+            assert report_page.status_code == 200 and f"/reports/periodic/{pdf_id}.pdf" not in report_page.text
+            assert ('name="weekly"' in report_page.text) == (role == "org_owner")
             assert (await client.get(f"/reports/periodic/{pdf_id}.pdf")).status_code == (404 if export else 403)
             status = 200 if role == "org_owner" else 403
-            assert (await client.get("/integrations")).status_code == status
+            legacy_integration = await client.get("/integrations")
+            assert legacy_integration.status_code == (307 if status == 200 else 403)
+            if status == 200:
+                assert legacy_integration.headers["location"] == "/team?tab=integrations"
+            channel_page = await client.get("/team?tab=integrations")
+            assert channel_page.status_code == status
+            if status == 200:
+                assert 'name="telegram"' in channel_page.text and 'name="weekly"' not in channel_page.text
             settings = dict(telegram=False, webhook=True, weekly=False, monthly=False)
             assert (await client.put("/api/integrations", json=settings)).status_code == status
+            assert (await client.patch("/api/integrations", json={"weekly": True})).status_code == status
             response = await client.post("/api/integrations/test/webhook")
             assert response.status_code == status
             if status == 200:
                 assert response.json() == {"outcome": "not_checked"}
-                assert db.save_integration_options(other, {**settings, "weekly": True})
+                assert db.integration_options(other)["webhook"] and db.integration_options(other)["weekly"]
+                assert (await client.patch("/api/integrations", json={"weekly": "yes"})).status_code == 400
                 posture_schedule.run_schedule(clock=lambda: NOW)
                 own_report = db.list_posture_pdfs(other)[0]["id"]
                 own_download = await client.get(f"/reports/periodic/{own_report}.pdf")
                 assert own_download.status_code == 200
                 assert own_download.content.startswith(b"%PDF-")
+                assert len(db.list_audit_log(other, action="integration.configure")) == 2
+                assert len(db.list_audit_log(other, action="posture.download")) == 1
             assert db.integration_options(org)["telegram"] is True
 
     asyncio.run(exercise())

@@ -41,6 +41,28 @@ class _AuditPDF(FPDF):
         self.ln(2)
 
 
+def build_lookalike_pdf(domain: str, source: str, columns: list[str], rows: list[list[str]]) -> bytes:
+    pdf = FPDF()
+    pdf.core_fonts_encoding = "cp1252"
+    pdf.set_title("FailSafe Lookalike Domains")
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.multi_cell(0, 9, _portable(f"Lookalike domains: {domain}"), new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "", 10)
+    pdf.multi_cell(0, 6, _portable(f"{source}\n{len(rows)} matching candidates"), new_x="LMARGIN", new_y="NEXT")
+    for row in rows:
+        if pdf.will_page_break(36):
+            pdf.add_page()
+        pdf.ln(2)
+        pdf.set_font("Helvetica", "B", 11)
+        pdf.multi_cell(0, 6, _portable(row[0]), new_x="LMARGIN", new_y="NEXT")
+        pdf.set_font("Helvetica", "", 9)
+        for start, end in ((1, 4), (4, 8), (8, len(columns))):
+            line = "  |  ".join(f"{label}: {value}" for label, value in zip(columns[start:end], row[start:end]))
+            pdf.multi_cell(0, 5, _portable(line), new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())
+
+
 def build_pdf(verdict: dict, roadmap: dict, start: date, inventory: dict | None = None) -> bytes:
     pdf = _AuditPDF()
     pdf.core_fonts_encoding = "cp1252"

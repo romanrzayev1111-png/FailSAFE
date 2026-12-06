@@ -32,6 +32,8 @@ Every scan is saved to SQLite (app/db.py). FAILSAFE_OFFLINE=1 serves cached DNS 
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
 import json
 import logging
 import os
@@ -41,7 +43,7 @@ import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -50,7 +52,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, db, holdqueue, leak_monitor, posture_schedule, rbac, smtp_demo
+from app import auth, db, holdqueue, posture_schedule, rbac, smtp_demo
 from app import collector as _collector_mod
 from app.automation import ai as auto_ai
 from app.automation import attachment as auto_attachment
@@ -73,6 +75,7 @@ from app.lookalike import apply_marks as apply_lookalike_marks
 from app.lookalike import bucket as lookalike_bucket
 from app.lookalike import panel_counts as lookalike_panel_counts
 from app.lookalike import scan as lookalike_scan
+from app.lookalike_view import results_view
 from app.monitor import (
     ALLOWED_INTERVALS,
     SUPPLIER_RISK,
@@ -85,7 +88,7 @@ from app.monitor import (
     posture_report,
     supplier_interval,
 )
-from app.pdf_report import build_pdf
+from app.pdf_report import build_lookalike_pdf, build_pdf
 from app.reputation import RATING_LABELS as REPUTATION_LABELS
 from app.reputation import assess_reputation
 from app.roadmap import build_roadmap, dated_roadmap, executive_summary, inventory_matches
@@ -1384,18 +1387,19 @@ async def api_lookalike(request: Request):
     domain, _raw, bad = await _json_domain(request, "check")
     if bad:
         return bad
-    if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, domain):
+    org = organizational_domain(domain)
+    if not await run_in_threadpool(db.is_verified_org_domain, org_id, org):
         return JSONResponse(
             {"error": f"'{domain}' is not a verified domain in your organisation."},
             status_code=403,
         )
-    org = organizational_domain(domain)
-    result = await run_in_threadpool(lookalike_scan, domain)
+    result = await run_in_threadpool(lookalike_scan, org)
     if result["error"]:
         return JSONResponse(result, status_code=404 if result.get("offline") else 502)
-    saved = await run_in_threadpool(db.save_lookalike_scan, org, result, org_id=org_id)
-    if not saved:
-        return JSONResponse({"error": "could not save lookalike check"}, status_code=500)
+    try:
+        await run_in_threadpool(db.save_lookalike_observation, org, result, org_id=org_id)
+    except PermissionError:
+        return JSONResponse({"error": "lookalike scan requires a verified organizational domain"}, status_code=403)
     await _audit(request, "lookalike.scan", target_type="domain", target_id=org)
     return await _with_marks(org, result, org_id=org_id)
 
@@ -1409,13 +1413,13 @@ async def api_lookalike_latest(domain: str, request: Request):
     name, err = _domain_input(domain, "show")
     if err:
         return JSONResponse({"error": err}, status_code=400)
-    dstate = await run_in_threadpool(_domain_access_state, org_id, name)
+    org = organizational_domain(name)
+    dstate = await run_in_threadpool(_domain_access_state, org_id, org)
     if dstate != "verified":
         return JSONResponse(
             {"error": f"{name} is not a verified domain in your organisation"},
             status_code=404 if dstate == "not_in_org" else 403,
         )
-    org = organizational_domain(name)
     stored = await run_in_threadpool(lambda: db.latest_lookalike_scan(org, org_id=org_id))
     if not stored:
         return JSONResponse({"domain": org, "error": f"no lookalike scan stored for {org}; POST /api/lookalike first"},
@@ -1455,7 +1459,7 @@ async def api_lookalike_mark(request: Request):
         return JSONResponse({"error": f"'{org}' is not a verified domain in your organisation."}, status_code=403)
     mark = body.get("mark")
     if mark not in LOOKALIKE_MARKS:
-        return JSONResponse({"error": "mark must be 'owned' or 'known'"}, status_code=400)
+        return JSONResponse({"error": "mark must be 'owned', 'known' or 'ignore'"}, status_code=400)
     note = body.get("note")
     if note is not None and not isinstance(note, str):
         return JSONResponse({"error": "note must be text"}, status_code=400)
@@ -1484,7 +1488,7 @@ def _age(stored_at: str | None) -> str | None:
     return "just now"
 
 
-async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1) -> tuple[dict, int]:
+async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1, params=None) -> tuple[dict, int]:
     """Context for templates/_lookalike_results.html: the stored scan (or a fresh run) with marks applied."""
     ctx = {"la_domain": None, "la_result": None, "la_error": None, "la_panel": None, "la_age": None}
     if not domain.strip():
@@ -1493,27 +1497,39 @@ async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1) -> 
     if err:
         ctx["la_error"] = err
         return ctx, 400
-    dstate = await run_in_threadpool(_domain_access_state, org_id, name)
+    org = organizational_domain(name)
+    dstate = await run_in_threadpool(_domain_access_state, org_id, org)
     if dstate != "verified":
         ctx["la_error"] = f"{name} is not a verified domain in your organisation."
         return ctx, (403 if run or dstate != "not_in_org" else 404)
-    org = organizational_domain(name)
     ctx["la_domain"] = org
+    schedule = await run_in_threadpool(db.lookalike_schedule, org_id, org)
+    watch = await run_in_threadpool(lambda: db.get_watch(org, org_id=org_id)) if schedule is None else None
+    ctx.update(la_schedule=schedule, la_next_run=_iso_ts(schedule["next_run_at"]) if schedule else None,
+               la_legacy_schedule=bool(watch and watch["enabled"] and watch["lookalikes_enabled"]),
+               la_offline=offline_mode(), la_monitor_enabled=monitor_enabled())
     status = 200
     if run:
-        result = await run_in_threadpool(lookalike_scan, name)
+        result = await run_in_threadpool(lookalike_scan, org)
         if result["error"]:
             ctx["la_error"] = result["error"]
             return ctx, 404 if result.get("offline") else 502
-        saved = await run_in_threadpool(db.save_lookalike_scan, org, result, org_id=org_id)
-        if not saved:
-            ctx["la_error"] = "could not save lookalike check"
-            return ctx, 500
+        try:
+            await run_in_threadpool(db.save_lookalike_observation, org, result, org_id=org_id)
+        except PermissionError:
+            ctx["la_error"] = "lookalike scan requires a verified organizational domain"
+            return ctx, 403
     stored = await run_in_threadpool(lambda: db.latest_lookalike_scan(org, org_id=org_id))
     if stored:
-        result = await _with_marks(org, stored, org_id=org_id)
+        marks = await run_in_threadpool(lambda: db.lookalike_marks(org, org_id=org_id))
+        result = apply_lookalike_marks(stored, marks)
         ctx.update(la_result=result, la_panel=lookalike_panel_counts(result), la_age=_age(stored.get("stored_at")))
-        candidates = frozenset(row["ascii"] for row in result.get("results", []))
+        view = _lookalike_view(result, marks, params)
+        ctx["la_view"] = view
+        ctx["la_export_query"] = urlencode({"domain": org, "q": view["query"], "category": view["category"],
+                                             "sort": view["sort"], "direction": view["direction"],
+                                             "revision": view["revision"]})
+        candidates = frozenset(row["ascii"] for row in view["rows"])
         trend = await run_in_threadpool(db.lookalike_trend, org, org_id=org_id, candidates=candidates)
         ctx["la_trend"] = trend
         ctx["la_variant_history"] = {candidate: [] for candidate in candidates}
@@ -1522,9 +1538,15 @@ async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1) -> 
                 ctx["la_variant_history"][candidate].append({
                     "scanned_at": point["scanned_at"], "sample": point["sample"], **observation,
                 })
-        events = await run_in_threadpool(db.list_events, domain=name, org_id=org_id)
+        events = await run_in_threadpool(db.list_events, domain=org, org_id=org_id)
         ctx["la_activity"] = [event for event in events if event["type"].startswith("LOOKALIKE_")][:20]
     return ctx, status
+
+
+def _lookalike_view(result, marks, params):
+    params = params or {}
+    return results_view(result, marks, query=params.get("q", ""), category=params.get("category", "all"),
+                        sort=params.get("sort", "risk"), direction=params.get("direction", "asc"))
 
 
 @app.get("/lookalike", response_class=HTMLResponse)
@@ -1533,15 +1555,11 @@ async def lookalike_page(request: Request, domain: str = "", embed: str = ""):
     if denied:
         return denied
     org_id, _, _ = _actor(request)
-    ctx, status = await _lookalike_ctx(domain, org_id=org_id)
+    ctx, status = await _lookalike_ctx(domain, org_id=org_id, params=request.query_params)
     if embed != "1":
         domains = await run_in_threadpool(db.list_org_domains, org_id)
-        watches = await run_in_threadpool(db.list_watches, org_id=org_id)
-        watched = {row["domain"] for row in watches if row["enabled"] and row["lookalikes_enabled"]}
-        ctx["brand_domains"] = [
-            {"name": row["name"], "watched": row["name"] in watched}
-            for row in domains if row["status"] == "verified"
-        ]
+        ctx["brand_domains"] = [row["name"] for row in domains
+                                if row["status"] == "verified" and organizational_domain(row["name"]) == row["name"]]
     return _page(
         request, "lookalike.html",
         {**ctx, "input": domain.strip()[:MAX_DOMAIN_INPUT], "embed": embed == "1"},
@@ -1555,7 +1573,7 @@ async def lookalike_results(request: Request, domain: str = ""):
     if denied:
         return denied
     org_id, _, _ = _actor(request)
-    ctx, status = await _lookalike_ctx(domain, org_id=org_id)
+    ctx, status = await _lookalike_ctx(domain, org_id=org_id, params=request.query_params)
     return _page(request, "_lookalike_results.html", ctx, status_code=status)
 
 
@@ -1566,10 +1584,75 @@ async def lookalike_run(request: Request, domain: str = ""):
     if denied:
         return denied
     org_id, _, _ = _actor(request)
-    ctx, status = await _lookalike_ctx(domain, run=True, org_id=org_id)
+    ctx, status = await _lookalike_ctx(domain, run=True, org_id=org_id, params=request.query_params)
     if status == 200 and ctx.get("la_domain"):
         await _audit(request, "lookalike.scan", target_type="domain", target_id=ctx["la_domain"])
     return _page(request, "_lookalike_results.html", ctx, status_code=status)
+
+
+@app.put("/api/lookalike/schedules/{domain}")
+async def save_lookalike_schedule(request: Request, domain: str):
+    denied = await _require_perm(request, "lookalike.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    name, err = _domain_input(domain, "schedule")
+    if err or name != organizational_domain(name):
+        return JSONResponse({"error": "Select a verified organizational domain."}, status_code=400)
+    if not await run_in_threadpool(db.is_verified_org_domain, org_id, name):
+        return JSONResponse({"error": "Verified domain not found."}, status_code=404)
+    try:
+        body = await request.json()
+    except (ValueError, UnicodeError):
+        body = None
+    cadence = body.get("cadence") if isinstance(body, dict) else None
+    if cadence not in ("off", "daily", "weekly"):
+        return JSONResponse({"error": "Choose Off, Daily or Weekly."}, status_code=400)
+    if not await run_in_threadpool(db.set_lookalike_schedule, org_id, name, cadence, time.time()):
+        return JSONResponse({"error": "Schedule could not be saved."}, status_code=500)
+    await _audit(request, "lookalike.schedule", target_type="domain", target_id=name, detail={"cadence": cadence})
+    return {"cadence": cadence}
+
+
+@app.get("/lookalike/export/{format}")
+async def export_lookalike(request: Request, format: str, domain: str = "", revision: str = ""):
+    if format not in ("csv", "pdf"):
+        return JSONResponse({"error": "Export format not found."}, status_code=404)
+    for permission in ("domain.view", "report.export"):      # CSV and PDF carry the same data: same permission
+        denied = await _require_perm(request, permission)
+        if denied:
+            return denied
+    org_id, _, _ = _actor(request)
+    name, err = _domain_input(domain, "export")
+    if err or not await run_in_threadpool(db.is_verified_org_domain, org_id, name):
+        return JSONResponse({"error": "Verified domain not found."}, status_code=404)
+    stored = await run_in_threadpool(lambda: db.latest_lookalike_scan(name, org_id=org_id))
+    if not stored:
+        return JSONResponse({"error": "No stored scan to export."}, status_code=404)
+    marks = await run_in_threadpool(lambda: db.lookalike_marks(name, org_id=org_id))
+    view = _lookalike_view(apply_lookalike_marks(stored, marks), marks, request.query_params)
+    if revision != view["revision"]:
+        return JSONResponse({"error": "The stored view changed. Refresh the results before exporting."}, status_code=409)
+    columns = [label for _, label in view["columns"]]
+    source = ("Cached observation " + (stored.get("cached_at") or "(capture time not recorded)")
+              if stored.get("offline") else "Stored scan " + (stored.get("stored_at") or "(time not recorded)"))
+    if format == "pdf":
+        content = await run_in_threadpool(build_lookalike_pdf, name, source, columns, view["values"])
+        media_type = "application/pdf"
+    else:
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(columns)
+        for row in view["values"]:
+            writer.writerow(["'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value for value in row])
+        content = output.getvalue().encode("utf-8-sig")
+        media_type = "text/csv"
+    await _audit(request, "lookalike.export", target_type="domain", target_id=name,
+                 detail={"format": format, "rows": len(view["rows"])})
+    return Response(content, media_type=media_type, headers={
+        "Content-Disposition": f'attachment; filename="failsafe-lookalikes-{name}.{format}"',
+        "Cache-Control": "no-store",
+    })
 
 
 @app.delete("/api/lookalike/mark")
@@ -1941,6 +2024,13 @@ async def settings_page(request: Request, first_login: str = "", saved: str = ""
 @app.get("/team", response_class=HTMLResponse)
 async def team_page(request: Request, tab: str = ""):
     """Team & access: organisation, users, roles and activity log (the admin half of the old Settings page)."""
+    if tab == "integrations":
+        denied = await _require_perm(request, "integration.manage")
+        if denied:
+            return denied
+        org_id, _, _ = _actor(request)
+        options = await run_in_threadpool(db.integration_options, org_id)
+        return _page(request, "integrations.html", {"options": options})
     _, _, perms = _actor(request)
     if tab not in {"org", "users", "roles", "audit"}:
         tab = next((t for t, p in (("users", "user.manage"), ("roles", "role.manage"), ("audit", "audit.view"))
@@ -1991,21 +2081,6 @@ async def settings_audit_page(request: Request):
 PLANNED_NOW_AUTOMATION = ("email-analysis", "inbox-triage", "phishing", "attachments", "automation")
 
 PLANNED_PAGES: dict[str, dict] = {
-    "credential-leaks": {
-        "title": "Credential leak monitoring",
-        "summary": (
-            "Track exposed addresses and domain-scoped credential breach notifications relevant to your "
-            "monitored domains. Imported breach feeds will be matched locally so domain names and employee "
-            "addresses are not sent to external third parties."
-        ),
-        "capabilities": [
-            "Import sanitized domain breach notifications and match affected accounts locally.",
-            "Correlate exposed corporate addresses with high-priority domain spoofing posture.",
-            "Track remediation acknowledgment per breach dataset in the local database.",
-            "Respect FAILSAFE_OFFLINE=1 with zero external API queries.",
-        ],
-        "note": "Scheduled for a future milestone — not active in this build.",
-    },
     "integrations": {
         "title": "Integrations",
         "summary": (
@@ -2542,11 +2617,17 @@ async def monitoring_page(request: Request):
 
 
 @app.get("/reports", response_class=HTMLResponse)
-async def reports_hub(request: Request, domain: str = "", inventory: str = "any"):
+async def reports_hub(request: Request, domain: str = "", inventory: str = "any", tab: str = ""):
     denied = await _require_perm(request, "report.view")
     if denied:
         return denied
     org_id, _, _ = _actor(request)
+    if tab == "periodic":
+        _, _, permissions = _actor(request)
+        reports = await run_in_threadpool(db.list_posture_pdfs, org_id)
+        options = (await run_in_threadpool(db.integration_options, org_id)
+                   if "integration.manage" in permissions else None)
+        return _page(request, "periodic_reports.html", {"reports": reports, "options": options})
     chosen = (domain or "").strip()
     if not chosen:
         doms = await run_in_threadpool(lambda: db.portfolio(200, org_id=org_id, verified_only=True))
@@ -2581,12 +2662,11 @@ async def integrations_page(request: Request):
     denied = await _require_perm(request, "integration.manage")
     if denied:
         return denied
-    org_id, _, _ = _actor(request)
-    options = await run_in_threadpool(db.integration_options, org_id)
-    return _page(request, "integrations.html", {"options": options})
+    return RedirectResponse("/team?tab=integrations", status_code=307)
 
 
 @app.put("/api/integrations")
+@app.patch("/api/integrations")
 async def save_integrations(request: Request):
     denied = await _require_perm(request, "integration.manage")
     if denied:
@@ -2596,12 +2676,15 @@ async def save_integrations(request: Request):
         options = await request.json()
     except (ValueError, UnicodeError):
         options = None
-    keys = {*posture_schedule.CHANNELS, *posture_schedule.CADENCES}
-    if not isinstance(options, dict) or not keys <= options.keys() <= keys | {"report_delivery"} or any(
-        type(value) is not bool for value in options.values()
-    ):
+    required = {*posture_schedule.CHANNELS, *posture_schedule.CADENCES}
+    allowed = required | {"report_delivery"}
+    partial = request.method == "PATCH"
+    if (not isinstance(options, dict) or not options or not options.keys() <= allowed
+            or (not partial and not required <= options.keys())
+            or any(type(value) is not bool for value in options.values())):
         return JSONResponse({"error": "send valid integration options as booleans"}, status_code=400)
-    if not await run_in_threadpool(db.save_integration_options, org_id, options):
+    save = db.patch_integration_options if partial else db.save_integration_options
+    if not await run_in_threadpool(save, org_id, options):
         return JSONResponse({"error": "settings could not be saved"}, status_code=500)
     await _audit(request, "integration.configure", target_type="integration", detail=options)
     return options
@@ -2629,9 +2712,7 @@ async def periodic_reports_page(request: Request):
     denied = await _require_perm(request, "report.view")
     if denied:
         return denied
-    org_id, _, _ = _actor(request)
-    reports = await run_in_threadpool(db.list_posture_pdfs, org_id)
-    return _page(request, "periodic_reports.html", {"reports": reports})
+    return RedirectResponse("/reports?tab=periodic", status_code=307)
 
 
 @app.get("/reports/periodic/{report_id}.pdf")
@@ -2646,47 +2727,6 @@ async def download_periodic_report(request: Request, report_id: int):
         return JSONResponse({"error": "report not found"}, status_code=404)
     await _audit(request, "posture.download", target_type="posture_pdf", target_id=str(report_id))
     return Response(report, media_type="application/pdf", headers={"Content-Disposition": 'attachment; filename="failsafe-posture.pdf"'})
-
-
-@app.get("/credential-leaks", response_class=HTMLResponse)
-async def credential_leaks_page(request: Request):
-    denied = await _require_perm(request, "leak.view")
-    if denied:
-        return denied
-    org_id, _, _ = _actor(request)
-    notices = await run_in_threadpool(leak_monitor.notifications, org_id)
-    await _audit(request, "leak.view", target_type="breach_notification")
-    return _page(request, "credential_leaks.html", {"notices": notices, "leak_enabled": leak_monitor.enabled()})
-
-
-@app.get("/api/credential-leaks/{notification_id}")
-async def credential_leak_detail(request: Request, notification_id: int):
-    denied = await _require_perm(request, "leak.view")
-    if denied:
-        return denied
-    org_id, _, _ = _actor(request)
-    rows = await run_in_threadpool(leak_monitor.notifications, org_id, notification_id=notification_id)
-    if not rows:
-        return JSONResponse({"error": "notification not found"}, status_code=404)
-    await _audit(request, "leak.view", target_type="breach_notification", target_id=str(notification_id))
-    return rows[0]
-
-
-@app.post("/api/credential-leaks/sample")
-async def credential_leaks_sample(request: Request, domain: str):
-    for permission in ("leak.view", "settings.manage"):
-        denied = await _require_perm(request, permission)
-        if denied:
-            return denied
-    if not leak_monitor.enabled():
-        return JSONResponse({"error": "credential leak monitoring is disabled"}, status_code=409)
-    org_id, _, _ = _actor(request)
-    if not await run_in_threadpool(db.is_verified_org_domain, org_id, domain):
-        return JSONResponse({"error": "verified domain not found"}, status_code=404)
-    result = await run_in_threadpool(leak_monitor.import_sample, org_id, domain)
-    await _audit(request, "leak.sample_import", target_type="domain", target_id=domain,
-                 detail={"imported": result["imported"], "failed": bool(result["error"])})
-    return JSONResponse(result, status_code=422 if result["error"] else 200)
 
 
 @app.get("/planned/{slug}", response_class=HTMLResponse)
@@ -4547,9 +4587,14 @@ async def api_org_domains_verify(domain: str, request: Request):
         # Run initial baseline posture scan once ownership is proven
         await _scan_and_save(norm, org_id=org_id)
         return {"verified": True, "domain": _format_org_domain(updated, show_token=True), "error": None}
+    status = dom_row["status"]
+    if res.get("definitive_missing"):
+        status = "verification_lost" if status in {"verified", "verification_lost"} else "failed"
     updated = await run_in_threadpool(
-        lambda: db.set_domain_verification(org_id, norm, status="failed", error=res.get("error"))
+        lambda: db.set_domain_verification(org_id, norm, status=status, error=res.get("error"))
     )
+    if status == "verification_lost":
+        await run_in_threadpool(lambda: db.update_watch(norm, org_id=org_id, enabled=False))
     await _audit(
         request, "domain.verify.failure", target_type="domain", target_id=norm,
         detail={"reason": res.get("error")},

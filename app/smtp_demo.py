@@ -12,7 +12,7 @@ from hmac import compare_digest
 
 from aiosmtpd.smtp import SMTP
 
-from app.collector import get_txt, normalize_domain
+from app.collector import get_live_txt, get_txt, normalize_domain
 from app.simulator import decide
 
 CHALLENGE_TTL = 15 * 60
@@ -75,7 +75,7 @@ def domain_verify_record_name(domain: str) -> str:
     return f"{VERIFY_RECORD_PREFIX}.{domain.strip().lower().rstrip('.')}."
 
 
-def verify_domain_txt(domain: str, expected_token: str, lookup=get_txt) -> dict:
+def verify_domain_txt(domain: str, expected_token: str, lookup=None) -> dict:
     """Check whether `_failsafe-verify.<domain>` publishes `expected_token` via passive TXT lookup.
 
     Returns {"verified": bool, "status": str, "definitive_missing": bool, "record_name": str, "error": str | None}.
@@ -91,7 +91,7 @@ def verify_domain_txt(domain: str, expected_token: str, lookup=get_txt) -> dict:
                 "record_name": "", "error": "Verification token is missing."}
     qname = domain_verify_record_name(norm)
     try:
-        records, status = lookup(qname)
+        records, status = (lookup or get_live_txt)(qname)
     except Exception:
         return {"verified": False, "status": "error", "definitive_missing": False,
                 "record_name": qname.rstrip("."), "error": "DNS lookup failed."}
