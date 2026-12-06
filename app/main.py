@@ -3335,6 +3335,11 @@ async def _triage_case(org_id: int, case_id: int, *, trigger: str, actor_email: 
         db.save_run_step(org_id, case_id, run_token, step.to_dict())
 
     run = await run_in_threadpool(lambda: auto_workflow.run_workflow(wf, pm, ctx, factories=factories, on_step=on_step))
+    for step in run.steps:      # v14 A3: every external lookup is audited (service, indicator type, result; no content)
+        for call in (step.output or {}).get("calls") or []:
+            await audit("automation.external_call", target_type="automation_case", target_id=str(case_id),
+                        detail={"node": step.node_id, "service": call.get("service"), "type": call.get("type"),
+                                "result": call.get("result")})
     waiting = sorted({(p.task_id, p.sha256) for a in made for p in a.sandbox.pending})
     for task_id, sha in waiting:
         await run_in_threadpool(db.add_sandbox_pending, org_id, case_id, task_id, sha)

@@ -480,9 +480,11 @@ def run_workflow(wf: dict, msg: ParsedMessage, ctx: AnalysisContext, *, factorie
             continue                                        # verdicts wait until everything before them has run
         for nid in verdicts:
             st = run_node(nid)
-            extra = [s for x in steps.values() if NODE_TYPES[x.type].kind not in ("analyser",) for s in x.signals]
-            scored = analyser_nodes + ([playbook.Node("workflow", "failed" if any(
-                s.not_analysed for s in extra) else "ok", signals=extra)] if extra else [])
+            # every other step with findings (parse, IF, plug-in nodes such as VirusTotal) is scored under its own type;
+            # a failed or timed-out one counts as "not completed" (rule R5), exactly like an analyser
+            extra = [playbook.Node(x.type, x.status if x.status in ("failed", "timeout") else "ok", signals=x.signals)
+                     for x in steps.values() if NODE_TYPES[x.type].kind != "analyser" and x.signals]
+            scored = analyser_nodes + extra
             triage, breakdown = playbook.score(scored, thresholds, msg)
             outcome = OUTCOMES.get(triage.verdict, "REVIEW")
             st.output = {"outcome": outcome, "verdict": triage.verdict, "score": triage.score, "rule": breakdown["rule"],
@@ -512,6 +514,11 @@ def run_workflow(wf: dict, msg: ParsedMessage, ctx: AnalysisContext, *, factorie
                        int((time.monotonic() - started) * 1000))
 
 
+def load_plugins() -> None:
+    """Register the plug-in node types (A3). Imported here, at the end, because they register themselves."""
+    from app.automation import hybrid_analysis, ioc, virustotal  # noqa: F401
+
+
 def from_playbook(pb: dict, wf: dict | None = None) -> dict:
     """The default workflow with the thresholds, timeout and retries of an organisation's playbook, so playbook edits
     keep working until the Playbooks page is retired (A6)."""
@@ -520,3 +527,6 @@ def from_playbook(pb: dict, wf: dict | None = None) -> dict:
     wf["settings"] = {**wf.get("settings", {}), "timeout_seconds": an.get("timeout_seconds", 20),
                       "retries": an.get("retries", 1), "thresholds": dict(sc["thresholds"])}
     return wf
+
+
+load_plugins()

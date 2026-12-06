@@ -30,9 +30,10 @@ from typing import Protocol
 from app.automation.contract import AnalysisContext, ParsedMessage, Signal, clean_text, not_analysed, not_checked
 
 NAME = "ai"
-PROVIDERS = ("off", "ollama", "anthropic")
-EXTERNAL_PROVIDERS = ("anthropic",)
-DEFAULT_MODELS = {"ollama": "llama3.1", "anthropic": "claude-opus-5-5"}
+PROVIDERS = ("off", "ollama", "anthropic", "deepseek")
+EXTERNAL_PROVIDERS = ("anthropic", "deepseek")
+DEFAULT_MODELS = {"ollama": "llama3.1", "anthropic": "claude-opus-5-5", "deepseek": "deepseek-chat"}
+DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"     # fixed endpoint; the key only from the environment
 AI_MAX_DELTA = 15                 # the AI can move a case score by at most this many points either way
 AI_TIMEOUT_SECONDS = 25.0
 MAX_INPUT_CHARS = 8000            # cost limit: characters of mail text sent to the model
@@ -134,6 +135,36 @@ class AnthropicProvider:
         return "".join(getattr(b, "text", "") for b in getattr(resp, "content", []) or [] if getattr(b, "type", "") == "text")
 
 
+class DeepSeekProvider:
+    """DeepSeek's chat API (v14 A3/D4). External: mail content leaves the organisation, so the organisation must approve
+    it (ai_approved). The key is read from FAILSAFE_DEEPSEEK_API_KEY on each call and never stored, logged or shown.
+    JSON mode, temperature 0, no tools; the answer is validated against the schema like every other provider."""
+    name = "deepseek"
+    external = True
+
+    def __init__(self, model: str, opener=None):
+        self.model = model or DEFAULT_MODELS["deepseek"]
+        self._open = opener or urllib.request.urlopen
+
+    def complete(self, system: str, user: str, timeout: float, schema: dict | None = None) -> str:
+        key = os.environ.get("FAILSAFE_DEEPSEEK_API_KEY", "")
+        if not key:
+            raise RuntimeError("no DeepSeek API key is configured")
+        wanted = json.dumps(schema or OUTPUT_SCHEMA)
+        body = json.dumps({"model": self.model, "temperature": 0, "max_tokens": 1024, "stream": False,
+                           "response_format": {"type": "json_object"},
+                           "messages": [{"role": "system", "content": system + "\n\nThe JSON must match this schema: " + wanted},
+                                        {"role": "user", "content": user}]}).encode()
+        req = urllib.request.Request(DEEPSEEK_URL, data=body, method="POST",
+                                     headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
+        # The URL is the fixed DeepSeek endpoint above.
+        with self._open(req, timeout=timeout) as resp:  # nosec B310
+            data = json.loads(resp.read(1_000_000).decode("utf-8", errors="replace"))
+        choices = (data or {}).get("choices") or []
+        msg = (choices[0] or {}).get("message") if choices and isinstance(choices[0], dict) else None
+        return str((msg or {}).get("content") or "")
+
+
 def build_provider(settings: dict) -> Provider | None:
     name = (settings or {}).get("ai_provider") or "off"
     model = (settings or {}).get("ai_model") or ""
@@ -141,6 +172,8 @@ def build_provider(settings: dict) -> Provider | None:
         return OllamaProvider(model)
     if name == "anthropic":
         return AnthropicProvider(model)
+    if name == "deepseek" and os.environ.get("FAILSAFE_DEEPSEEK_API_KEY"):
+        return DeepSeekProvider(model)
     return None
 
 
@@ -329,7 +362,7 @@ def validate_settings(values: dict, current: dict) -> str | None:
     """Rules for the AI part of the automation settings. Returns an error or None."""
     merged = {**current, **values}
     if merged.get("ai_provider", "off") not in PROVIDERS:
-        return "ai_provider must be off, ollama or anthropic"
+        return "ai_provider must be off, ollama, anthropic or deepseek"
     model = merged.get("ai_model") or ""
     if not isinstance(model, str) or (model and not MODEL_RE.match(model)):
         return "ai_model must be a model name (letters, digits, . _ : / -)"

@@ -113,12 +113,12 @@
           <div class="fs-field">
             <label for="pb-ai-provider">Provider</label>
             <select id="pb-ai-provider" class="fs-in">
-              {% for p in ai_providers %}<option value="{{ p }}" {{ 'selected' if auto_settings.ai_provider == p }}>{{ {'off': 'Off', 'ollama': 'Local model (Ollama on this host)', 'anthropic': 'Claude (external API)'}[p] }}</option>{% endfor %}
+              {% for p in ai_providers %}<option value="{{ p }}" {{ 'selected' if auto_settings.ai_provider == p }}>{{ {'off': 'Off', 'ollama': 'Local model (Ollama on this host)', 'anthropic': 'Claude (external API)', 'deepseek': 'DeepSeek (external API)'}.get(p, p) }}</option>{% endfor %}
             </select>
           </div>
           <div class="fs-field">
             <label for="pb-ai-model">Model</label>
-            <input id="pb-ai-model" class="fs-in mono" maxlength="100" value="{{ auto_settings.ai_model }}" placeholder="default: {{ ai_default_models.ollama }} / {{ ai_default_models.anthropic }}">
+            <input id="pb-ai-model" class="fs-in mono" maxlength="100" value="{{ auto_settings.ai_model }}" placeholder="default: {{ ai_default_models.ollama }} / {{ ai_default_models.anthropic }} / {{ ai_default_models.deepseek }}">
           </div>
           <label class="fs-check"><input type="checkbox" id="pb-ai-approved" {{ 'checked' if auto_settings.ai_approved }}> Our organisation approved this external provider for mail content</label>
           <label class="fs-check"><input type="checkbox" id="pb-ai-redact" {{ 'checked' if auto_settings.ai_redact_pii }}> Remove personal data (addresses, phone and account numbers) before sending</label>
