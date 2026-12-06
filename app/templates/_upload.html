@@ -1,0 +1,42 @@
+{#- Shared file upload control (v14 B2). The one place in app/templates that renders <input type="file">.
+
+  {% from "_upload.html" import upload_field %}
+  {{ upload_field("hq-file", accept=".eml,message/rfc822", types_label=".eml", max_label="256 KB each",
+                  multiple=True, required=True, label="Messages to hold") }}
+
+  id           id of the real <input type="file">; page scripts keep reading document.getElementById(id).files
+  name         form field name sent to the server ("file")
+  accept       value for the input's accept attribute (a hint for the file picker; the server still checks type)
+  types_label  accepted types as shown to the user, e.g. ".eml" or ".xml, .xml.gz, .zip"
+  max_label    size limit as shown to the user, e.g. "10 MB each" (the server enforces the real limit)
+  multiple     allow several files
+  required     the surrounding form cannot be submitted without a file
+  label        visible caption above the drop zone ("" = none; the zone itself stays labelled for screen readers)
+  auto         true when the page uploads as soon as files are chosen (no selected-files list is kept)
+
+  Behaviour lives in /static/fs-upload.js (loaded by _shell_close.html): drag and drop, the list of chosen files
+  with sizes and a Remove button, and window.fsUpload.clear(id) to empty the control after a successful upload.
+  The input stays focusable (visually hidden, not display:none), so Tab + Enter/Space opens the file picker and
+  the browser's own "required" check still works.
+-#}
+{% macro upload_field(id, name="file", accept="", types_label="", max_label="", multiple=False, required=False,
+                      label="", auto=False) -%}
+<div class="fs-upload{{ ' fs-upload-auto' if auto }}" data-fs-upload data-target="{{ id }}">
+  {% if label %}<span class="fs-upload-caption" id="{{ id }}-caption">{{ label }}</span>{% endif %}
+  <input id="{{ id }}" class="fs-upload-input" type="file" name="{{ name }}"
+         {%- if accept %} accept="{{ accept }}"{% endif %}
+         {%- if multiple %} multiple{% endif %}
+         {%- if required %} required{% endif %}
+         aria-describedby="{{ id }}-hint">
+  <label for="{{ id }}" class="fs-upload-zone">
+    <svg class="fs-upload-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    <span class="fs-upload-main">Drop {{ 'files' if multiple else 'a file' }} here or <span class="fs-upload-browse">browse</span></span>
+    <span class="fs-upload-hint" id="{{ id }}-hint">
+      {%- if types_label %}Accepted: <span class="mono">{{ types_label }}</span>{% endif %}
+      {%- if types_label and max_label %} · {% endif %}
+      {%- if max_label %}Max {{ max_label }}{% endif -%}
+    </span>
+  </label>
+  <ul class="fs-upload-list" id="{{ id }}-list" aria-live="polite"{% if label %} aria-labelledby="{{ id }}-caption"{% endif %}></ul>
+</div>
+{%- endmacro %}

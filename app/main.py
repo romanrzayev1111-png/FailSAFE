@@ -805,7 +805,7 @@ async def senders(request: Request):
     denied = await _require_perm(request, "domain.view")
     if denied:
         return denied
-    return _page(request, "senders.html")
+    return _page(request, "senders.html", {"max_rua_mb": MAX_UPLOAD_BYTES // (1024 * 1024)})
 
 
 @app.post("/api/rua")
