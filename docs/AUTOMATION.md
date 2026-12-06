@@ -186,6 +186,25 @@ nodes  [{id, type, config, position}]      edges  [{from, to, branch?}]   branch
   workflow uses the thresholds, timeout and retries of its playbook (the Playbooks page is retired in A6).
 - The default workflow gives the same verdict and score as the playbook engine on all shared fixtures (tested).
 
+### Node pack (v14 A3)
+
+Plug-in node types register themselves with `workflow.register_node_type()` (loaded by `workflow.load_plugins()`).
+Each one is off until its key is set in the environment, always off in offline mode, has a timeout on every call and a
+cap on calls per step, and reports "not checked" (0 points, never safe) when it is off. A lookup that fails is
+"not analysed", so the case cannot become FP. Every external call is audited as `automation.external_call` with the
+node, service, indicator type and result: never the indicator's content, the file or the key.
+
+| Node | Module | Key | What it does |
+|---|---|---|---|
+| `virustotal` (config `lookup`: hash / url / domain) | `app/automation/virustotal.py` | `FAILSAFE_VIRUSTOTAL_API_KEY` | Reputation lookups only, never an upload. Links without their query string; our own domains are skipped. At most 4 lookups per step, 10 s each. 5+ engines = critical (blocks, R1), 1-4 = high. |
+| `hybrid_analysis` | `app/automation/hybrid_analysis.py` | `FAILSAFE_HYBRID_ANALYSIS_API_KEY` | Dynamic analysis: existing sandbox reports looked up by SHA-256. Files are never submitted (free tiers can make them public). No report = "not checked". |
+| `ioc` | `app/automation/ioc.py` | none | Collects sender/Return-Path/Reply-To addresses, domains, links (no query string), public IPs from Received, attachment hashes; deduplicated and defanged, with any reputation an earlier node found. No points, no calls. Used by the case report (A5). |
+| `ai` with provider `deepseek` | `app/automation/ai.py` (`DeepSeekProvider`) | `FAILSAFE_DEEPSEEK_API_KEY` | DeepSeek chat API at its fixed endpoint, JSON mode, no tools. External: the organisation must approve mail content (`ai_approved`). Same injection defence, schema check, daily cap and capped weight as the other providers: it can never decide TP/FP alone (the prompt-injection fixture stays TP even when the model obeys the injection). |
+
+The default workflow now uses them: IF the mail has links → VirusTotal URL lookup; IF it has attachments → static
+attachment check → VirusTotal hash lookup → IF VirusTotal flags it, straight to IOC extract, otherwise dynamic analysis
+→ IOC extract; then the AI analyst and the verdict. Without keys the result is the same as before.
+
 ## Workflow map (T15)
 
 `/automation/workflow` shows the playbook. `/automation/workflow?case=N[&run=M]` shows one run: intake →
