@@ -43,7 +43,7 @@ def test_brand_protection_role_matrix_and_isolation(slug, can_manage):
             assert "other-brand.example" in page.text and DOMAIN not in page.text
             assert (await client.get("/lookalike/results", params={"domain": DOMAIN})).status_code == 404
             assert (await client.get(f"/api/lookalike/{DOMAIN}")).status_code == 404
-            mark = {"domain": "other-brand.example", "candidate": "other-brnd.example", "mark": "known"}
+            mark = {"domain": "other-brand.example", "candidate": "other-brnd.example", "mark": "ignore"}
             assert (await client.post("/api/lookalike/mark", json=mark)).status_code == (200 if can_manage else 403)
             mark["domain"] = DOMAIN
             assert (await client.post("/api/lookalike/mark", json=mark)).status_code == 403

@@ -308,16 +308,18 @@ def _upgrade_composite_pks(conn: sqlite3.Connection) -> None:
             DROP TABLE inventories;
             ALTER TABLE inventories_v2 RENAME TO inventories;
         """)
-    if _pk_columns(conn, "lookalike_marks") != ["org_id", "domain", "candidate"]:
+    mark_schema = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'lookalike_marks'").fetchone()[0]
+    if _pk_columns(conn, "lookalike_marks") != ["org_id", "domain", "candidate"] or "'ignore'" not in mark_schema:
         have_org = "org_id" in {r[1] for r in conn.execute("PRAGMA table_info(lookalike_marks)")}
         if not have_org:
             conn.execute("ALTER TABLE lookalike_marks ADD COLUMN org_id INTEGER NOT NULL DEFAULT 1")
         conn.executescript("""
+            BEGIN IMMEDIATE;
             CREATE TABLE lookalike_marks_v2 (
                 org_id     INTEGER NOT NULL DEFAULT 1,
                 domain     TEXT NOT NULL,
                 candidate  TEXT NOT NULL,
-                mark       TEXT NOT NULL CHECK (mark IN ('owned', 'known')),
+                mark       TEXT NOT NULL CHECK (mark IN ('owned', 'known', 'ignore')),
                 note       TEXT,
                 created_at TEXT NOT NULL,
                 PRIMARY KEY (org_id, domain, candidate)
@@ -326,6 +328,7 @@ def _upgrade_composite_pks(conn: sqlite3.Connection) -> None:
             SELECT COALESCE(org_id, 1), domain, candidate, mark, note, created_at FROM lookalike_marks;
             DROP TABLE lookalike_marks;
             ALTER TABLE lookalike_marks_v2 RENAME TO lookalike_marks;
+            COMMIT;
         """)
 
 
@@ -947,13 +950,14 @@ def scan_by_id(scan_id: int, *, org_id: int | None = None) -> dict | None:
     return _row(r, full=True) if r else None
 
 
-def save_events(events: list[dict], *, org_id: int = 1) -> int:
+def save_events(events: list[dict], *, org_id: int = 1, conn: sqlite3.Connection | None = None) -> int:
     """Insert change events; returns how many were stored."""
     stored = 0
     for e in events:
         try:
             ev_org = int(e.get("org_id") or org_id)
-            rid = _execute(
+            execute = conn.execute if conn is not None else _execute
+            rid = execute(
                 "INSERT INTO change_events (org_id, domain, detected_at, type, severity, description, old_value, new_value, "
                 "scan_id, prev_scan_id, seeded) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (ev_org, e["domain"], e.get("detected_at") or _now(), e["type"], e["severity"], e["description"],
@@ -1045,7 +1049,7 @@ CREATE TABLE IF NOT EXISTS lookalike_marks (
     org_id     INTEGER NOT NULL DEFAULT 1,
     domain     TEXT NOT NULL,
     candidate  TEXT NOT NULL,
-    mark       TEXT NOT NULL CHECK (mark IN ('owned', 'known')),
+    mark       TEXT NOT NULL CHECK (mark IN ('owned', 'known', 'ignore')),
     note       TEXT,
     created_at TEXT NOT NULL,
     PRIMARY KEY (org_id, domain, candidate)
@@ -1065,6 +1069,45 @@ def save_lookalike_scan(domain: str, result: dict, *, seeded: bool = False, scan
         "INSERT INTO lookalike_scans (org_id, domain, scanned_at, counts, results_json, seeded) VALUES (?,?,?,?,?,?)",
         (org_id, domain, scanned_at or _now(), counts, payload, 1 if seeded else 0),
     )
+
+
+def save_lookalike_observation(domain: str, result: dict, *, org_id: int) -> tuple[int, list[dict]]:
+    """Store an observation and its drift events in the same org-scoped transaction."""
+    from app.lookalike import stamp_observations
+    from app.monitor import detect_lookalike_changes
+
+    with closing(_connect()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if not conn.execute(
+            "SELECT 1 FROM domains WHERE org_id = ? AND name = ? AND status = 'verified'",
+            (org_id, domain),
+        ).fetchone():
+            raise PermissionError("lookalike scan requires a verified organizational domain")
+        now = _now()
+        rows = conn.execute(
+            "SELECT id, scanned_at, seeded, results_json FROM lookalike_scans "
+            "WHERE org_id = ? AND domain = ? AND COALESCE(json_extract(results_json, '$.offline'), 0) = ? "
+            "ORDER BY id DESC LIMIT 1",
+            (org_id, domain, int(bool(result.get("offline")))),
+        ).fetchone()
+        previous = json.loads(rows["results_json"]) if rows else {}
+        stamp_observations(result, previous, rows["scanned_at"] if rows else now, now)
+        sid = conn.execute(
+            "INSERT INTO lookalike_scans (org_id, domain, scanned_at, counts, results_json, seeded) VALUES (?,?,?,?,?,0)",
+            (org_id, domain, now, json.dumps(result.get("counts") or {}), json.dumps(result, ensure_ascii=False)),
+        ).lastrowid
+        events = []
+        if rows and not result.get("offline"):
+            marks = {row["candidate"]: dict(row) for row in conn.execute(
+                "SELECT candidate, mark, note FROM lookalike_marks WHERE org_id = ? AND domain = ?", (org_id, domain),
+            )}
+            events = detect_lookalike_changes(domain, previous, result, marks)
+            for event in events:
+                event["new_value"].update(lookalike_scan_id=sid, prev_lookalike_scan_id=rows["id"])
+                event.update(seeded=bool(rows["seeded"]), org_id=org_id)
+            if save_events(events, org_id=org_id, conn=conn) != len(events):
+                raise ValueError("could not store lookalike events")
+        return sid, events
 
 
 def latest_lookalike_scan(domain: str, real_only: bool = False, *, org_id: int = 1) -> dict | None:

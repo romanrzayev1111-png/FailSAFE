@@ -112,6 +112,12 @@ snapshot. The `certificates` array accepts CT rows with newline-separated `name_
 source. A certificate observation and a DNS address are separate from observed web availability.
 Development uses recorded synthetic snapshots and injected DNS fixtures.
 
+Live Certificate Transparency lookup is off by default. Operators can set
+`FAILSAFE_LOOKALIKE_CT_PROVIDER=crtsh` and list approved verified base domains in
+`FAILSAFE_LOOKALIKE_CT_DOMAINS` (comma-separated). The only supported provider is
+the fixed, unauthenticated crt.sh endpoint. Unsupported values, including URLs,
+produce an unavailable result without a request. Offline mode bypasses live CT.
+
 For alerts, read the organisation's persisted drift events using `db.list_events(..., org_id=...)`.
 `app.monitor.LOOKALIKE_ALERT_EVENTS` identifies the eligible types. The persisted event ID is stable
 for delivery deduplication. Evidence includes the candidate and lookalike scan IDs.

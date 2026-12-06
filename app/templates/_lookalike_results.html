@@ -106,16 +106,19 @@
             {% if r.web_available is sameas true %}<div class="la-detail">Website observed available</div>
             {% elif r.web_available is sameas false %}<div class="la-detail">Website observed unavailable</div>{% endif %}</td>
           <td class="la-risk">
-            {% if r.risk == 'HIGH' %}
+            {% if r.mark %}
+            <span class="fs-tag la-mark">{{ {"owned": "ours", "known": "known", "ignore": "ignored"}[r.mark] }}</span>
+            {% elif r.risk == 'HIGH' %}
             <span class="fs-tag solid st-PARTIALLY_PROTECTED">Review</span>
             {% elif r.risk == 'MEDIUM' %}
-            <span class="fs-tag solid st-MONITORED_ONLY">Website only</span>
-            {% else %}
+            <span class="fs-tag solid st-MONITORED_ONLY">DNS address</span>
+            {% elif r.locked_down %}
             <span class="fs-tag solid st-ENFORCED">Locked down</span>
+            {% else %}
+            <span class="fs-tag neutral">Low risk</span>
             {% endif %}
             {% if r.risk_unmarked and r.risk_unmarked != r.risk %}<s class="la-was" title="evidence classification before mark">{{ r.risk_unmarked }}</s>{% endif %}
             {% if r.defensive %}<span class="fs-tag la-def">defensive</span>{% endif %}
-            {% if r.mark %}<span class="fs-tag la-mark">{{ "ours" if r.mark == "owned" else "known" }}</span>{% endif %}
           </td>
           <td class="la-why">{{ r.why }}{% if r.mark_note %}<div class="la-detail">note: {{ r.mark_note }}</div>{% endif %}
             {% if la_variant_history is defined and la_variant_history.get(r.ascii) %}
@@ -143,6 +146,7 @@
               {% else %}
                 <button type="button" class="fs-btn sm" data-la-mark="owned" data-ascii="{{ r.ascii }}">Mark as ours</button>
                 <button type="button" class="fs-btn sm" data-la-mark="known" data-ascii="{{ r.ascii }}">Known</button>
+                <button type="button" class="fs-btn sm" data-la-mark="ignore" data-ascii="{{ r.ascii }}">Ignore</button>
               {% endif %}
             {% endif %}
           </td>
