@@ -546,7 +546,7 @@ class Monitor:
                             next_run_at=now + self.interval, consecutive_failures=0, org_id=org_id)
             db.update_watch(domain, org_id=org_id, enabled=False)
             return {"domain": domain, "events": [], "skipped": True, "error": f"domain status is {dom_row['status']}"}
-        if dom_row.get("seeded_demo") or offline_mode():
+        if dom_row.get("seeded_demo"):
             return None
         recheck_every = verify_recheck_seconds()
         if dom_row.get("last_checked_at") and recheck_every > 0:

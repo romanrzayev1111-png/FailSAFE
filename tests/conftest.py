@@ -10,8 +10,14 @@ from __future__ import annotations
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app import auth, db
+from app import auth, db, smtp_demo
 from tests.appsettings import setting
+
+
+@pytest.fixture(autouse=True)
+def mock_live_ownership_dns(monkeypatch):
+    monkeypatch.setattr(smtp_demo, "get_live_txt", lambda name: ([], "timeout"))
+
 
 TEST_USERNAME = "testadmin"
 # From tests/appsettings.test.json (git-ignored), never from the code.

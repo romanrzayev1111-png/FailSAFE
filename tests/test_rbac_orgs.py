@@ -652,3 +652,22 @@ def test_analyst_automation_revoke_runs_once_for_existing_orgs():
         conn.execute("INSERT INTO role_permissions (role_id, permission) VALUES (?, 'automation.view')", (analyst["id"],))
     db.init_db()
     assert "automation.view" in perms()
+
+
+def test_ownership_txt_queries_resolver_in_offline_mode(monkeypatch):
+    from types import SimpleNamespace
+
+    from app import collector
+
+    monkeypatch.setenv("FAILSAFE_OFFLINE", "1")
+    value = smtp_demo.make_domain_verify_token()
+    queries = []
+
+    def resolve(name, record_type):
+        queries.append((name.rstrip("."), record_type))
+        return [SimpleNamespace(strings=[value.encode()])]
+
+    monkeypatch.setattr(collector._resolver, "resolve", resolve)
+    monkeypatch.setattr(smtp_demo, "get_live_txt", collector.get_live_txt)
+    assert smtp_demo.verify_domain_txt("owned.example", value)["verified"]
+    assert queries == [("_failsafe-verify.owned.example", "TXT")]
