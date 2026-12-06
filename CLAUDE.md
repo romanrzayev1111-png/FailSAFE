@@ -140,6 +140,7 @@ app/pdf_report.py    downloadable PDF audit report (fpdf2)
 app/smtp_demo.py     TXT ownership challenge + loopback-only SMTP demo
 app/automation/contract.py   T10 shared types, safe parser, run_analyzer, lookalike_score stub
 app/automation/intake.py     T11 intake rules, IMAP quarantine mailbox
+app/automation/cloud_intake.py  T28 Microsoft 365 (Graph) and Gmail quarantine intake (same Mailbox protocol)
 app/automation/header.py     T12 header analyser
 app/automation/content.py    T13 content analyser
 app/automation/ai.py         T13 AI analyst service (Ollama / Claude), injection-safe, capped

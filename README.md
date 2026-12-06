@@ -29,16 +29,20 @@ and recommends **block**, **release** or **review**. A person can always overrul
 | T23 | **URL analysis** (Pair B): every link judged without being opened: displayed text vs real destination, lookalikes of your domains, punycode and mixed-script names, IP-address links, URL shorteners, young domains, optional URLhaus lookup; links shown defanged (`example[.]com`) | *URL analysis* |
 | T24 | **Sender domain analysis** (Pair B): the sender domain's own DMARC posture, age, reputation, resemblance to your domains, first-time senders | *Sender domain analysis* |
 | T25 | **AI summaries**: the AI analyst explains the attachment, sandbox, URL and sender-domain findings of a case in plain language, with up to three next steps. It explains only: it never changes a score or a decision. Off with the AI analyst; findings are fenced as untrusted data; every call audited by hash | *AI summary* in a case and on the analyser tabs |
+| T26 | **YARA with `yara-x`**: the attachment rules also run with VirusTotal's `yara-x`, which installs on current Python versions where `yara-python` does not | `requirements-optional.txt` |
+| T27 | **Slow sandbox reports**: a sandbox report that is not ready during a case run is checked in the background; when it arrives the case is analysed again (given up after 6 hours, case stays in review) | case history, `FAILSAFE_SANDBOX_CHECK_SECONDS` |
+| T28 | **Microsoft 365 and Gmail intake**: quarantine mail from an Exchange Online folder (Microsoft Graph) or a Gmail label (Gmail API) besides IMAP; release moves the original message back to the inbox, nothing is ever sent | `FAILSAFE_INTAKE_GRAPH_*`, `FAILSAFE_INTAKE_GMAIL_*` |
 | T31 | **Brand protection: deep lookalikes** (Pair C): candidates from recorded Certificate Transparency and activity snapshots, MX / SPF / DMARC / web changes tracked per candidate as a risk history, watch list per verified domain, `lookalike_score()` for the analysers | *Brand protection* |
 | T32 | **Credential leaks** (Pair C): breach notification summaries for verified domains only (notice, date, data types, number of affected accounts; never leaked records), 90-day retention, reset-and-MFA advice; off unless `FAILSAFE_LEAK_MONITOR=1` | *Credential leaks*, [`docs/LEAK_MONITORING.md`](docs/LEAK_MONITORING.md) |
 | T33 | **Alerts and periodic reports** (Pair C): Telegram and webhook alerts for verdict regressions, new active lookalikes, breach notices and case spikes, each sent at most once; weekly or monthly posture PDFs built from stored data only | *Integrations*, *Periodic posture reports*, [`docs/ALERTS_AND_REPORTS.md`](docs/ALERTS_AND_REPORTS.md) |
 
 Safe by default: intake is off, shadow mode is on (decisions are logged, no action is taken), the AI is off, leak
 monitoring and live alert delivery are off, and FailSafe never sends mail. Every page has its own permission, organisation scoping and audit log entries.
-All six analysers (header, content, attachment, URL, sender domain, AI) now run in the playbook. Without the optional
-packages (`yara-python`, `oletools`, `pefile`, see `requirements-optional.txt`) part of the attachment check is
-*not analysed*, so mail with attachments always goes to a person for review; install them to let harmless
-attachments be released automatically (`yara-python` has no ready-made package for Python 3.14 on Windows yet).
+All six analysers (header, content, attachment, URL, sender domain, AI) now run in the playbook. Install the optional
+packages (`python -m pip install -r requirements-optional.txt`: `yara-x`, `oletools`, `pefile`) so harmless
+attachments can be released automatically; without a YARA engine part of the attachment check is *not analysed*
+and mail with attachments goes to a person for review. Quarantine mail can come from an IMAP mailbox, a Microsoft 365
+folder or a Gmail label, and slow sandbox reports are picked up in the background.
 In live mode a person can still undo a decision the engine made (for example a false block); a person's own
 decision is final. The optional URLhaus link check never sends a link's query string, which can hold personal
 tokens. A full
@@ -342,6 +346,7 @@ flowchart LR
 | `app/dashboard.py` | Earlier NiceGUI dashboard; no longer mounted (the Jinja overview at `/` replaced it), kept with its tests. |
 | `app/automation/contract.py` | Automation contract: `ParsedMessage` and the one safe `.eml` parser, `Signal`, `Analyzer`, time-bounded `run_analyzer`, `TriageResult`, `lookalike_score` (stub until the deep lookalike helper lands). |
 | `app/automation/intake.py` | Which mail enters Automation (SPF/DKIM/DMARC failed, verified recipient domain); IMAPS quarantine-mailbox poller and release (move the original back to the inbox). |
+| `app/automation/cloud_intake.py` | Microsoft 365 (Microsoft Graph) and Gmail (Gmail API) quarantine intake (T28): fetch unread mail, mark it read, release by moving the original message back to the inbox. Fixed endpoints, checked ids, timeouts; secrets only from the environment; never sends mail. |
 | `app/automation/header.py` · `content.py` | Header and content analysers: authentication and alignment, Reply-To/Return-Path, display-name impersonation, Received chain, lookalike sender; urgency, payment change, credential requests, hidden text, homoglyphs, prompt injection. |
 | `app/automation/ai.py` | AI analyst service (local Ollama or Claude): off by default, injection-safe prompt, strict JSON schema, no tools, capped weight, hashes in the audit log. |
 | `app/automation/attachment.py` | Attachment analyser (T21): real file type from magic bytes, programs and scripts, double extensions, ZIP archives unpacked in memory with zip-bomb limits, password-protected members, Office macros, PDF JavaScript, YARA rules (`app/automation/rules/`), optional hash-only MalwareBazaar lookup; hands files to the sandbox when configured. Never opens or runs a file. |
@@ -447,7 +452,7 @@ Run every command from the repository root.
    python -m pytest -q
    ```
 
-   Expected: `746 passed`.
+   Expected: `764 passed`.
 
 5. **Run it with live DNS** (development, loopback only)
 
@@ -544,7 +549,7 @@ python scripts/seed_lookalike.py <domain>    # demo lookalike drift (labelled as
 python -m pytest -q
 ```
 
-746 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
+764 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
 the offline-mode tests replace the resolver, `socket.create_connection` and `socket.getaddrinfo` with
 functions that fail the test if called. `tests/test_simulator.py` blocks `socket.socket` while the
 simulator runs, proving it never opens a connection.
@@ -678,13 +683,15 @@ Every held message (item 1) and every message an employee reports goes through o
 The verdict thresholds start strict (more messages to the analyst queue) and loosen only as analyst
 decisions show the automatic verdicts are right.
 
-**Status: built (T10–T15, T21–T24), merged into `main`.** *Automation (SOAR)* in the sidebar: intake from an IMAPS quarantine
-mailbox, `.eml` upload or the hold queue; header, content, attachment (static, plus the sandbox when configured),
+**Status: built (T10–T15, T21–T28), merged into `main`.** *Automation (SOAR)* in the sidebar: intake from an IMAPS
+quarantine mailbox, a Microsoft 365 folder, a Gmail label, `.eml` upload or the hold queue; header, content, attachment
+(static, plus the sandbox when configured, with slow reports picked up in the background),
 URL and sender-domain analysers; the optional AI analyst
 (local Ollama or Claude, off by default, capped weight); the playbook engine with scoring rules R1–R8,
 shadow mode, live block/release/review and human override; the workflow map; FP/FN statistics. Details:
-[`docs/AUTOMATION.md`](docs/AUTOMATION.md). AI summaries of the findings (T25) are built. Still open: waiting for slow
-sandbox reports in the background, and Microsoft Graph and Gmail API intake.
+[`docs/AUTOMATION.md`](docs/AUTOMATION.md). AI summaries of the findings (T25) are built. Still open: an SMTP relay /
+Postfix milter as a further intake source, and agreeing the weight of DMARC failures counted by both the header and
+the sender-domain analyser during shadow-mode evaluation.
 
 ### 3. Playbooks and integrations (SOAR-style)
 
