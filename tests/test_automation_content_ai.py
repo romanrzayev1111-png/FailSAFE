@@ -311,6 +311,8 @@ def test_content_tab_with_ai_off_then_on(org_users, monkeypatch):
             r = (await eng.post("/api/automation/analyse/content", json={"text": "Please confirm your password today."})).json()
             names = {s["name"] for run in r["runs"] for s in run["signals"]}
             assert {"credential_request", "urgency", "not_checked"} <= names and r["ai"] == "off"
+            status = {run["analyser"]: run["status"] for run in r["runs"]}
+            assert status == {"content": "ok", "ai": "not_checked"}          # AI off is reported as not checked
             assert prov.prompts == []
             bad = await eng.put("/api/automation/settings", json={"ai_provider": "anthropic"})
             assert bad.status_code == 400 and "approved" in bad.json()["error"]
