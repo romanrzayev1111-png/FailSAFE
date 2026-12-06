@@ -34,11 +34,17 @@ and recommends **block**, **release** or **review**. A person can always overrul
 | T28 | **Microsoft 365 and Gmail intake**: quarantine mail from an Exchange Online folder (Microsoft Graph) or a Gmail label (Gmail API) besides IMAP; release moves the original message back to the inbox, nothing is ever sent | `FAILSAFE_INTAKE_GRAPH_*`, `FAILSAFE_INTAKE_GMAIL_*` |
 | T31 | **Brand protection: deep lookalikes** (Pair C): candidates from recorded Certificate Transparency and activity snapshots, MX / SPF / DMARC / web changes tracked per candidate as a risk history, watch list per verified domain, `lookalike_score()` for the analysers | *Brand protection* |
 | T32 | **Credential leaks** (Pair C): breach notification summaries for verified domains only (notice, date, data types, number of affected accounts; never leaked records), 90-day retention, reset-and-MFA advice; off unless `FAILSAFE_LEAK_MONITOR=1` | *Credential leaks*, [`docs/LEAK_MONITORING.md`](docs/LEAK_MONITORING.md) |
+| A2 | **Workflow engine** (v14): every case now runs through an editable n8n-style workflow: a versioned JSON graph of nodes with **IF** branches (YES / NO), nodes in parallel with timeout and retry, every step stored as it runs, verdict **TP / FP / REVIEW**; fail-closed (a failed step or a broken IF can never give FP); shadow mode stays | `app/automation/workflow.py`, `GET/PUT /api/automation/workflow` |
+| A3 | **Node pack** (v14): **VirusTotal** (hash / URL / domain lookups only, never an upload), **dynamic analysis** (existing Hybrid Analysis sandbox reports by hash, never a submission), **IOC extract** (addresses, domains, links, IPs, hashes; defanged, deduplicated) and **DeepSeek** as an AI provider. Each is off until its key is set, has a timeout and a call limit, says *not checked* when off, and every external call is audited | workflow nodes, `FAILSAFE_VIRUSTOTAL_API_KEY`, `FAILSAFE_HYBRID_ANALYSIS_API_KEY`, `FAILSAFE_DEEPSEEK_API_KEY` |
 | T33 | **Alerts and periodic reports** (Pair C): Telegram and webhook alerts for verdict regressions, new active lookalikes, breach notices and case spikes, each sent at most once; weekly or monthly posture PDFs built from stored data only | *Integrations*, *Periodic posture reports*, [`docs/ALERTS_AND_REPORTS.md`](docs/ALERTS_AND_REPORTS.md) |
 
 Safe by default: intake is off, shadow mode is on (decisions are logged, no action is taken), the AI is off, leak
 monitoring and live alert delivery are off, and FailSafe never sends mail. Every page has its own permission, organisation scoping and audit log entries.
-All six analysers (header, content, attachment, URL, sender domain, AI) now run in the playbook. Install the optional
+Every case runs through the default workflow: parse, then the header, content, URL and sender-domain checks in
+parallel; IF the mail has links, a VirusTotal link lookup; IF it has attachments, the attachment check, a VirusTotal
+hash lookup and, unless VirusTotal already flags the file, existing sandbox reports; then IOC extraction, the AI
+analyst and the verdict. Without API keys the external steps say *not checked* and the result is the same as the
+playbook's. Install the optional
 packages (`python -m pip install -r requirements-optional.txt`: `yara-x`, `oletools`, `pefile`) so harmless
 attachments can be released automatically; without a YARA engine part of the attachment check is *not analysed*
 and mail with attachments goes to a person for review. Quarantine mail can come from an IMAP mailbox, a Microsoft 365
@@ -84,7 +90,7 @@ at monitoring-only and the domain stays spoofable.
 | 9. **Organisations and roles** | Local login, verified domains per organisation, six default roles (org owner, SOC admin, security engineer, SOC analyst, system admin, read-only auditor) and custom roles; every sensitive action lands in an append-only audit log. *My account* (own username and password) is separate from *Team & access* (organisation, users, roles, activity log), and every destructive change asks for confirmation. The SOC analyst is the entry-level role: no administration, integrations or automation. |
 | 10. **Reject hold queue** | Inbound mail that failed DMARC can be held for review instead of refused: per-organisation on/off switch, retention limit, header and authentication view, discard or approve-for-release, each decision in the audit log. Release delivery is disabled (FailSafe never sends mail). |
 | 11. **Supplier and partner check** | Saved supplier domains are rated for invoice-spoofing risk and re-checked daily; each row shows when the next check runs. |
-| 12. **Automation (SOAR)** | Inbound mail that failed SPF, DKIM or DMARC becomes a **case**. A versioned playbook runs the header, content, attachment, URL, sender-domain and (optional) AI analysers in parallel, scores every finding transparently, and decides: **block** and keep as evidence, **release** to the inbox, or **review**. Shadow mode (the default) only logs decisions until the false-positive and false-negative rates are measured. A person can always override. Standalone *Header analysis*, *Content analysis + AI*, *Attachment analysis*, *URL analysis*, *Sender domain analysis* and *Attachment sandbox* tabs, and a *Workflow map* of every run. See [`docs/AUTOMATION.md`](docs/AUTOMATION.md). |
+| 12. **Automation (SOAR)** | Inbound mail that failed SPF, DKIM or DMARC becomes a **case**. A versioned, editable workflow (a graph with YES/NO branches) runs the header, content, attachment, URL, sender-domain and (optional) AI analysers in parallel, plus optional VirusTotal, sandbox-report and IOC steps, scores every finding transparently, and decides TP / FP / REVIEW: **block** and keep as evidence, **release** to the inbox, or **review**. Shadow mode (the default) only logs decisions until the false-positive and false-negative rates are measured. A person can always override. Standalone *Header analysis*, *Content analysis + AI*, *Attachment analysis*, *URL analysis*, *Sender domain analysis* and *Attachment sandbox* tabs, and a *Workflow map* of every run. See [`docs/AUTOMATION.md`](docs/AUTOMATION.md). |
 | 13. **Credential leaks** | Breach notification summaries for the organisation's verified domains: which notice, when, which data types and how many accounts. Leaked records are never stored. Kept 90 days; the advice is a password reset and MFA. |
 | 14. **Alerts and periodic reports** | Telegram and webhook alerts (verdict regression, new active lookalike, breach notice, spike in automation cases), each sent at most once and audit-logged. Weekly or monthly posture PDFs (verdict history, drift, sender inventory changes, automation statistics, lookalikes, breach notices) from stored data only. |
 
@@ -312,9 +318,9 @@ flowchart LR
 
     subgraph Automation["Automation (SOAR)"]
         IN[Intake: IMAP quarantine · .eml · hold queue<br/>automation/intake.py]:::src --> CA[Case<br/>automation_cases]:::info
-        CA --> PB[Playbook engine<br/>automation/playbook.py]:::core
-        PB --> AN[Analysers in parallel<br/>header · content · AI · Pair B]:::core
-        AN --> SC[Score R1–R8 → block / release / review]:::warn
+        CA --> PB[Workflow engine<br/>automation/workflow.py]:::core
+        PB --> AN[Nodes in parallel, IF branches<br/>analysers · VirusTotal · sandbox reports · IOC · AI]:::core
+        AN --> SC[Score R1–R8 → TP / FP / REVIEW]:::warn
         SC --> CA
     end
 ```
@@ -348,12 +354,14 @@ flowchart LR
 | `app/automation/intake.py` | Which mail enters Automation (SPF/DKIM/DMARC failed, verified recipient domain); IMAPS quarantine-mailbox poller and release (move the original back to the inbox). |
 | `app/automation/cloud_intake.py` | Microsoft 365 (Microsoft Graph) and Gmail (Gmail API) quarantine intake (T28): fetch unread mail, mark it read, release by moving the original message back to the inbox. Fixed endpoints, checked ids, timeouts; secrets only from the environment; never sends mail. |
 | `app/automation/header.py` · `content.py` | Header and content analysers: authentication and alignment, Reply-To/Return-Path, display-name impersonation, Received chain, lookalike sender; urgency, payment change, credential requests, hidden text, homoglyphs, prompt injection. |
-| `app/automation/ai.py` | AI analyst service (local Ollama or Claude): off by default, injection-safe prompt, strict JSON schema, no tools, capped weight, hashes in the audit log. |
+| `app/automation/ai.py` | AI analyst service (local Ollama, Claude or DeepSeek): off by default, injection-safe prompt, strict JSON schema, no tools, capped weight, hashes in the audit log. |
 | `app/automation/attachment.py` | Attachment analyser (T21): real file type from magic bytes, programs and scripts, double extensions, ZIP archives unpacked in memory with zip-bomb limits, password-protected members, Office macros, PDF JavaScript, YARA rules (`app/automation/rules/`), optional hash-only MalwareBazaar lookup; hands files to the sandbox when configured. Never opens or runs a file. |
 | `app/automation/url.py` | URL analyser (T23): displayed text vs real destination, lookalikes of the org's domains, punycode and mixed-script names, IP-address links, shorteners, young domains, optional URLhaus lookup. Never visits a link; evidence is defanged. |
 | `app/automation/summary.py` | AI summaries (T25): the AI analyst's plain-language summary of the attachment, sandbox, URL and sender-domain findings, with next steps. Explains only (no score or decision changes); findings fenced as untrusted data; strict output schema; audited by hash. |
 | `app/automation/sender_domain.py` | Sender domain analyser (T24): the From domain's DMARC posture via FailSafe's own audit, domain age and reputation, resemblance to the organisation's domains, first-seen. |
 | `app/automation/playbook.py` | Playbook engine: JSON playbooks, analysers in parallel with timeout and retry, transparent scoring rules R1–R8, decision. |
+| `app/automation/workflow.py` | Workflow engine (A2): versioned JSON graph (`workflows/default.json`), node-type registry, IF branches, parallel executor with timeout and retry, every step stored, verdict TP / FP / REVIEW, fail-closed. |
+| `app/automation/virustotal.py` · `hybrid_analysis.py` · `ioc.py` | Workflow nodes (A3): VirusTotal reputation lookups (never an upload), existing sandbox reports by hash (never a submission), IOC extraction with defanged values. Off until their keys are set; every call audited. |
 | `app/leak_monitor.py` | Credential leak monitoring (T32): strict schema for breach notification summaries, verified domains only, 90-day retention; off unless `FAILSAFE_LEAK_MONITOR=1`. |
 | `app/posture_schedule.py` | Alerts and periodic reports (T33): alert rules, at-most-once delivery to Telegram or allow-listed HTTPS webhooks, weekly/monthly posture PDFs. Live delivery only with `FAILSAFE_INTEGRATION_LIVE=1`. |
 </details>
@@ -380,6 +388,10 @@ flowchart LR
   analyst is off by default, gets no tools, reads the mail only as delimited data, must answer a fixed
   JSON schema, and moves the score by at most 15 points; rules R3 and R6 stop it from blocking or
   releasing on its own. Shadow mode is the default. Every engine and human decision is audited.
+- **External lookups never upload.** VirusTotal and the sandbox-report step send only hashes, links without their
+  query string, or domains; files are never submitted. Each is off until its key is set, has a timeout and a call
+  limit, and is off in offline mode. Write requests from another website are refused (Origin and Sec-Fetch-Site
+  checks next to the CSRF token).
 - **Lookalikes are never called phishing.** A lookalike is described by what DNS shows ("resolves
   and can send or receive email"), never as malicious, phishing or an attacker. Names that look
   like defensive registrations or that the owner marks as theirs are separated out.
@@ -452,7 +464,7 @@ Run every command from the repository root.
    python -m pytest -q
    ```
 
-   Expected: `764 passed`.
+   Expected: `820 passed`.
 
 5. **Run it with live DNS** (development, loopback only)
 
@@ -549,7 +561,7 @@ python scripts/seed_lookalike.py <domain>    # demo lookalike drift (labelled as
 python -m pytest -q
 ```
 
-764 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
+820 tests pass. Tests make no network calls: DNS answers come from fixtures in `tests/fixtures/`, and
 the offline-mode tests replace the resolver, `socket.create_connection` and `socket.getaddrinfo` with
 functions that fail the test if called. `tests/test_simulator.py` blocks `socket.socket` while the
 simulator runs, proving it never opens a connection.
@@ -587,7 +599,7 @@ python -m pytest -q                             # full suite
 
 ```
 app/                 FastAPI app, NiceGUI dashboard, engines (see the module tour)
-app/automation/      Automation (SOAR): contract, intake, header/content/AI analysers, playbook engine, playbooks/*.json
+app/automation/      Automation (SOAR): contract, intake, analysers, AI, playbook and workflow engines, workflow nodes, playbooks/ and workflows/*.json
 app/static/          failsafe.css design system, brand/ (logo, favicons), vendor/ (Chart.js)
 app/templates/       Jinja pages and partials
 docs/ARCHITECTURE.md architecture overview
@@ -706,8 +718,9 @@ workflow engine. A small set of built-in actions covers the common cases (Splunk
 Slack). Outbound calls keep the existing rules: explicit opt-in, allowlisted destinations, no redirects,
 timeouts, and nothing sent when `FAILSAFE_OFFLINE=1`.
 
-**Status: in part.** Playbooks exist as versioned JSON documents per organisation (see item 2), with
-every step recorded per run and shown on the workflow map. Alert channels (Telegram, allow-listed webhooks) and
+**Status: in part.** FailSafe now has its own workflow engine (v14 A2): a versioned, editable graph per
+organisation with IF branches, parallel nodes and every step recorded per run, plus VirusTotal, sandbox-report,
+IOC and DeepSeek nodes (A3). Alert channels (Telegram, allow-listed webhooks) and
 weekly/monthly posture reports are built (T33, *Integrations* and *Periodic posture reports*). Not built yet:
 SIEM and ticketing connectors, signed webhooks.
 
