@@ -626,6 +626,9 @@ class Monitor:
         watch = await loop.run_in_executor(self.pool, lambda: db.get_watch(domain, org_id=org_id))
         lookalikes_due = bool(watch and watch["lookalikes_enabled"] and (
             watch["lookalike_last_run_at"] is None or started - watch["lookalike_last_run_at"] >= self.lookalike_every))
+        if lookalikes_due:
+            configured = await loop.run_in_executor(self.pool, db.lookalike_schedule, org_id, organizational_domain(domain))
+            lookalikes_due = configured is None
         hold = self.scan_timeout + 5 + (self.lookalike_timeout if lookalikes_due else 0)
         claimed = await loop.run_in_executor(
             self.pool, lambda: db.claim_watch(domain, started, hold, not force, org_id=org_id)
@@ -637,22 +640,7 @@ class Monitor:
             return lost
         result = await self._scan_domain(domain, org_id)
         if lookalikes_due:   # still inside the claim; its outcome never fails the watch
-            org = organizational_domain(domain)
-            try:
-                async with asyncio.timeout(self.lookalike_timeout):
-                    verified = await loop.run_in_executor(self.pool, db.is_verified_org_domain, org_id, org)
-                    result_la = await loop.run_in_executor(self.pool, self.lookalike_fn, org) if verified else {
-                        "error": "lookalike scan requires a verified organizational domain",
-                    }
-                    la = await loop.run_in_executor(
-                        self.pool, lambda: _store_lookalike_result(org, result_la, org_id=org_id),
-                    )
-            except asyncio.TimeoutError:
-                la = {"events": [], "error": f"lookalike scan timed out after {self.lookalike_timeout}s"}
-            except Exception as exc:
-                la = {"events": [], "error": exc.__class__.__name__}
-            if la.get("error"):
-                log.warning("monitor: lookalike scan of %s: %s", domain, la["error"])
+            la = await self._scan_lookalikes(organizational_domain(domain), org_id)
             result["lookalike"] = {"scan_id": la.get("lookalike_scan_id"), "error": la.get("error")}
             result["events"] = list(result.get("events") or []) + list(la.get("events") or [])
             try:
@@ -667,6 +655,40 @@ class Monitor:
         except Exception:
             log.exception("monitor: could not record the run of %s", domain)
         return result
+
+    async def _scan_lookalikes(self, domain: str, org_id: int) -> dict:
+        loop = asyncio.get_running_loop()
+        try:
+            async with asyncio.timeout(self.lookalike_timeout):
+                verified = await loop.run_in_executor(self.pool, db.is_verified_org_domain, org_id, domain)
+                if not verified:
+                    return {"events": [], "error": "lookalike scan requires a verified organizational domain"}
+                result = await loop.run_in_executor(self.pool, self.lookalike_fn, domain)
+                return await loop.run_in_executor(self.pool, lambda: _store_lookalike_result(domain, result, org_id=org_id))
+        except asyncio.TimeoutError:
+            error = f"lookalike scan timed out after {self.lookalike_timeout}s"
+        except Exception as exc:
+            error = exc.__class__.__name__
+        log.warning("monitor: lookalike scan of %s: %s", domain, error)
+        return {"events": [], "error": error}
+
+    async def run_lookalike_schedules(self, now: float | None = None) -> None:
+        loop = asyncio.get_running_loop()
+        started = time.time() if now is None else now
+        targets = await loop.run_in_executor(self.pool, db.due_lookalike_schedules, started)
+        concurrency = asyncio.Semaphore(self.concurrency)
+
+        async def run(org_id, domain):
+            async with concurrency:
+                current = time.time() if now is None else now
+                lease = current + self.lookalike_timeout + 5
+                cadence = await loop.run_in_executor(self.pool, db.claim_lookalike_schedule, org_id, domain, current, lease)
+                if cadence:
+                    outcome = await self._scan_lookalikes(domain, org_id)
+                    await loop.run_in_executor(self.pool, db.finish_lookalike_schedule, org_id, domain,
+                                               cadence, lease, time.time() if now is None else now, outcome["error"])
+
+        await asyncio.gather(*(run(org_id, domain) for org_id, domain in targets))
 
     async def tick(self, now: float | None = None) -> list[dict]:
         """Run every enabled watch that is due across all orgs, oldest first, at most `concurrency` at a time."""
@@ -711,6 +733,7 @@ class Monitor:
         while True:
             try:
                 await self.tick()
+                await self.run_lookalike_schedules()
                 await self.run_suppliers()
                 await asyncio.get_running_loop().run_in_executor(
                     self.pool, lambda: run_schedule(deliver=live_transport()))

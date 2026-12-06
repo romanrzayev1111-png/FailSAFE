@@ -1045,6 +1045,16 @@ CREATE TABLE IF NOT EXISTS lookalike_scans (
 );
 CREATE INDEX IF NOT EXISTS lookalike_scans_domain_time ON lookalike_scans (domain, scanned_at DESC);
 
+CREATE TABLE IF NOT EXISTS lookalike_schedules (
+    org_id INTEGER NOT NULL,
+    domain TEXT NOT NULL,
+    cadence TEXT NOT NULL CHECK (cadence IN ('off', 'daily', 'weekly')),
+    next_run_at REAL,
+    claimed_until REAL,
+    last_error TEXT,
+    PRIMARY KEY (org_id, domain)
+);
+
 CREATE TABLE IF NOT EXISTS lookalike_marks (
     org_id     INTEGER NOT NULL DEFAULT 1,
     domain     TEXT NOT NULL,
@@ -1055,6 +1065,60 @@ CREATE TABLE IF NOT EXISTS lookalike_marks (
     PRIMARY KEY (org_id, domain, candidate)
 );
 """
+
+
+LOOKALIKE_CADENCES = {"daily": 86400, "weekly": 604800}
+
+
+def lookalike_schedule(org_id: int, domain: str) -> dict | None:
+    row = _execute("SELECT cadence, next_run_at, last_error FROM lookalike_schedules WHERE org_id = ? AND domain = ?",
+                   (org_id, domain), fetch="one")
+    return dict(row) if row else None
+
+
+def set_lookalike_schedule(org_id: int, domain: str, cadence: str, now: float) -> bool:
+    interval = LOOKALIKE_CADENCES.get(cadence)
+    return _execute(
+        "INSERT INTO lookalike_schedules (org_id, domain, cadence, next_run_at) SELECT ?, ?, ?, ? "
+        "WHERE EXISTS (SELECT 1 FROM domains WHERE org_id = ? AND name = ? AND status = 'verified') "
+        "ON CONFLICT(org_id, domain) DO UPDATE SET cadence = excluded.cadence, "
+        "next_run_at = CASE WHEN lookalike_schedules.cadence = excluded.cadence THEN lookalike_schedules.next_run_at "
+        "ELSE excluded.next_run_at END, "
+        "last_error = CASE WHEN lookalike_schedules.cadence = excluded.cadence THEN lookalike_schedules.last_error END "
+        "RETURNING cadence",
+        (org_id, domain, cadence, now + interval if interval else None, org_id, domain), fetch="write_one",
+    ) is not None
+
+
+def due_lookalike_schedules(now: float) -> list[tuple[int, str]]:
+    rows = _execute(
+        "SELECT s.org_id, s.domain FROM lookalike_schedules s JOIN domains d ON d.org_id = s.org_id AND d.name = s.domain "
+        "WHERE d.status = 'verified' AND s.next_run_at <= ? AND (s.claimed_until IS NULL OR s.claimed_until < ?) "
+        "ORDER BY s.next_run_at, s.org_id, s.domain LIMIT 50",
+        (now, now), fetch="all",
+    ) or []
+    return [(row["org_id"], row["domain"]) for row in rows]
+
+
+def claim_lookalike_schedule(org_id: int, domain: str, now: float, lease: float) -> str | None:
+    with closing(_connect()) as conn, conn:
+        row = conn.execute(
+            "UPDATE lookalike_schedules SET claimed_until = ? WHERE org_id = ? AND domain = ? AND next_run_at <= ? "
+            "AND (claimed_until IS NULL OR claimed_until < ?) "
+            "AND EXISTS (SELECT 1 FROM domains WHERE org_id = ? AND name = ? AND status = 'verified') RETURNING cadence",
+            (lease, org_id, domain, now, now, org_id, domain),
+        ).fetchone()
+        return row["cadence"] if row else None
+
+
+def finish_lookalike_schedule(org_id: int, domain: str, cadence: str, lease: float, now: float, error: str | None) -> None:
+    _execute(
+        "UPDATE lookalike_schedules SET claimed_until = NULL, "
+        "next_run_at = CASE WHEN cadence = ? THEN ? ELSE next_run_at END, "
+        "last_error = CASE WHEN cadence = ? THEN ? ELSE last_error END "
+        "WHERE org_id = ? AND domain = ? AND claimed_until = ?",
+        (cadence, now + LOOKALIKE_CADENCES[cadence], cadence, error, org_id, domain, lease),
+    )
 
 
 def save_lookalike_scan(domain: str, result: dict, *, seeded: bool = False, scanned_at: str | None = None,
@@ -1943,6 +2007,7 @@ def reset_demo_data() -> bool:
                 DELETE FROM monitored_domains;
                 DELETE FROM lookalike_scans;
                 DELETE FROM lookalike_marks;
+                DELETE FROM lookalike_schedules;
                 DELETE FROM reputation_checks;
                 DELETE FROM login_attempts;
                 DELETE FROM domains WHERE seeded_demo = 1;

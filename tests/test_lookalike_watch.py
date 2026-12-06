@@ -295,6 +295,33 @@ def test_unverified_apex_never_reaches_scheduled_discovery():
     assert "verified organizational domain" in outcome["lookalike"]["error"]
 
 
+def test_daily_and_weekly_schedules_are_independent_of_posture_watches():
+    other = db.create_org("Other", "other")["id"]
+    verify_test_domains(ORG, org_id=other)
+    assert db.set_lookalike_schedule(1, ORG, "daily", NOW)
+    assert db.set_lookalike_schedule(other, ORG, "weekly", NOW)
+    assert db.set_lookalike_schedule(1, ORG, "daily", NOW + 60)
+    assert db.get_watch(ORG) is None
+    scanner = LookalikeScan()
+
+    async def exercise():
+        first, second = mon(scanner), mon(scanner)
+        try:
+            await asyncio.gather(first.run_lookalike_schedules(NOW + 86400), second.run_lookalike_schedules(NOW + 86400))
+            assert scanner.calls == 1
+            assert db.latest_lookalike_scan(ORG, org_id=other) is None
+            assert db.lookalike_schedule(1, ORG)["next_run_at"] == NOW + 2 * 86400
+            assert db.set_lookalike_schedule(1, ORG, "off", NOW + 86400)
+            await first.run_lookalike_schedules(NOW + 604800)
+            assert scanner.calls == 2
+            assert db.latest_lookalike_scan(ORG, org_id=other) is not None
+        finally:
+            await first.stop()
+            await second.stop()
+
+    asyncio.run(exercise())
+
+
 def test_candidate_timestamps_track_confirmed_changes(monkeypatch):
     candidate = "braand.test"
     times = iter(("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", "2026-01-03T00:00:00Z"))

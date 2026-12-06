@@ -1,10 +1,13 @@
 """Lookalike UI: /lookalike page and fragment, marks, /report section, PDF section, wording. No network."""
 import asyncio
+import csv
+import io
 import json
 import re
 import sqlite3
 import zlib
 from datetime import date
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -48,6 +51,15 @@ def test_brand_protection_role_matrix_and_isolation(slug, can_manage):
             mark["domain"] = DOMAIN
             assert (await client.post("/api/lookalike/mark", json=mark)).status_code == 403
             assert db.lookalike_marks(DOMAIN, org_id=1) == {}
+            cadence = {"cadence": "weekly"}
+            assert (await client.put("/api/lookalike/schedules/other-brand.example", json=cadence)).status_code == (
+                200 if can_manage else 403)
+            assert (await client.put(f"/api/lookalike/schedules/{DOMAIN}", json=cadence)).status_code == (
+                404 if can_manage else 403)
+            assert (await client.get(f"/lookalike/export/csv?domain={DOMAIN}")).status_code == 404
+            can_pdf = slug in {"org_owner", "security_engineer", "soc_admin", "soc_analyst"}
+            assert (await client.get(f"/lookalike/export/pdf?domain={DOMAIN}")).status_code == (404 if can_pdf else 403)
+            assert db.lookalike_schedule(1, DOMAIN) is None
 
     asyncio.run(go())
 
@@ -76,9 +88,9 @@ def test_recorded_discovery_is_rendered_with_provenance(monkeypatch):
     assert observations["northwidn.example"]["web_available"] is True
     (status, html), = call(("GET", f"/lookalike?domain={DOMAIN}", None))
     assert status == 200
-    assert "Risk trends and activity" in html
+    assert "Certificate Transparency" in html
     assert "Candidate history" in html
-    assert "Website observed available" in html and "Website observed unavailable" in html
+    assert "Observed available" in html and "Observed unavailable" in html
 
 
 def test_candidate_history_shows_observations_in_order():
@@ -123,15 +135,12 @@ def stored_scan(**kw):
     return result
 
 
-def counter(html, name):
-    return int(re.search(rf'data-la-count="{name}">(\d+)<', html).group(1))
-
-
 # ---------------------------------------------------------------- page
 
 def test_page_without_a_domain_and_nav_link_on_every_classic_page():
     (code, html), = call(("GET", "/lookalike", None))
-    assert code == 200 and 'id="la-form"' in html and 'id="la-results"' not in html
+    assert code == 200 and 'id="la-domain"' in html and "Choose a verified domain" in html
+    assert 'name="domain"' in html and "Candidate results" not in html
     for path in ("/", "/domains", "/senders", "/monitoring", "/lookalike"):
         (pcode, page), = call(("GET", path, None))
         assert pcode == 200, path
@@ -142,36 +151,31 @@ def test_page_without_a_domain_and_nav_link_on_every_classic_page():
 def test_page_without_a_stored_scan_offers_the_check_and_does_not_run_it(monkeypatch):
     monkeypatch.setattr(main, "lookalike_scan", lambda d: pytest.fail("the page must not run a check on its own"))
     (code, html), = call(("GET", f"/lookalike?domain=www.{DOMAIN}", None))
-    assert code == 200 and "Check lookalikes" in html and 'data-domain="northwind.example"' in html
-    assert "la-counters" not in html
+    assert code == 200 and "Scan now" in html and 'data-domain="northwind.example"' in html
+    assert "No stored scan" in html and "Candidate results" not in html
 
 
 def test_page_with_a_stored_scan():
     result = stored_scan()
     (code, html), = call(("GET", f"/lookalike?domain={DOMAIN}", None))
     assert code == 200
-    for text in ("Mail-ready", "Website only", "Defensive or yours", "Locked down", "Checked", "Re-run", "Export CSV",
-                 f"DMARC protects only <span class=\"mono\">{DOMAIN}</span>. These names resemble it and exist in DNS.",
-                 "names did not resolve", "Resolving only", "All checked"):
+    for text in ("Candidate", "Technique", "Resolves", "MX", "Mail capability", "Website", "Certificate", "Risk",
+                 "First seen (UTC)", "Last change (UTC)", "Status", "Scan now", "Export CSV", "Export PDF",
+                 "All candidates", "Does not resolve", "Check unavailable"):
         assert text in html, text
-    assert counter(html, "mail") == result["counts"]["high"] == 5
-    assert counter(html, "checked") == result["checked"]
-    assert "1 name could not be checked" in html                       # northvvind.example timed out
+    assert "1 DNS check unavailable" in html                        # northvvind.example timed out
     assert "nоrthwind.example" in html and "xn--nrthwind-" in html  # Unicode with punycode underneath
-    assert html.count('class="la-row la-nr"') == len(result["not_resolving"])
-    data = json.loads(re.search(r'<script type="application/json" id="la-data">(.*?)</script>', html, re.S).group(1))
-    assert data["domain"] == DOMAIN and len(data["results"]) == len(result["results"])
+    assert html.count('<tr class="la-row"') == len(result["results"]) + len(result["not_resolving"])
 
 
 def test_defensive_rows_carry_the_tag_and_the_evidence_risk():
     stored_scan()
     (_, html), = call(("GET", f"/lookalike/results?domain={DOMAIN}", None))
-    rows = {m.group(1): m.group(0) for m in re.finditer(r'<tr class="la-row[^"]*" data-ascii="([^"]+)">.*?</tr>', html, re.S)}
+    rows = {m.group(1): m.group(0) for m in re.finditer(r'<template data-la-evidence="\d+">\s*<h3>([^<]+)</h3>.*?</template>', html, re.S)}
     for name in ("northwind.info", "northwnd.example"):
-        assert '<span class="fs-tag la-def">defensive</span>' in rows[name]
-        assert '<s class="la-was"' in rows[name] and ">HIGH</s>" in rows[name]
-        assert "la-b-yours" in rows[name]
-    assert "la-def" not in rows["n0rthwind.example"]
+        assert "Defensive indicators observed" in rows[name]
+        assert "Risk before disposition or defensive adjustment: high." in rows[name]
+    assert "Defensive indicators observed" not in rows["n0rthwind.example"]
 
 
 def test_marks_round_trip_and_counters_change():
@@ -182,16 +186,16 @@ def test_marks_round_trip_and_counters_change():
                ("GET", f"/lookalike/results?domain={DOMAIN}", None))
     (c1, _), (_, marked), (c3, _), (_, unmarked) = res
     assert c1 == 200 and c3 == 200
-    assert counter(marked, "mail") == 4 and counter(marked, "yours") == counter(unmarked, "yours") + 1
     row = re.search(r'data-ascii="n0rthwind.example">.*?</tr>', marked, re.S).group(0)
-    assert '<span class="fs-tag la-mark">known</span>' in row and ">HIGH</s>" in row and "Unmark" in row
-    assert counter(unmarked, "mail") == 5
-    assert "Mark as ours" in re.search(r'data-ascii="n0rthwind.example">.*?</tr>', unmarked, re.S).group(0)
+    assert '<span class="fs-tag la-mark">Known</span>' in row
+    assert 'data-la-mark="" data-ascii="n0rthwind.example">Unmark' in marked
+    assert "Risk before disposition or defensive adjustment: high." in marked
+    assert 'data-la-mark="owned" data-ascii="n0rthwind.example">Mark as ours' in unmarked
 
 
 def test_run_from_the_page_stores_and_renders():
     (code, html), = call(("POST", f"/lookalike/results?domain={DOMAIN}", None))
-    assert code == 200 and counter(html, "mail") == 5
+    assert code == 200 and "Candidate results" in html and "n0rthwind.example" in html
     assert db.latest_lookalike_scan(DOMAIN)["counts"]["high"] == 5
 
 
@@ -199,9 +203,9 @@ def test_empty_state_is_a_good_result():
     result = scan(DOMAIN, resolver=fake_resolver(zone={DOMAIN: {"NS": ["ns1.dnshost.example."]}}, timeouts=[]),
                   concurrency=8)
     db.save_lookalike_scan(DOMAIN, result)
-    (_, html), = call(("GET", f"/lookalike/results?domain={DOMAIN}", None))
-    assert f"None of the {result['checked']} lookalikes checked resolve today." in html
-    assert "fs-banner st-ENFORCED" in html and "fs-error" not in html
+    (_, html), = call(("GET", f"/lookalike/results?domain={DOMAIN}&category=resolves", None))
+    assert f"0 of {result['checked']} candidates" in html
+    assert "No candidates match these filters." in html and "fs-error" not in html
 
 
 def _offline(tmp_path, monkeypatch, scans):
@@ -218,8 +222,8 @@ def test_offline_banner_and_cached_marker(tmp_path, monkeypatch):
     _offline(tmp_path, monkeypatch, {DOMAIN: cached})
     (c1, run), (c2, page) = call(("POST", f"/lookalike/results?domain={DOMAIN}", None),
                                  ("GET", f"/lookalike?domain={DOMAIN}", None))
-    assert c1 == 200 and "Cached data captured 2026-11-21T08:00:05Z" in run
-    assert c2 == 200 and "offline-marker" in page and "Cached data captured 2026-11-21T08:00:05Z" in page
+    assert c1 == 200 and "Cached snapshot · 2026-11-21T08:00:05Z" in run
+    assert c2 == 200 and "offline-marker" in page and "Cached snapshot · 2026-11-21T08:00:05Z" in page
 
 
 def test_offline_uncached_domain_shows_the_message_not_an_empty_table(tmp_path, monkeypatch):
@@ -277,6 +281,48 @@ def test_pdf_has_the_section_only_with_a_fresh_scan():
     assert "Lookalike exposure" in text and "Mail-ready: 5" in text and "n0rthwind.example" in text
 
 
+def test_filtered_sorted_exports_match_the_page_and_reject_a_stale_view():
+    stored_scan()
+
+    async def go():
+        async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            authenticate_client(client)
+            result = await client.get("/lookalike/results", params={
+                "domain": DOMAIN, "q": "northwind.", "category": "resolves", "sort": "candidate", "direction": "desc",
+            })
+            assert result.status_code == 200
+            expected = re.findall(r'<tr class="la-row[^"]*" data-ascii="([^"]+)">', result.text)
+            assert len(expected) > 1 and expected == sorted(expected, reverse=True)
+            assert all("northwind." in name for name in expected)
+            assert 'aria-sort="descending"' in result.text
+            csv_url, pdf_url = (unescape(url) for url in re.findall(r'data-la-export href="([^"]+)"', result.text))
+            exported = await client.get(csv_url)
+            assert exported.status_code == 200 and exported.content.startswith(b"\xef\xbb\xbf")
+            rows = list(csv.reader(io.StringIO(exported.content.decode("utf-8-sig"))))
+            assert rows[0][0] == "Candidate" and [row[0] for row in rows[1:]] == expected
+            pdf = await client.get(pdf_url)
+            assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
+            pdf_text = _pdf_text(pdf.content)
+            positions = [pdf_text.index(f"({name})") for name in expected]
+            assert positions == sorted(positions) and "(n0rthwind.example)" not in pdf_text
+            assert (await client.post("/api/lookalike/mark", json={
+                "domain": DOMAIN, "candidate": expected[0], "mark": "ignore",
+            })).status_code == 200
+            assert (await client.get(csv_url)).status_code == 409
+
+    asyncio.run(go())
+
+
+def test_schedule_validates_and_audits_changes():
+    path = f"/api/lookalike/schedules/{DOMAIN}"
+    results = call(("PUT", path, {"cadence": "fortnightly"}), ("PUT", path, {"cadence": "daily"}),
+                   ("GET", f"/lookalike?domain={DOMAIN}", None), ("PUT", path, {"cadence": "off"}))
+    assert [code for code, _ in results] == [400, 200, 200, 200]
+    assert "Next scheduled run" in results[2][1] and 'value="daily" selected' in results[2][1]
+    assert db.lookalike_schedule(1, DOMAIN) == {"cadence": "off", "next_run_at": None, "last_error": None}
+    assert len(db.list_audit_log(1, action="lookalike.schedule")) == 2
+
+
 # ---------------------------------------------------------------- wording
 
 def test_wording_rule_on_the_rendered_html_and_the_report():
@@ -308,14 +354,14 @@ def test_nicegui_tab_embeds_the_page_for_the_scanned_domain(monkeypatch):
             after = (await c.get(f"/domains/{DOMAIN}?tab=lookalikes")).text
             return before, after
     before, after = asyncio.run(go())
-    assert "Check lookalikes" in before and f'data-domain="{DOMAIN}"' in before
-    assert counter(after, "mail") == 5 and "n0rthwind.example" in after
+    assert "Scan now" in before and f'data-domain="{DOMAIN}"' in before
+    assert "Candidate results" in after and "n0rthwind.example" in after
 
 
 def test_embed_mode_hides_the_page_frame():
     (_, html), = call(("GET", f"/lookalike?embed=1&domain={DOMAIN}", None))
     assert "la-embed" in html and '<header class="fs-top' not in html and 'id="la-form"' not in html
-    assert "Check lookalikes" in html
+    assert "Scan now" in html
 
 def test_junk_mx_is_shown_as_unusable_in_the_table(monkeypatch):
     from tests.test_lookalike import JUNK_ZONE
@@ -327,5 +373,5 @@ def test_junk_mx_is_shown_as_unusable_in_the_table(monkeypatch):
     db.save_lookalike_scan(DOMAIN, result)
     (_, html), = call(("GET", f"/lookalike/results?domain={DOMAIN}", None))
     row = re.search(r'data-ascii="northwlnd.example">.*?</tr>', html, re.S).group(0)
-    assert '<span class="la-junk">unusable</span>' in row and ">localhost</div>" in row and 'title="localhost"' in row
-    assert counter(html, "mail") == 1                       # only northwind.org (public MX)
+    assert "<td>Unusable</td>" in row and "localhost (unusable:" in html
+    assert "Receiving evidence" in html

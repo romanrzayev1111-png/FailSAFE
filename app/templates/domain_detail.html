@@ -6,7 +6,8 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{{ domain }} — {{ product }}</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
-  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+  <link rel="stylesheet" href="/static/failsafe.css?v=7">
+  <script src="/static/lookalike.js" defer></script>
   <script src="/static/vendor/chart.umd.min.js" defer></script>
 </head>
 <body>
@@ -573,8 +574,8 @@
       <!-- ================================================================ TAB 5: LOOKALIKES -->
       <div class="tab-pane{{ ' hidden' if active_tab != 'lookalikes' }}" id="pane-lookalikes" role="tabpanel">
         <div id="sec-lookalikes">
-          <div id="la-loading" class="cap-12 hidden" style="margin-bottom:8px"><span id="la-loading-text">Checking lookalikes…</span> <span id="la-timer" class="mono">0.0s</span></div>
-          <div id="la-net-error" class="fs-error hidden" style="margin-bottom:8px"></div>
+          <p id="la-pending" class="la-state" role="status" hidden></p>
+          <p id="la-error" class="fs-error" role="alert" hidden></p>
           <div id="la-slot">
             {% include "_lookalike_results.html" %}
           </div>
@@ -936,88 +937,6 @@
     const d = await r.json().catch(() => null);
     $("token-msg").textContent = d && d.verified ? "TXT ownership verified." : ((d && d.error) || "Verification failed.");
   });
-
-  // Tab 5: Lookalikes fragment delegation
-  const slot = $("la-slot");
-  let laFilter = "resolving", laQuery = "", laTimer = null;
-  function applyLaFilter() {
-    const res = $("la-results");
-    if (!res) return;
-    res.classList.toggle("la-all", laFilter === "all");
-    const sel = res.querySelector("[data-la-filter]");
-    if (sel) sel.value = laFilter;
-    const qIn = res.querySelector("[data-la-search]");
-    if (qIn && qIn.value !== laQuery) qIn.value = laQuery;
-    const q = laQuery.trim().toLowerCase();
-    res.querySelectorAll("tbody tr.la-row").forEach((tr) => {
-      if (!q) { tr.style.display = ""; return; }
-      tr.style.display = (tr.textContent || "").toLowerCase().includes(q) ? "" : "none";
-    });
-  }
-  async function fetchLaFragment(method) {
-    const hdrs = method === "POST" ? { "X-CSRF-Token": csrf() } : {};
-    const r = await fetch("/lookalike/results?domain=" + encodeURIComponent(domain), { method, headers: hdrs });
-    return r.text();
-  }
-  function swapLa(html) {
-    slot.innerHTML = html;
-    applyLaFilter();
-  }
-  async function runLa() {
-    $("la-net-error").classList.add("hidden");
-    $("la-loading").classList.remove("hidden");
-    const t0 = performance.now();
-    laTimer = setInterval(() => { $("la-timer").textContent = ((performance.now() - t0) / 1000).toFixed(1) + "s"; }, 100);
-    try { swapLa(await fetchLaFragment("POST")); }
-    catch (_) { $("la-net-error").textContent = "Could not reach FailSafe server."; $("la-net-error").classList.remove("hidden"); }
-    finally { clearInterval(laTimer); $("la-loading").classList.add("hidden"); }
-  }
-  async function markLa(ascii, val) {
-    $("la-net-error").classList.add("hidden");
-    try {
-      const r = await fetch("/api/lookalike/mark", {
-        method: val ? "POST" : "DELETE",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
-        body: JSON.stringify(val ? { domain, candidate: ascii, mark: val } : { domain, candidate: ascii }),
-      });
-      if (!r.ok) {
-        const d = await r.json().catch(() => ({}));
-        $("la-net-error").textContent = d.error || ("HTTP " + r.status);
-        $("la-net-error").classList.remove("hidden");
-      }
-      swapLa(await fetchLaFragment("GET"));
-    } catch (_) {
-      $("la-net-error").textContent = "Could not reach FailSafe server.";
-      $("la-net-error").classList.remove("hidden");
-    }
-  }
-  function exportLaCsv() {
-    const node = $("la-data");
-    if (!node) return;
-    const data = JSON.parse(node.textContent);
-    const q = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
-    const head = ["name", "punycode", "technique", "status", "risk", "mark", "why"];
-    const rows = (data.results || []).map((r) => [r.domain, r.ascii, r.technique, "resolves", r.risk, r.mark || "", r.why]);
-    const text = [head, ...rows].map((row) => row.map(q).join(",")).join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" }));
-    a.download = `failsafe-lookalikes-${data.domain}.csv`;
-    document.body.append(a); a.click(); a.remove();
-  }
-  slot.addEventListener("click", (ev) => {
-    const b = ev.target.closest("button");
-    if (!b) return;
-    if (b.hasAttribute("data-la-run")) runLa();
-    else if (b.hasAttribute("data-la-csv")) exportLaCsv();
-    else if (b.hasAttribute("data-la-mark")) markLa(b.dataset.ascii, b.dataset.laMark);
-  });
-  slot.addEventListener("change", (ev) => {
-    if (ev.target.matches("[data-la-filter]")) { laFilter = ev.target.value; applyLaFilter(); }
-  });
-  slot.addEventListener("input", (ev) => {
-    if (ev.target.matches("[data-la-search]")) { laQuery = ev.target.value; applyLaFilter(); }
-  });
-  applyLaFilter();
 
   async function loadHistoryChart() {
     histLoaded = true;
