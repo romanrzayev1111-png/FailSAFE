@@ -632,8 +632,6 @@ def test_entry_level_analyst_sees_only_working_pages():
             assert (await analyst_c.get("/integrations")).status_code == 403
             assert (await analyst_c.get("/automation/workflow")).status_code == 403
             assert (await analyst_c.get("/planned/automation")).headers["location"] == "/automation/workflow"
-            planned = (await analyst_c.get("/planned/credential-leaks")).text
-            assert 'href="/planned/integrations"' not in planned
         async with _client_for_user(users["org_owner"]["id"])[0] as owner_c:
             page = (await owner_c.get("/")).text
             assert 'href="/integrations"' in page and 'href="/automation/cases"' in page
@@ -659,6 +657,35 @@ def test_analyst_automation_revoke_runs_once_for_existing_orgs():
         conn.execute("INSERT INTO role_permissions (role_id, permission) VALUES (?, 'automation.view')", (analyst["id"],))
     db.init_db()
     assert "automation.view" in perms()
+
+
+def test_retired_credential_leaks_urls_return_404_for_every_role():
+    _, users = _seed_org_with_six_roles("Retirement Org", "retirement-org", "retirement.example")
+
+    async def go():
+        for slug, user in users.items():
+            async with _client_for_user(user["id"])[0] as client:
+                for path in ("/credential-leaks", "/api/credential-leaks/1", "/planned/credential-leaks"):
+                    assert (await client.get(path)).status_code == 404, (slug, path)
+                response = await client.post("/api/credential-leaks/sample", params={"domain": "retirement.example"})
+                assert response.status_code == 404, slug
+
+    _run(go())
+
+
+def test_retirement_migration_removes_legacy_table_and_permission():
+    org, users = _seed_org_with_six_roles("Legacy Org", "legacy-retirement", "legacy.example")
+    role_id = users["org_owner"]["role_id"]
+    with sqlite3.connect(db.db_path()) as conn:
+        conn.execute("CREATE TABLE breach_notifications (id INTEGER PRIMARY KEY)")
+        conn.execute("INSERT INTO breach_notifications VALUES (1)")
+        conn.execute("INSERT INTO role_permissions VALUES (?, ?)", (role_id, "leak.view"))
+    assert db.init_db()
+    assert db.init_db()
+    with sqlite3.connect(db.db_path()) as conn:
+        assert conn.execute("SELECT name FROM sqlite_master WHERE name = 'breach_notifications'").fetchone() is None
+        assert conn.execute("SELECT role_id FROM role_permissions WHERE permission = 'leak.view'").fetchone() is None
+    assert db.get_org(org["id"])
 
 
 def test_ownership_txt_queries_resolver_in_offline_mode(monkeypatch):

@@ -33,17 +33,15 @@ and recommends **block**, **release** or **review**. A person can always overrul
 | T27 | **Slow sandbox reports**: a sandbox report that is not ready during a case run is checked in the background; when it arrives the case is analysed again (given up after 6 hours, case stays in review) | case history, `FAILSAFE_SANDBOX_CHECK_SECONDS` |
 | T28 | **Microsoft 365 and Gmail intake**: quarantine mail from an Exchange Online folder (Microsoft Graph) or a Gmail label (Gmail API) besides IMAP; release moves the original message back to the inbox, nothing is ever sent | `FAILSAFE_INTAKE_GRAPH_*`, `FAILSAFE_INTAKE_GMAIL_*` |
 | T31 | **Brand protection: deep lookalikes** (Pair C): candidates from recorded Certificate Transparency and activity snapshots, MX / SPF / DMARC / web changes tracked per candidate as a risk history, watch list per verified domain, `lookalike_score()` for the analysers | *Brand protection* |
-| T32 | **Credential leaks** (Pair C): breach notification summaries for verified domains only (notice, date, data types, number of affected accounts; never leaked records), 90-day retention, reset-and-MFA advice; off unless `FAILSAFE_LEAK_MONITOR=1` | *Credential leaks*, [`docs/LEAK_MONITORING.md`](docs/LEAK_MONITORING.md) |
 | A2 | **Workflow engine** (v14): every case now runs through an editable n8n-style workflow: a versioned JSON graph of nodes with **IF** branches (YES / NO), nodes in parallel with timeout and retry, every step stored as it runs, verdict **TP / FP / REVIEW**; fail-closed (a failed step or a broken IF can never give FP); shadow mode stays | `app/automation/workflow.py`, `GET/PUT /api/automation/workflow` |
 | A3 | **Node pack** (v14): **VirusTotal** (hash / URL / domain lookups only, never an upload), **dynamic analysis** (existing Hybrid Analysis sandbox reports by hash, never a submission), **IOC extract** (addresses, domains, links, IPs, hashes; defanged, deduplicated) and **DeepSeek** as an AI provider. Each is off until its key is set, has a timeout and a call limit, says *not checked* when off, and every external call is audited | workflow nodes, `FAILSAFE_VIRUSTOTAL_API_KEY`, `FAILSAFE_HYBRID_ANALYSIS_API_KEY`, `FAILSAFE_DEEPSEEK_API_KEY` |
 | A1 | **Read-only mailbox intake** (v14): IMAP, Microsoft 365 and Gmail are read **read-only** by default: FailSafe never marks, moves or deletes mail, looks back `FAILSAFE_INTAKE_LOOKBACK_DAYS` days, remembers every message it took (one case per message, Message-ID dedupe), and a *Test connection* button checks the mailbox without reading mail | *Automation → Cases*, `FAILSAFE_INTAKE_READ_ONLY` |
 | A4 | **Live workflow map** (v14): the workflow drawn as a graph; a case's run lights up node by node (ran, failed, not checked, skipped branch); click a node for its settings, input, findings and output; engineers edit in place (add, connect, configure, remove nodes), save versions, view old ones and **test-run** a draft on a bundled sample message (offline, no case is opened) | *Automation → Workflow map* |
 | A5 | **Case reports** (v14): one report per case: verdict TP / FP / REVIEW and why, recommended actions, IOC table (defanged, with VirusTotal / sandbox reputation), timeline of the run, findings per step, the analyst's decision; **PDF and JSON export** (`report.export`, audited); list with filters for verdict, date and sender domain | *Automation → Reports* |
 | A6 | **One Automation section** (v14): the sidebar group is *Automation* with Workflow map, Cases and Reports only; the separate analyser tabs and the Playbooks page became workflow nodes (old addresses open the map), the *Planned* group is gone, AI settings live on Cases and the shadow-mode evaluation on Reports | sidebar |
-| T33 | **Alerts and periodic reports** (Pair C): Telegram and webhook alerts for verdict regressions, new active lookalikes, breach notices and case spikes, each sent at most once; weekly or monthly posture PDFs built from stored data only | *Integrations*, *Periodic posture reports*, [`docs/ALERTS_AND_REPORTS.md`](docs/ALERTS_AND_REPORTS.md) |
+| T33 | **Alerts and periodic reports** (Pair C): Telegram and webhook alerts for verdict regressions, new active lookalikes and case spikes, each sent at most once; weekly or monthly posture PDFs built from stored data only | *Integrations*, *Periodic posture reports*, [`docs/ALERTS_AND_REPORTS.md`](docs/ALERTS_AND_REPORTS.md) |
 
-Safe by default: intake is off, mailboxes are read read-only, shadow mode is on (decisions are logged, no action is taken), the AI is off, leak
-monitoring and live alert delivery are off, and FailSafe never sends mail. Every page has its own permission, organisation scoping and audit log entries.
+Safe by default: intake is off, mailboxes are read read-only, shadow mode is on (decisions are logged, no action is taken), the AI is off, and live alert delivery is off. FailSafe never sends mail. Every page has its own permission, organisation scoping and audit log entries.
 Every case runs through the default workflow: parse, then the header, content, URL and sender-domain checks in
 parallel; IF the mail has links, a VirusTotal link lookup; IF it has attachments, the attachment check, a VirusTotal
 hash lookup and, unless VirusTotal already flags the file, existing sandbox reports; then IOC extraction, the AI
@@ -95,8 +93,7 @@ at monitoring-only and the domain stays spoofable.
 | 10. **Reject hold queue** | Inbound mail that failed DMARC can be held for review instead of refused: per-organisation on/off switch, retention limit, header and authentication view, discard or approve-for-release, each decision in the audit log. Release delivery is disabled (FailSafe never sends mail). |
 | 11. **Supplier and partner check** | Saved supplier domains are rated for invoice-spoofing risk and re-checked daily; each row shows when the next check runs. |
 | 12. **Automation** | Inbound mail that failed SPF, DKIM or DMARC becomes a **case**. A versioned, editable workflow (a graph with YES/NO branches) runs the header, content, attachment, URL, sender-domain and (optional) AI analysers in parallel, plus optional VirusTotal, sandbox-report and IOC steps, scores every finding transparently, and decides TP / FP / REVIEW: **block** and keep as evidence, **release** to the inbox, or **review**. Shadow mode (the default) only logs decisions until the false-positive and false-negative rates are measured. A person can always override. Three pages: a live, editable *Workflow map*, *Cases* and *Reports* (one per case, PDF and JSON export). See [`docs/AUTOMATION.md`](docs/AUTOMATION.md). |
-| 13. **Credential leaks** | Breach notification summaries for the organisation's verified domains: which notice, when, which data types and how many accounts. Leaked records are never stored. Kept 90 days; the advice is a password reset and MFA. |
-| 14. **Alerts and periodic reports** | Telegram and webhook alerts (verdict regression, new active lookalike, breach notice, spike in automation cases), each sent at most once and audit-logged. Weekly or monthly posture PDFs (verdict history, drift, sender inventory changes, automation statistics, lookalikes, breach notices) from stored data only. |
+| 14. **Alerts and periodic reports** | Telegram and webhook alerts (verdict regression, new active lookalike, spike in automation cases), each sent at most once and audit-logged. Weekly or monthly posture PDFs (verdict history, drift, sender inventory changes, automation statistics, lookalikes) from stored data only. |
 
 > [!NOTE]
 > Screenshots come from offline demo mode (`scripts/demo.ps1`). Real domain names from the demo DNS cache are
@@ -138,9 +135,7 @@ at monitoring-only and the domain stays spoofable.
 
 ![Brand protection](docs/screenshots/brand-protection.png)
 
-**Credential leaks** (`/credential-leaks`): breach notification summaries for verified domains (synthetic sample)
 
-![Credential leaks](docs/screenshots/credential-leaks.png)
 
 **Integrations** (`/integrations`): alert channels and periodic report settings
 
@@ -343,7 +338,7 @@ flowchart LR
 | `app/smtp_demo.py` | TXT ownership challenge and the loopback-only SMTP demo. |
 | `app/pdf_report.py` | PDF audit report (fpdf2). |
 | `app/db.py` | SQLite schema and queries: organisations, users, sessions, audit log, domains, scans, inventories, watches, change events, lookalike scans, suppliers, held messages. |
-| `app/main.py` | FastAPI routes and the Jinja pages (`/`, `/domains`, `/senders`, `/monitoring`, `/reports`, `/quick-check`, `/hold-queue`, `/lookalike`, `/credential-leaks`, `/integrations`, `/reports/periodic`, `/account`, `/team`). |
+| `app/main.py` | FastAPI routes and the Jinja pages (`/`, `/domains`, `/senders`, `/monitoring`, `/reports`, `/quick-check`, `/hold-queue`, `/lookalike`, `/integrations`, `/reports/periodic`, `/account`, `/team`). |
 | `app/dashboard.py` | Earlier NiceGUI dashboard; no longer mounted (the Jinja overview at `/` replaced it), kept with its tests. |
 | `app/automation/contract.py` | Automation contract: `ParsedMessage` and the one safe `.eml` parser, `Signal`, `Analyzer`, time-bounded `run_analyzer`, `TriageResult`, `lookalike_score` (stub until the deep lookalike helper lands). |
 | `app/automation/intake.py` | Which mail enters Automation (SPF/DKIM/DMARC failed, verified recipient domain); IMAPS quarantine-mailbox poller and release (move the original back to the inbox). |
@@ -357,7 +352,6 @@ flowchart LR
 | `app/automation/playbook.py` | Playbook engine: JSON playbooks, analysers in parallel with timeout and retry, transparent scoring rules R1–R8, decision. |
 | `app/automation/workflow.py` | Workflow engine (A2): versioned JSON graph (`workflows/default.json`), node-type registry, IF branches, parallel executor with timeout and retry, every step stored, verdict TP / FP / REVIEW, fail-closed. |
 | `app/automation/virustotal.py` · `hybrid_analysis.py` · `ioc.py` | Workflow nodes (A3): VirusTotal reputation lookups (never an upload), existing sandbox reports by hash (never a submission), IOC extraction with defanged values. Off until their keys are set; every call audited. |
-| `app/leak_monitor.py` | Credential leak monitoring (T32): strict schema for breach notification summaries, verified domains only, 90-day retention; off unless `FAILSAFE_LEAK_MONITOR=1`. |
 | `app/posture_schedule.py` | Alerts and periodic reports (T33): alert rules, at-most-once delivery to Telegram or allow-listed HTTPS webhooks, weekly/monthly posture PDFs. Live delivery only with `FAILSAFE_INTEGRATION_LIVE=1`. |
 </details>
 
@@ -396,7 +390,6 @@ flowchart LR
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): flows, modules, data model, request path, security design, limitations
 - [`docs/AUTOMATION.md`](docs/AUTOMATION.md): Automation: intake, analysers, AI analyst, scoring rules, workflow map, case reports, API, permissions
 - [`docs/AUTOMATION_CONTRACT.md`](docs/AUTOMATION_CONTRACT.md): the shared analyser contract and synthetic mail fixtures
-- [`docs/LEAK_MONITORING.md`](docs/LEAK_MONITORING.md): credential leak monitoring: data handled, retention, what to confirm before enabling it
 - [`docs/ALERTS_AND_REPORTS.md`](docs/ALERTS_AND_REPORTS.md): alert rules, channels, periodic posture reports
 - [`FAILSAFE_TEAM_WORKFLOW.md`](FAILSAFE_TEAM_WORKFLOW.md): team setup, branch and PR rules, testing standard, report format
 - [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): local offline demo (Windows and Linux/macOS), Docker, Linux host with systemd
@@ -531,7 +524,6 @@ systemd `EnvironmentFile`).
 | `FAILSAFE_DNSBL_ENABLED` | `0` | Opt-in (`1`) Spamhaus DBL / ZEN sender reputation checks. Spamhaus public mirrors permit low-volume non-commercial use only; verify licensing before enabling. |
 | `FAILSAFE_TLD_RISK_FILE` | unset | Optional path to a versioned static JSON TLD risk feed (`source_name`, `source_url`, `published_at`, `elevated_tlds`). Sample fixtures (`sample: true`) are badged *"Sample data — not a real feed"*. |
 | `FAILSAFE_REP_AGE_RISK_DAYS` / `FAILSAFE_REP_AGE_FAIR_DAYS` | `30` / `180` | Authoritative RDAP domain age thresholds (days) for `At risk` and `Fair` sender reputation ratings. |
-| `FAILSAFE_LEAK_MONITOR` | unset | `1` turns on credential leak monitoring (Credential leaks page, sample import, breach alerts). |
 | `FAILSAFE_INTEGRATION_LIVE` | unset | `1` allows real alert and report delivery. Without it, alerts are recorded as *not checked* and nothing leaves the host. Ignored when `FAILSAFE_OFFLINE=1`. |
 | `FAILSAFE_WEBHOOK_ALLOWED_HOSTS` | empty | Comma-separated host names webhooks may be sent to (HTTPS, port 443 only). |
 | `FAILSAFE_INTEGRATION_<org id>_TELEGRAM_TOKEN` / `_TELEGRAM_CHAT_ID` / `_WEBHOOK_URL` / `_WEBHOOK_TOKEN` | empty | Per-organisation alert destinations, e.g. `FAILSAFE_INTEGRATION_1_WEBHOOK_URL`. Keep the values only in `.env`. |
@@ -739,14 +731,6 @@ Every new source feeds the existing DNS check and wording rules: a name *resembl
 
 **Status: in part (T31).** Candidates from recorded Certificate Transparency and activity snapshots, a risk
 history per candidate and a watch list are built. Live CT and passive DNS providers are not connected yet.
-
-### 5. Credential leak monitoring
-
-Import domain breach notifications (Have I Been Pwned domain search, a threat-intel provider) and match
-affected employee addresses locally, next to the domain's spoofing posture.
-
-**Status: in part (T32).** Storage, permissions, retention, the Credential leaks page and alerts work with a
-synthetic sample. A live breach-data provider is not connected yet (needs its API key and terms review).
 
 ### 6. Accounts and access
 

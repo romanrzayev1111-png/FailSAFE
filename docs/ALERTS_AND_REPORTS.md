@@ -11,9 +11,9 @@ compares the latest two retained inventory snapshots before the interval ended.
 The separate report delivery switch sends newly generated PDFs through enabled channels.
 Webhooks receive the file as base64. Telegram receives it as a document attachment.
 
-Alerts cover verdict regressions, active lookalikes, breach notifications and phishing spikes.
+Alerts cover verdict regressions, active lookalikes and phishing spikes.
 A spike is at least five cases with a phishing run yesterday and at least twice the previous
-day's count. The scheduler checks the past 24 hours of drift and breach notifications.
+day's count. The scheduler checks the past 24 hours of drift events.
 Delivery claims are unique per organisation, channel and event. Failed or interrupted deliveries
 are audited and are not automatically retried, to avoid repeat sends after an uncertain outcome.
 
