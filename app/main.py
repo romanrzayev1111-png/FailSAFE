@@ -34,6 +34,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import secrets
 import time
@@ -129,11 +130,14 @@ async def lifespan(_app):
             log.exception("could not start the monitor; continuing without it")
             monitor = None
     intake_task = asyncio.create_task(_intake_loop()) if auto_intake.ImapConfig.from_env() else None
+    sandbox_task = asyncio.create_task(_sandbox_loop()) if auto_sandbox.SandboxConfig.from_env().enabled else None
     try:
         yield
     finally:
         if intake_task:
             intake_task.cancel()
+        if sandbox_task:
+            sandbox_task.cancel()
         if monitor:
             await monitor.stop()
             monitor = None
@@ -3283,16 +3287,27 @@ async def _triage_case(org_id: int, case_id: int, *, trigger: str, actor_email: 
     ctx = await run_in_threadpool(lambda: _analysis_context(org_id, exclude_sha256=case["sha256"]))
     pb = await run_in_threadpool(_org_playbook, org_id)
     factories = {name: auto_playbook.builtin_factory(name) for name in auto_playbook.KNOWN_ANALYSERS}
+    made = []
 
     def attachment_factory():
         analyser = auto_attachment.make_analyzer()
+        # T27: inside the playbook the sandbox gets a short wait; an unfinished report is checked in the background
+        analyser.sandbox.cfg.wait_seconds = min(analyser.sandbox.cfg.wait_seconds, PLAYBOOK_SANDBOX_WAIT_SECONDS)
         analyser.sandbox.on_submission = lambda sub: db.append_audit_log(
             org_id, None, actor_email or "system:intake", "sandbox.submit", target_type="attachment",
             target_id=sub.sha256[:16], detail={"sha256": sub.sha256})
+        made.append(analyser)
         return analyser
 
     factories["attachment"] = attachment_factory
     run = await run_in_threadpool(lambda: auto_playbook.run_playbook(pb, pm, ctx, factories=factories))
+    waiting = sorted({(p.task_id, p.sha256) for a in made for p in a.sandbox.pending})
+    for task_id, sha in waiting:
+        await run_in_threadpool(db.add_sandbox_pending, org_id, case_id, task_id, sha)
+    if waiting:
+        await run_in_threadpool(lambda: db.add_case_event(org_id, case_id, "sandbox_waiting", {
+            "tasks": [t for t, _ in waiting], "note": "the sandbox report is checked again in the background"},
+            actor_email))
     await _audit_ai_calls(audit, ctx, str(case_id))
     settings = await run_in_threadpool(_automation_settings, org_id)
     shadow = bool(settings["shadow_mode"])
@@ -3422,6 +3437,110 @@ async def _intake_loop() -> None:
         except Exception:
             log.exception("automation intake poll failed")
         await asyncio.sleep(cfg.poll_seconds)
+
+
+# ---------------------------------------------------------------- automation (SOAR): background sandbox reports (T27)
+
+PLAYBOOK_SANDBOX_WAIT_SECONDS = 5          # wait inside a playbook run; slower reports are checked in the background
+SANDBOX_MAX_WAIT_HOURS = 6                 # a report that has not arrived by then is given up (case stays in review)
+SANDBOX_MAX_CHECK_ERRORS = 20
+
+
+def _sandbox_check_seconds() -> float:
+    try:
+        return max(15.0, min(3600.0, float(os.environ.get("FAILSAFE_SANDBOX_CHECK_SECONDS") or 60)))
+    except ValueError:
+        return 60.0
+
+
+def _sandbox_audit(org_id: int):
+    async def audit(action, **kw):
+        await run_in_threadpool(lambda: db.append_audit_log(
+            org_id, None, "system:sandbox", action, target_type=kw.get("target_type"), target_id=kw.get("target_id"),
+            ip_address="local", detail=kw.get("detail")))
+    return audit
+
+
+async def _sandbox_check_once(*, transport=None, now: datetime | None = None) -> dict:
+    """One pass over waiting sandbox tasks: re-run the playbook on a case whose report has arrived, record failures,
+    give up after SANDBOX_MAX_WAIT_HOURS. Never raises; an unreachable sandbox leaves the tasks waiting."""
+    counts = {"checked": 0, "rerun": 0, "closed": 0, "failed": 0, "expired": 0, "waiting": 0, "error": None}
+    cfg = auto_sandbox.SandboxConfig.from_env()
+    rows = await run_in_threadpool(db.list_sandbox_pending)
+    if not rows:
+        return counts
+    if not cfg.enabled:
+        counts["error"] = "no sandbox is configured"
+        return counts
+    client = auto_sandbox.CapeClient(cfg, transport)
+    now = now or datetime.now(timezone.utc)
+    for row in rows:
+        counts["checked"] += 1
+        org_id, case_id, pid = row["org_id"], row["case_id"], row["id"]
+        audit = _sandbox_audit(org_id)
+        created = datetime.strptime(row["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        if (now - created).total_seconds() > SANDBOX_MAX_WAIT_HOURS * 3600:
+            await run_in_threadpool(lambda: db.update_sandbox_pending(pid, state="expired"))
+            await run_in_threadpool(lambda: db.add_case_event(org_id, case_id, "sandbox_expired", {
+                "task": row["task_id"], "note": f"no sandbox report after {SANDBOX_MAX_WAIT_HOURS} hours"}, "system:sandbox"))
+            counts["expired"] += 1
+            continue
+        try:
+            state = await run_in_threadpool(client.status, row["task_id"])
+        except auto_sandbox.SandboxUnavailable:
+            counts["error"] = "the sandbox could not be reached"
+            break                                   # try again on the next pass; nothing is lost
+        except auto_sandbox.SandboxError as exc:
+            err_text = str(exc)[:200]
+            attempts = row["attempts"] + 1
+            failed = attempts >= SANDBOX_MAX_CHECK_ERRORS
+            await run_in_threadpool(lambda: db.update_sandbox_pending(pid, state="failed" if failed else None,
+                                                                      attempts=attempts))
+            if failed:
+                await run_in_threadpool(lambda: db.add_case_event(org_id, case_id, "sandbox_failed", {
+                    "task": row["task_id"], "error": err_text}, "system:sandbox"))
+                counts["failed"] += 1
+            continue
+        if state in auto_sandbox.FAILED_STATUSES:
+            await run_in_threadpool(lambda: db.update_sandbox_pending(pid, state="failed"))
+            await run_in_threadpool(lambda: db.add_case_event(org_id, case_id, "sandbox_failed", {
+                "task": row["task_id"], "state": state}, "system:sandbox"))
+            counts["failed"] += 1
+            continue
+        if state != auto_sandbox.DONE:
+            await run_in_threadpool(lambda: db.update_sandbox_pending(pid, attempts=row["attempts"] + 1))
+            counts["waiting"] += 1
+            continue
+        case = await run_in_threadpool(db.get_automation_case, org_id, case_id)
+        if not case or case["status"] in ("blocked", "released", "closed"):
+            await run_in_threadpool(lambda: db.update_sandbox_pending(pid, state="closed"))
+            if case:
+                await run_in_threadpool(lambda: db.add_case_event(org_id, case_id, "sandbox_report", {
+                    "task": row["task_id"], "note": "the report arrived after the case was closed; it was not re-run"},
+                    "system:sandbox"))
+            counts["closed"] += 1
+            continue
+        await run_in_threadpool(lambda: db.update_sandbox_pending(pid, state="done"))
+        await run_in_threadpool(lambda: db.add_case_event(org_id, case_id, "sandbox_report", {
+            "task": row["task_id"], "note": "the sandbox report arrived; the playbook runs again"}, "system:sandbox"))
+        res = await _triage_case(org_id, case_id, trigger="sandbox.report", actor_email="system:sandbox", audit=audit)
+        await audit("automation.sandbox_report", target_type="automation_case", target_id=str(case_id),
+                    detail={"task": row["task_id"], "sha256": row["sha256"], "rerun": not res.get("error"),
+                            "error": res.get("error")})
+        counts["rerun"] += 1
+    return counts
+
+
+async def _sandbox_loop() -> None:
+    """Background check for slow sandbox reports (only when FAILSAFE_SANDBOX_URL is set)."""
+    while True:
+        try:
+            await _sandbox_check_once()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("sandbox report check failed")
+        await asyncio.sleep(_sandbox_check_seconds())
 
 
 def _intake_info() -> dict:

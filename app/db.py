@@ -2812,7 +2812,64 @@ CREATE TABLE IF NOT EXISTS automation_settings (
     updated_at        TEXT,
     updated_by        INTEGER
 );
+CREATE TABLE IF NOT EXISTS automation_sandbox_pending (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    org_id      INTEGER NOT NULL,
+    case_id     INTEGER NOT NULL,
+    task_id     INTEGER NOT NULL,
+    sha256      TEXT NOT NULL,
+    state       TEXT NOT NULL DEFAULT 'waiting',
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL,
+    checked_at  TEXT,
+    UNIQUE (org_id, case_id, task_id)
+);
+CREATE INDEX IF NOT EXISTS automation_sandbox_pending_state ON automation_sandbox_pending (state, id);
 """
+
+SANDBOX_PENDING_STATES = ("waiting", "done", "failed", "expired", "closed")
+
+
+def add_sandbox_pending(org_id: int, case_id: int, task_id: int, sha256: str) -> bool:
+    """Remember a sandbox task whose report was not ready during a playbook run (T27). Duplicates are ignored."""
+    _ensure_automation_schema()
+    try:
+        with closing(_connect()) as conn:
+            conn.execute("INSERT OR IGNORE INTO automation_sandbox_pending (org_id, case_id, task_id, sha256, created_at) "
+                         "VALUES (?, ?, ?, ?, ?)", (org_id, case_id, int(task_id), sha256, _now()))
+            conn.commit()
+            return True
+    except sqlite3.Error as exc:
+        log.error("db error: %s", exc)
+        return False
+
+
+def list_sandbox_pending(org_id: int | None = None, *, state: str = "waiting", limit: int = 100) -> list[dict]:
+    """Waiting sandbox tasks, oldest first (all organisations for the background job, or one organisation)."""
+    _ensure_automation_schema()
+    if org_id is None:
+        rows = _execute("SELECT * FROM automation_sandbox_pending WHERE state = ? ORDER BY id LIMIT ?",
+                        (state, limit), fetch="all") or []
+    else:
+        rows = _execute("SELECT * FROM automation_sandbox_pending WHERE org_id = ? AND state = ? ORDER BY id LIMIT ?",
+                        (org_id, state, limit), fetch="all") or []
+    return [dict(r) for r in rows]
+
+
+def update_sandbox_pending(pending_id: int, *, state: str | None = None, attempts: int | None = None) -> bool:
+    if state is not None and state not in SANDBOX_PENDING_STATES:
+        return False
+    _ensure_automation_schema()
+    try:
+        with closing(_connect()) as conn:
+            conn.execute("UPDATE automation_sandbox_pending SET state = COALESCE(?, state), "
+                         "attempts = COALESCE(?, attempts), checked_at = ? WHERE id = ?",
+                         (state, attempts, _now(), pending_id))
+            conn.commit()
+            return True
+    except sqlite3.Error as exc:
+        log.error("db error: %s", exc)
+        return False
 
 CASE_STATUSES = ("new", "analysing", "review", "blocked", "released", "closed")
 AUTOMATION_SETTING_DEFAULTS = {
