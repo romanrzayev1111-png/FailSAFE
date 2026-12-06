@@ -22,11 +22,13 @@ from __future__ import annotations
 import copy
 import ipaddress
 import json
+import math
 import os
 import re
 import sys
 import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
@@ -34,15 +36,26 @@ from typing import Callable
 
 import dns.exception
 import dns.resolver
+import httpx
 
 from app import collector
 from app.collector import normalize_domain, offline_mode
+from app.dkim import DEFAULT_SELECTORS, probe_selectors
 from app.dmarc import analyze_dmarc, organizational_domain
 from app.spf import is_spf_record, parse_spf_record
 
 DEFAULT_LIMIT = 300
 DEFAULT_CONCURRENCY = 20
 DEFAULT_TIMEOUT = 2.0
+DNS_QUERIES_PER_SECOND = 100
+CT_RESPONSE_LIMIT = 1_048_576
+CT_TIMEOUT = 8.0
+CT_CACHE_SECONDS = 3600
+_dns_gate = threading.Lock()
+_next_dns_query = 0.0
+_ct_gate = threading.Lock()
+_next_ct_request = 0.0
+_ct_cache = OrderedDict()
 
 # ---------------------------------------------------------------- generation tables
 
@@ -68,9 +81,9 @@ KEYWORDS = ("login", "secure", "support", "pay", "billing", "invoice", "mail", "
 RANK = {"idn_homoglyph": (0, 0), "ascii_homoglyph": (1, 0), "tld_swap": (2, 0),
         "omission": (3, 0), "transposition": (3, 1), "repetition": (3, 2), "vowel_swap": (3, 3),
         "replacement": (3, 4), "plural": (3, 5), "hyphenation": (3, 6), "insertion": (3, 7),
-        "keyword": (4, 0)}
+        "subdomain": (2, 1), "keyword": (4, 0)}
 RISK_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
-MARKS = ("owned", "known")
+MARKS = ("owned", "known", "ignore")
 
 
 def _split(org: str) -> tuple[str, str]:
@@ -82,6 +95,7 @@ def discover(domain: str, *, certificates=(), activity=()) -> dict:
     """Read CT name_value rows and passive activity rows from an injected snapshot."""
     out = {"results": [], "error": None}
     try:
+        brand, _ = _split(domain)
         found = {}
         for source, rows in (("certificate_transparency", certificates), ("domain_activity", activity)):
             for row in rows[:1000]:
@@ -99,14 +113,25 @@ def discover(domain: str, *, certificates=(), activity=()) -> dict:
                         continue
                     score = lookalike_score(name, 0, org_domains=[domain])
                     if score["score"] < 65:
-                        continue
+                        if source != "certificate_transparency" or len(brand) < 4 or not any(
+                            brand in label for label in name.split(".")[:-1]
+                        ) or _within(name, domain):
+                            continue
+                        score = {"score": 65, "reasons": [f"certificate name contains the {brand} label text"]}
                     candidate = found.setdefault(name, {
                         "domain": name, "ascii": name, "technique": "discovery",
                         "detail": score["reasons"][0], "similarity": score["score"],
-                        "sources": [], "web_available": None,
+                        "sources": [], "web_available": None, "certificates": [],
                     })
                     if source not in candidate["sources"]:
                         candidate["sources"].append(source)
+                    if source == "certificate_transparency":
+                        evidence = {"name": name, "wildcard": raw.strip().startswith("*.")}
+                        for key in ("id", "issuer_name", "entry_timestamp", "not_before", "not_after"):
+                            if type(row.get(key)) in (int, str):
+                                evidence[key] = str(row[key])[:250]
+                        if len(candidate["certificates"]) < 10 and evidence not in candidate["certificates"]:
+                            candidate["certificates"].append(evidence)
                     if source == "domain_activity" and isinstance(row.get("web_available"), bool):
                         candidate["web_available"] = row["web_available"]
         out["results"] = sorted(found.values(), key=lambda row: (-row["similarity"], row["ascii"]))[:100]
@@ -135,6 +160,56 @@ def _discovery_snapshot(domain: str) -> dict:
         return discover(domain, certificates=certificates, activity=activity)
     except (OSError, ValueError):
         return {"results": [], "error": "discovery snapshot unavailable"}
+
+
+def _live_certificates(domain: str) -> dict:
+    """Search the fixed CT endpoint when enabled. Bound request cadence, duration and response size."""
+    global _next_ct_request
+    enabled = {name.strip().lower() for name in os.environ.get("FAILSAFE_LOOKALIKE_CT_DOMAINS", "").split(",")}
+    if offline_mode() or domain not in enabled:
+        return {"results": [], "error": "certificate transparency not checked"}
+    brand, _ = _split(domain)
+    if len(brand) < 4:
+        return {"results": [], "error": "certificate transparency query too broad"}
+    with _ct_gate:
+        now = time.monotonic()
+        cached = _ct_cache.get(domain)
+        if cached and cached[0] > now:
+            _ct_cache.move_to_end(domain)
+            return copy.deepcopy(cached[1])
+        if now < _next_ct_request:
+            return {"results": [], "error": "certificate transparency rate limited"}
+        _next_ct_request = now + CT_TIMEOUT
+    out = {"results": [], "error": "certificate transparency unavailable"}
+    cooldown = 5
+    try:
+        with httpx.stream("GET", "https://crt.sh/", params={"q": f"%{brand}%", "output": "json"},
+                          timeout=CT_TIMEOUT, follow_redirects=False, trust_env=False) as response:
+            if response.status_code in (429, 503):
+                cooldown = 60
+                retry = response.headers.get("Retry-After", "")
+                if retry.isascii() and retry.isdecimal() and len(retry) <= 9:
+                    cooldown = max(cooldown, int(retry))
+            response.raise_for_status()
+            payload = bytearray()
+            for chunk in response.iter_bytes():
+                if len(payload) + len(chunk) > CT_RESPONSE_LIMIT or time.monotonic() - now >= CT_TIMEOUT:
+                    raise ValueError("certificate transparency response exceeded budget")
+                payload.extend(chunk)
+            rows = json.loads(payload)
+            if not isinstance(rows, list):
+                raise ValueError("invalid certificate transparency response")
+            out = discover(domain, certificates=rows)
+    except (httpx.HTTPError, ValueError):
+        pass
+    with _ct_gate:
+        finished = time.monotonic()
+        _next_ct_request = max(_next_ct_request, finished + cooldown)
+        _ct_cache[domain] = (finished + (CT_CACHE_SECONDS if not out["error"] else 60), out)
+        _ct_cache.move_to_end(domain)
+        if len(_ct_cache) > 64:
+            _ct_cache.popitem(last=False)
+    return copy.deepcopy(out)
 
 
 def lookalike_score(domain, org_id, *, org_domains=None) -> dict:
@@ -220,6 +295,9 @@ def generate(domain, limit: int = DEFAULT_LIMIT) -> dict:
         for tld in SWAP_TLDS:
             if tld != suffix:
                 raw.append(("tld_swap", f"{brand}.{tld}", f".{tld} instead of .{suffix}"))
+        for index in range(2, len(brand) - 1):
+            raw.append(("subdomain", f"{brand[:index]}.{brand[index:]}.{suffix}",
+                        "brand split across DNS labels"))
         flat = suffix.replace(".", "")
         raw.append(("tld_swap", f"{brand}{flat}.com", f".{suffix} folded into the name on .com"))
         raw.append(("tld_swap", f"{brand}-{flat}.com", f".{suffix} hyphenated into the name on .com"))
@@ -261,14 +339,39 @@ Resolver = Callable[[str, str], "tuple[list[str], str]"]
 
 def dns_resolver(timeout: float = DEFAULT_TIMEOUT) -> Resolver:
     """resolver(name, rtype) -> (records as text, status) through app.collector's pinned resolver."""
+    cache = {}
+    cache_lock = threading.Lock()
+
     def resolve(name: str, rtype: str):
         if offline_mode():
             return [], "error: offline mode (no DNS)"
+        key = (name, rtype)
+        with cache_lock:
+            cached = cache.get(key)
+        if cached is not None:
+            return cached
+        result = lookup(name, rtype)
+        if result[1] in ("ok", "nxdomain", "nodata"):
+            with cache_lock:
+                if len(cache) < 4096:
+                    cache[key] = result
+        return result
+
+    def lookup(name: str, rtype: str):
+        global _next_dns_query
+        with _dns_gate:
+            now = time.monotonic()
+            delay = max(0.0, _next_dns_query - now)
+            if delay >= timeout:
+                return [], "rate limited"
+            _next_dns_query = now + delay + 1 / DNS_QUERIES_PER_SECOND
+        if delay:
+            time.sleep(delay)
         try:
-            answer = collector._resolver.resolve(name, rtype, lifetime=timeout)
+            answer = collector._resolver.resolve(name, rtype, lifetime=timeout - delay)
             if rtype == "TXT":
-                return [b"".join(r.strings).decode("utf-8", "replace") for r in answer], "ok"
-            return [r.to_text() for r in answer], "ok"
+                return [b"".join(r.strings).decode("utf-8", "replace") for r in answer[:30]], "ok"
+            return [r.to_text() for r in answer[:30]], "ok"
         except dns.resolver.NXDOMAIN:
             return [], "nxdomain"
         except dns.resolver.NoAnswer:
@@ -322,6 +425,7 @@ def _phase1(c: dict, resolve: Resolver) -> dict:
                 r[rtype.lower()] = sorted(recs)
     r["null_mx"] = len(r["mx"]) == 1 and r["mx"][0]["exchange"] in ("", ".")
     r["mx_observed"] = statuses.get("MX") in ("ok", "nodata", "nxdomain")
+    r["dns_observed"] = [rtype for rtype, status in statuses.items() if status in ("ok", "nodata", "nxdomain")]
     r["resolves"] = bool(r["ns"] or r["a"] or r["aaaa"] or r["mx"])
     failed = [f"{t} {s}" for t, s in statuses.items() if s not in ("ok", "nxdomain", "nodata")]
     if r["resolves"]:
@@ -334,6 +438,7 @@ def _phase1(c: dict, resolve: Resolver) -> dict:
 
 
 def _phase2(r: dict, resolve: Resolver) -> dict:
+    r = dict(r)
     txt, status = resolve(r["ascii"], "TXT")
     spf = [t for t in txt if is_spf_record(t)]
     r["spf"] = spf[0] if spf else None
@@ -343,18 +448,24 @@ def _phase2(r: dict, resolve: Resolver) -> dict:
     dm = analyze_dmarc(r["ascii"], lambda name: resolve(name, "TXT"))
     r["dmarc"] = {"found": bool(dm.get("found")), "p": dm.get("p"), "record": dm.get("record"),
                   "error": dm.get("error")}
+    dkim = probe_selectors(r["ascii"], lambda name: resolve(name, "TXT"), selectors=DEFAULT_SELECTORS[:4])
+    r["dkim"] = dkim
+    r["dkim_key_seen"] = any(key.get("key_bits") and not key.get("testing") and not key.get("revoked")
+                             for key in dkim["found"]) and not dkim["wildcard"]
     return r
 
 
 def _pool_map(fn, items, concurrency, wall):
-    """Run fn over items; an item that exceeds `wall` seconds yields None (its thread is abandoned)."""
-    pool = ThreadPoolExecutor(max_workers=max(1, concurrency), thread_name_prefix="failsafe-lookalike")
+    """Use a single deadline for the phase so one timeout cannot multiply by the candidate count."""
+    workers = max(1, min(concurrency, DEFAULT_CONCURRENCY))
+    deadline = time.monotonic() + min(45, wall * math.ceil(len(items) / workers))
+    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="failsafe-lookalike")
     try:
         futures = [pool.submit(fn, it) for it in items]
         out = []
         for f in futures:
             try:
-                out.append(f.result(timeout=wall))
+                out.append(f.result(timeout=max(0, deadline - time.monotonic())))
             except FutureTimeout:
                 out.append(None)
             except Exception:
@@ -423,6 +534,8 @@ def check(candidates, resolver: Resolver | None = None, concurrency: int = DEFAU
         for r, done in zip(live, second):
             if done is None:
                 r["error"] = "SPF/DMARC lookup timed out"
+            else:
+                r.update(done)
         # Can each MX host receive mail? Every distinct host is checked once, however many candidates share it.
         hosts = sorted({h["exchange"] for r in live for h in r["mx"] if h["exchange"] not in ("", ".")})
         status = dict(zip(hosts, _pool_map(lambda h: mx_host_status(h, resolve), hosts, concurrency, timeout * 2 + 1)))
@@ -468,7 +581,7 @@ def _defensive(r: dict, real_mx: list[str]):
 
 def _usable_mx(r: dict) -> list[str]:
     """MX hosts that can receive mail (older stored results without the flag count as usable)."""
-    return [h["exchange"] for h in r["mx"] if h["exchange"] not in ("", ".") and h.get("usable", True)]
+    return [h["exchange"] for h in r.get("mx", []) if h["exchange"] not in ("", ".") and h.get("usable", True)]
 
 
 def _junk_mx(r: dict) -> list[str]:
@@ -496,14 +609,16 @@ def _why(org: str, r: dict) -> str:
                     "it can send email and receive replies.")
         if real_mx:
             return f"{lead} and has MX {real_mx[0]}: it can receive mail and reply inside a conversation."
-        return f"{lead} and publishes SPF '{r['spf']}': it can send email that passes SPF.{junk_note}"
+        if r["spf_authorizes"]:
+            return f"{lead} and publishes SPF '{r['spf']}': it can send email that passes SPF.{junk_note}"
+        return f"{lead} and publishes a DKIM public key, which is evidence of a mail-signing setup.{junk_note}"
     if junk:
-        tail = f" It points to a web server ({(r['a'] or r['aaaa'])[0]})." if r["web"] else ""
+        tail = f" Its DNS points to {(r['a'] or r['aaaa'])[0]}." if r["web"] else ""
         return f"{lead}, but its MX ({', '.join(junk[:2])}) cannot receive mail.{tail}"
     if r["web"]:
         addr = (r["a"] or r["aaaa"])[0]
-        return f"{lead} and points to a web server ({addr}) but has no mail setup."
-    return f"{lead} and resolves in DNS, but has no website or mail records."
+        return f"{lead} and has DNS address {addr}. Sending or receiving capability was not established."
+    return f"{lead} and resolves in DNS. The scan found no address or usable mail records."
 
 
 def assess(original_scan: dict, checked) -> dict:
@@ -520,10 +635,14 @@ def assess(original_scan: dict, checked) -> dict:
             r = dict(c)
             real_mx = [h["exchange"] for h in r["mx"] if h["exchange"]]
             r["web"] = bool(r["a"] or r["aaaa"])
-            r["mail_ready"] = bool(_usable_mx(r)) or r["spf_authorizes"]   # junk MX alone is not mail-ready
+            r.setdefault("web_available", None)
+            r["certificate_seen"] = True if r.get("certificates") else None
+            r["can_receive_email"] = bool(_usable_mx(r)) if r.get("mx_observed") else None
+            r["sending_dns_evidence"] = bool(r["spf_authorizes"] or r.get("dkim_key_seen"))
+            r["mail_ready"] = bool(_usable_mx(r)) or r["sending_dns_evidence"]
             mech = parse_spf_record(r["spf"])["mechanisms"] if r["spf"] else []
             bare_reject = not r["spf_authorizes"] and [(m["qualifier"], m["name"]) for m in mech] == [("-", "all")]
-            r["locked_down"] = r["null_mx"] and bare_reject
+            r["locked_down"] = r["null_mx"] and bare_reject and not r.get("dkim_key_seen")
             reason = None
             if orig_ns and set(r["ns"]) == orig_ns:
                 reason = f"uses the same name servers as {org}"
@@ -584,13 +703,53 @@ def apply_marks(result: dict, marks: dict | None) -> dict:
     return out
 
 
+def changed_observations(old: dict, new: dict) -> list[str]:
+    """Compare fields with evidence on both scans and newly seen certificates."""
+    observed = {
+        "status": all(row.get("status") in ("resolves", "does not resolve") for row in (old, new)),
+        **{key: all(rtype in row.get("dns_observed", []) for row in (old, new))
+           for key, rtype in (("a", "A"), ("aaaa", "AAAA"), ("ns", "NS"))},
+        "spf": old.get("spf_observed") and new.get("spf_observed"),
+        "dmarc": all(row.get("dmarc") and not row["dmarc"].get("error") for row in (old, new)),
+        "web_available": all(isinstance(row.get("web_available"), bool) for row in (old, new)),
+        "dkim_key_seen": all(row.get("dkim") and not row["dkim"].get("dns_errors") and
+                             not row["dkim"].get("error") for row in (old, new)),
+    }
+    changed = [key for key, known in observed.items() if known and old.get(key) != new.get(key)]
+    if old.get("mx_observed") and new.get("mx_observed") and _usable_mx(old) != _usable_mx(new):
+        changed.append("mx_hosts")
+    if any(entry not in (old.get("certificates") or []) for entry in (new.get("certificates") or [])):
+        changed.append("certificates")
+    return changed
+
+
+def stamp_observations(result: dict, previous: dict, previous_at: str, now: str) -> None:
+    """Carry first observation and last confirmed evidence change across scans."""
+    def observations(snapshot):
+        return [*snapshot.get("results", []), *snapshot.get("not_resolving", [])]
+
+    if result.get("offline"):
+        now = result.get("cached_at")
+        previous_at = previous.get("cached_at")
+    before = {row["ascii"]: row for row in observations(previous)}
+    for row in observations(result):
+        old = before.get(row["ascii"])
+        confirmed = row.get("status") in (None, "resolves") or bool(row.get("certificates"))
+        old_confirmed = old and (old.get("status") in (None, "resolves") or old.get("certificates"))
+        prior = previous_at if old_confirmed else None
+        row["first_seen"] = (old.get("first_seen", prior) if old else None) or (now if confirmed else None)
+        row["last_changed"] = (old.get("last_changed", prior) if old else None) or row["first_seen"]
+        if old and changed_observations(old, row):
+            row["last_changed"] = now
+
+
 # ---------------------------------------------------------------- presentation helpers (pages, report, PDF)
 
 TECHNIQUE_LABELS = {
     "idn_homoglyph": "IDN homoglyph", "ascii_homoglyph": "ASCII homoglyph", "tld_swap": "TLD swap",
     "omission": "Typo", "transposition": "Typo", "repetition": "Typo", "vowel_swap": "Typo",
     "replacement": "Typo", "plural": "Typo", "insertion": "Typo", "hyphenation": "Hyphenation",
-    "keyword": "Brand + keyword",
+    "keyword": "Brand + keyword", "subdomain": "Split DNS labels",
 }
 BUCKETS = ("mail", "web", "yours", "locked", "other")
 
@@ -708,17 +867,28 @@ def scan(domain, limit: int = DEFAULT_LIMIT, resolver: Resolver | None = None,
         if offline_mode() and resolver is None:
             return {**_scan_offline(org, domain), "discovery": discovery}
         out.update(domain=org, input=str(domain).strip()[:300], discovery=discovery)
-        gen = generate(org, limit)
+        live_ct = _live_certificates(org) if resolver is None else {"results": [], "error": "certificate transparency not checked"}
+        discovery["ct_error"] = live_ct["error"]
+        merged = {row["ascii"]: row for row in discovery["results"]}
+        for row in live_ct["results"]:
+            candidate = merged.setdefault(row["ascii"], row)
+            candidate["sources"] = sorted(set(candidate["sources"] + row["sources"]))
+            entries = {json.dumps(entry, sort_keys=True): entry for entry in candidate["certificates"] + row["certificates"]}
+            candidate["certificates"] = list(entries.values())[:10]
+        discovery["results"] = sorted(merged.values(), key=lambda row: (-row["similarity"], row["ascii"]))[:100]
+        gen = generate(org, min(DEFAULT_LIMIT, limit))
         if gen["error"]:
             out["error"] = gen["error"]
             return out
+        resolve = resolver or dns_resolver(timeout)
         orig_chk = check([{"domain": org, "ascii": org, "technique": "original", "detail": "original", "rank": -1}],
-                         resolver, 1, timeout)
+                         resolve, 1, timeout)
         candidates = {row["ascii"]: row for row in gen["candidates"]}
         for index, row in enumerate(discovery["results"], len(candidates)):
             candidate = candidates.setdefault(row["ascii"], {**row, "rank": index})
-            candidate.update(sources=row["sources"], web_available=row["web_available"], similarity=row["similarity"])
-        chk = check(list(candidates.values()), resolver, concurrency, timeout)
+            candidate.update(sources=row["sources"], web_available=row["web_available"], similarity=row["similarity"],
+                             certificates=row["certificates"])
+        chk = check(list(candidates.values()), resolve, concurrency, timeout)
         if chk["error"] or orig_chk["error"]:
             out["error"] = chk["error"] or orig_chk["error"]
             return out
@@ -733,7 +903,7 @@ def scan(domain, limit: int = DEFAULT_LIMIT, resolver: Resolver | None = None,
                    unresolved_top=[{k: c[k] for k in ("domain", "ascii", "technique", "detail", "rank")}
                                    for c in sorted(down, key=lambda c: c["rank"])[:10]],
                    not_resolving=[{k: c.get(k) for k in ("domain", "ascii", "technique", "detail", "rank", "status",
-                                                         "error")}
+                                                         "error", "certificates", "sources", "web_available", "dns_observed")}
                                   for c in sorted(down + failed, key=lambda c: c["rank"])],
                    original={k: original.get(k) for k in ("ns", "mx", "status")},
                    counts=_counts(res["results"], len(down), len(failed)))

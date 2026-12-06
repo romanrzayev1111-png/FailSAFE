@@ -1383,18 +1383,19 @@ async def api_lookalike(request: Request):
     domain, _raw, bad = await _json_domain(request, "check")
     if bad:
         return bad
-    if not await run_in_threadpool(db.is_verified_org_domain_or_subdomain, org_id, domain):
+    org = organizational_domain(domain)
+    if not await run_in_threadpool(db.is_verified_org_domain, org_id, org):
         return JSONResponse(
             {"error": f"'{domain}' is not a verified domain in your organisation."},
             status_code=403,
         )
-    org = organizational_domain(domain)
-    result = await run_in_threadpool(lookalike_scan, domain)
+    result = await run_in_threadpool(lookalike_scan, org)
     if result["error"]:
         return JSONResponse(result, status_code=404 if result.get("offline") else 502)
-    saved = await run_in_threadpool(db.save_lookalike_scan, org, result, org_id=org_id)
-    if not saved:
-        return JSONResponse({"error": "could not save lookalike check"}, status_code=500)
+    try:
+        await run_in_threadpool(db.save_lookalike_observation, org, result, org_id=org_id)
+    except PermissionError:
+        return JSONResponse({"error": "lookalike scan requires a verified organizational domain"}, status_code=403)
     await _audit(request, "lookalike.scan", target_type="domain", target_id=org)
     return await _with_marks(org, result, org_id=org_id)
 
@@ -1408,13 +1409,13 @@ async def api_lookalike_latest(domain: str, request: Request):
     name, err = _domain_input(domain, "show")
     if err:
         return JSONResponse({"error": err}, status_code=400)
-    dstate = await run_in_threadpool(_domain_access_state, org_id, name)
+    org = organizational_domain(name)
+    dstate = await run_in_threadpool(_domain_access_state, org_id, org)
     if dstate != "verified":
         return JSONResponse(
             {"error": f"{name} is not a verified domain in your organisation"},
             status_code=404 if dstate == "not_in_org" else 403,
         )
-    org = organizational_domain(name)
     stored = await run_in_threadpool(lambda: db.latest_lookalike_scan(org, org_id=org_id))
     if not stored:
         return JSONResponse({"domain": org, "error": f"no lookalike scan stored for {org}; POST /api/lookalike first"},
@@ -1454,7 +1455,7 @@ async def api_lookalike_mark(request: Request):
         return JSONResponse({"error": f"'{org}' is not a verified domain in your organisation."}, status_code=403)
     mark = body.get("mark")
     if mark not in LOOKALIKE_MARKS:
-        return JSONResponse({"error": "mark must be 'owned' or 'known'"}, status_code=400)
+        return JSONResponse({"error": "mark must be 'owned', 'known' or 'ignore'"}, status_code=400)
     note = body.get("note")
     if note is not None and not isinstance(note, str):
         return JSONResponse({"error": "note must be text"}, status_code=400)
@@ -1492,22 +1493,23 @@ async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1) -> 
     if err:
         ctx["la_error"] = err
         return ctx, 400
-    dstate = await run_in_threadpool(_domain_access_state, org_id, name)
+    org = organizational_domain(name)
+    dstate = await run_in_threadpool(_domain_access_state, org_id, org)
     if dstate != "verified":
         ctx["la_error"] = f"{name} is not a verified domain in your organisation."
         return ctx, (403 if run or dstate != "not_in_org" else 404)
-    org = organizational_domain(name)
     ctx["la_domain"] = org
     status = 200
     if run:
-        result = await run_in_threadpool(lookalike_scan, name)
+        result = await run_in_threadpool(lookalike_scan, org)
         if result["error"]:
             ctx["la_error"] = result["error"]
             return ctx, 404 if result.get("offline") else 502
-        saved = await run_in_threadpool(db.save_lookalike_scan, org, result, org_id=org_id)
-        if not saved:
-            ctx["la_error"] = "could not save lookalike check"
-            return ctx, 500
+        try:
+            await run_in_threadpool(db.save_lookalike_observation, org, result, org_id=org_id)
+        except PermissionError:
+            ctx["la_error"] = "lookalike scan requires a verified organizational domain"
+            return ctx, 403
     stored = await run_in_threadpool(lambda: db.latest_lookalike_scan(org, org_id=org_id))
     if stored:
         result = await _with_marks(org, stored, org_id=org_id)
@@ -1521,7 +1523,7 @@ async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1) -> 
                 ctx["la_variant_history"][candidate].append({
                     "scanned_at": point["scanned_at"], "sample": point["sample"], **observation,
                 })
-        events = await run_in_threadpool(db.list_events, domain=name, org_id=org_id)
+        events = await run_in_threadpool(db.list_events, domain=org, org_id=org_id)
         ctx["la_activity"] = [event for event in events if event["type"].startswith("LOOKALIKE_")][:20]
     return ctx, status
 

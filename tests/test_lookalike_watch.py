@@ -5,6 +5,7 @@ import pytest
 
 from app import db
 from app.monitor import Monitor
+from tests.conftest import verify_test_domains
 from tests.test_watches import NOW, Collect, api
 
 
@@ -15,6 +16,7 @@ def tmp_db(tmp_path, monkeypatch):
     monkeypatch.delenv("FAILSAFE_MONITOR_INTERVAL", raising=False)
     monkeypatch.delenv("FAILSAFE_LOOKALIKE_INTERVAL", raising=False)
     db.init_db()
+    verify_test_domains("a.test", "brand.test")
 
 
 class LookalikeScan:
@@ -269,7 +271,7 @@ def test_first_scheduled_scan_creates_no_events_then_changes_are_stored():
     assert third["events"] == [] and len(db.list_events(ORG)) == 1
 
 
-def test_manual_lookalike_scans_create_no_events_but_serve_as_the_baseline(monkeypatch):
+def test_manual_lookalike_scans_create_events_and_serve_as_the_baseline(monkeypatch):
     from app import main
     from tests.conftest import verify_test_domains
     verify_test_domains(ORG)
@@ -277,11 +279,38 @@ def test_manual_lookalike_scans_create_no_events_but_serve_as_the_baseline(monke
     monkeypatch.setattr(main, "lookalike_scan", lambda d: next(scans))
     res = api([("POST", "/api/lookalike", {"domain": ORG}), ("POST", "/api/lookalike", {"domain": ORG})])
     assert [c for c, _ in res] == [200, 200]
-    assert db.list_events(ORG) == []                          # manual scans: no events
+    assert types(db.list_events(ORG)) == [("LOOKALIKE_NEW", "bran.test")]
     db.add_watch(ORG, None, None, lookalikes=True)
     la = LookalikeScan(result(cand("brnd.test"), cand("bran.test", **MAIL), cand("brand-web.test")))
     out = run(mon(la), ORG, NOW)                              # compared with the last manual scan
     assert types(out["events"]) == [("LOOKALIKE_NEW", "brand-web.test")]
+
+
+def test_unverified_apex_never_reaches_scheduled_discovery():
+    verify_test_domains("portal.unowned.example")
+    db.add_watch("portal.unowned.example", None, None, lookalikes=True)
+    scanner = LookalikeScan()
+    outcome = run(mon(scanner), "portal.unowned.example", NOW)
+    assert scanner.calls == 0
+    assert "verified organizational domain" in outcome["lookalike"]["error"]
+
+
+def test_candidate_timestamps_track_confirmed_changes(monkeypatch):
+    candidate = "braand.test"
+    times = iter(("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", "2026-01-03T00:00:00Z"))
+    first = result(dict(cand(candidate, a=["192.0.2.10"]), dns_observed=["A"]))
+    unchanged = result(dict(cand(candidate, a=[]), dns_observed=[]))
+    changed = result(dict(cand(candidate, a=["192.0.2.11"]), dns_observed=["A"]))
+    monkeypatch.setattr(db, "_now", lambda: next(times))
+    db.save_lookalike_observation(ORG, first, org_id=1)
+    db.save_lookalike_observation(ORG, changed, org_id=1)
+    db.save_lookalike_observation(ORG, unchanged, org_id=1)
+    row = db.latest_lookalike_scan(ORG)["results"][0]
+    assert row["first_seen"] == "2026-01-01T00:00:00Z"
+    assert row["last_changed"] == "2026-01-02T00:00:00Z"
+    event, = db.list_events(ORG)
+    assert event["new_value"]["changed"] == ["a"]
+    assert db.list_events(ORG, org_id=2) == []
 
 
 def test_rescan_lookalikes_never_raises():

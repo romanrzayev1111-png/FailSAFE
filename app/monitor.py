@@ -44,7 +44,7 @@ from typing import Callable
 from app import db, smtp_demo
 from app.collector import collect, offline_mode
 from app.dmarc import organizational_domain
-from app.lookalike import TECHNIQUE_LABELS, _usable_mx, apply_marks
+from app.lookalike import TECHNIQUE_LABELS, _usable_mx, changed_observations
 from app.lookalike import scan as lookalike_scan
 from app.roadmap import build_roadmap
 from app.verdict import VERDICTS, evaluate, posture_score
@@ -251,7 +251,7 @@ def _store_domain_scan(domain: str, scan: dict, *, baseline: dict | None = None,
 
 def _mail_ready(r: dict) -> bool:
     """A usable MX (junk such as localhost, "~" or a private IP does not count) or an SPF record that authorizes senders."""
-    return bool(_usable_mx(r)) or bool(r.get("spf_authorizes"))
+    return bool(_usable_mx(r) or r.get("spf_authorizes") or r.get("dkim_key_seen"))
 
 
 def _lookalike_evidence(r: dict) -> dict:
@@ -259,7 +259,8 @@ def _lookalike_evidence(r: dict) -> dict:
     return {"candidate": r.get("domain"), "ascii": r.get("ascii"),
             "technique": TECHNIQUE_LABELS.get(r.get("technique"), r.get("technique")), "detail": r.get("detail"),
             "risk": r.get("risk"), "mx": mx[0] if mx else None, "mx_hosts": mx, "spf": r.get("spf"),
-            "dmarc": r.get("dmarc"), "web_available": r.get("web_available"), "why": r.get("why")}
+            "dmarc": r.get("dmarc"), "web_available": r.get("web_available"), "why": r.get("why"),
+            **{key: r.get(key) for key in ("status", "a", "aaaa", "ns", "dkim_key_seen", "certificates")}}
 
 
 LOOKALIKE_ALERT_EVENTS = frozenset({"LOOKALIKE_NEW", "LOOKALIKE_MAIL_READY"})
@@ -271,32 +272,34 @@ def detect_lookalike_changes(domain: str, prev_result: dict, new_result: dict, m
     events: list[dict] = []
     if not prev_result or not new_result or prev_result.get("error") or new_result.get("error"):
         return events
-    before = {r.get("ascii"): r for r in prev_result.get("results") or []}
-    for r in apply_marks(new_result, marks).get("results") or []:
-        if r.get("mark") or r.get("defensive") or r.get("likely_yours"):
+    before = {r.get("ascii"): r for r in [*prev_result.get("not_resolving", []), *prev_result.get("results", [])]}
+    for r in [*new_result.get("results", []), *new_result.get("not_resolving", [])]:
+        if r.get("ascii") in (marks or {}) or r.get("defensive") or r.get("likely_yours"):
             continue
         old, ev = before.get(r.get("ascii")), _lookalike_evidence(r)
-        if old is None:
+        new_resolution = old is None or old.get("status") == "does not resolve"
+        if new_resolution:
             if r.get("risk") in ("HIGH", "MEDIUM"):
-                what = "can send or receive email" if r["risk"] == "HIGH" else "points to a web server"
+                what = "can send or receive email" if r["risk"] == "HIGH" else "has an address record"
                 events.append(_event(domain, "LOOKALIKE_NEW", r["risk"].lower(),
                                      f"lookalike {r['domain']} now resolves and {what} ({ev['technique']})", None, ev))
+            elif old is None and r.get("certificates"):
+                events.append(_event(domain, "LOOKALIKE_ACTIVITY_CHANGED", "low",
+                                     f"certificate evidence seen for {r['domain']}", None, ev))
         elif r.get("risk") == "HIGH" and _mail_ready(r) and not _mail_ready(old):
-            how = f"MX {ev['mx']}" if ev["mx"] else f"SPF '{r.get('spf')}'"
+            how = f"MX {ev['mx']}" if ev["mx"] else f"SPF '{r['spf']}'" if r.get("spf_authorizes") else "DKIM public key"
             events.append(_event(domain, "LOOKALIKE_MAIL_READY", "high",
                                  f"lookalike {r['domain']} can now send or receive email ({how})",
                                  {"mx_hosts": _usable_mx(old), "spf": old.get("spf")}, ev))
         if old is not None:
             previous = _lookalike_evidence(old)
-            observed = {
-                "mx_hosts": old.get("mx_observed") and r.get("mx_observed"),
-                "spf": old.get("spf_observed") and r.get("spf_observed"),
-                "dmarc": old.get("dmarc") and not old["dmarc"].get("error") and r.get("dmarc") and not r["dmarc"].get("error"),
-                "web_available": isinstance(previous["web_available"], bool) and isinstance(ev["web_available"], bool),
-            }
-            changed = [field for field, checked in observed.items() if checked and previous[field] != ev[field]]
+            changed = changed_observations(old, r)
+            if new_resolution and r.get("risk") in ("HIGH", "MEDIUM") and "status" in changed:
+                changed.remove("status")
             if changed:
-                labels = {"mx_hosts": "MX", "spf": "SPF", "dmarc": "DMARC", "web_available": "web availability"}
+                labels = {"mx_hosts": "MX", "spf": "SPF", "dmarc": "DMARC", "web_available": "web availability",
+                          "status": "resolution", "dkim_key_seen": "DKIM evidence", "certificates": "certificate evidence",
+                          "a": "A records", "aaaa": "AAAA records", "ns": "NS records"}
                 events.append(_event(domain, "LOOKALIKE_ACTIVITY_CHANGED", "low",
                                      f"lookalike {r['domain']} changed " + ", ".join(labels[field] for field in changed),
                                      previous, {**ev, "changed": changed}))
@@ -307,27 +310,25 @@ def detect_lookalike_changes(domain: str, prev_result: dict, new_result: dict, m
 def rescan_lookalikes(domain: str, scan_fn: Callable = lookalike_scan, *, org_id: int = 1) -> dict:
     """Lookalike scan of a watched domain, stored under its organizational domain, compared with the
     previously stored lookalike scan; events are stored. The first scan has nothing to compare. Never raises."""
-    out = {"domain": domain, "lookalike_scan_id": None, "events": [], "error": None}
     try:
         org = organizational_domain(domain)
-        prev = db.last_stored_lookalike_scan(org, org_id=org_id)
-        result = scan_fn(domain)
-        if not isinstance(result, dict) or result.get("error"):
-            out["error"] = (result or {}).get("error") if isinstance(result, dict) else "lookalike scan returned no data"
-            return out
-        sid = db.save_lookalike_scan(org, result, org_id=org_id)
-        out["lookalike_scan_id"] = sid
-        if prev and sid and not result.get("offline") and not prev["result"].get("offline"):
-            events = detect_lookalike_changes(domain, prev["result"], result, db.lookalike_marks(org, org_id=org_id))
-            for e in events:   # scan_id refers to the scans table, so the lookalike scan ids go in the evidence
-                e["new_value"].update(lookalike_scan_id=sid, prev_lookalike_scan_id=prev["id"])
-                e["seeded"] = prev["seeded"]
-                e["org_id"] = org_id
-            db.save_events(events, org_id=org_id)
-            out["events"] = events
+        if not db.is_verified_org_domain(org_id, org):
+            return _store_lookalike_result(org, {"error": "lookalike scan requires a verified organizational domain"},
+                                           org_id=org_id)
+        return _store_lookalike_result(org, scan_fn(org), org_id=org_id)
     except Exception as exc:
         log.exception("lookalike scan of %s failed", domain)
-        out["error"] = f"lookalike scan failed: {exc.__class__.__name__}"
+        return _store_lookalike_result(domain, {"error": f"lookalike scan failed: {exc.__class__.__name__}"}, org_id=org_id)
+
+
+def _store_lookalike_result(domain: str, result: dict, *, org_id: int) -> dict:
+    out = {"domain": domain, "lookalike_scan_id": None, "events": [], "error": None}
+    if not isinstance(result, dict) or result.get("error"):
+        out["error"] = result.get("error") if isinstance(result, dict) else "lookalike scan returned no data"
+        return out
+    out["lookalike_scan_id"], out["events"] = db.save_lookalike_observation(domain, result, org_id=org_id)
+    db.append_audit_log(org_id, None, None, "lookalike.scheduled_scan", target_type="domain", target_id=domain,
+                        detail={"scan_id": out["lookalike_scan_id"]})
     return out
 
 
@@ -636,10 +637,16 @@ class Monitor:
             return lost
         result = await self._scan_domain(domain, org_id)
         if lookalikes_due:   # still inside the claim; its outcome never fails the watch
+            org = organizational_domain(domain)
             try:
-                la = await asyncio.wait_for(
-                    loop.run_in_executor(self.pool, lambda: rescan_lookalikes(domain, self.lookalike_fn, org_id=org_id)),
-                    self.lookalike_timeout)
+                async with asyncio.timeout(self.lookalike_timeout):
+                    verified = await loop.run_in_executor(self.pool, db.is_verified_org_domain, org_id, org)
+                    result_la = await loop.run_in_executor(self.pool, self.lookalike_fn, org) if verified else {
+                        "error": "lookalike scan requires a verified organizational domain",
+                    }
+                    la = await loop.run_in_executor(
+                        self.pool, lambda: _store_lookalike_result(org, result_la, org_id=org_id),
+                    )
             except asyncio.TimeoutError:
                 la = {"events": [], "error": f"lookalike scan timed out after {self.lookalike_timeout}s"}
             except Exception as exc:

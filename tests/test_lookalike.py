@@ -1,9 +1,11 @@
 """Lookalike engine: generation, two-phase check, assessment, marks, API and offline mode. No network."""
+import base64
 import json
 import re
 import time
 from pathlib import Path
 
+import httpx
 import pytest
 
 from app import lookalike
@@ -497,7 +499,7 @@ def test_junk_mx_is_not_mail_ready(name, reason):
 def test_junk_mx_why_sentence_and_web_risk():
     by = junk_assessed()
     assert by["northwlnd.example"]["why"] == "Resembles northwind.example (test), but its MX (localhost) cannot receive mail."
-    assert by["n0rthwind.example"]["risk"] == "MEDIUM" and "web server (198.18.0.1)" in by["n0rthwind.example"]["why"]
+    assert by["n0rthwind.example"]["risk"] == "MEDIUM" and "DNS points to 198.18.0.1" in by["n0rthwind.example"]["why"]
     assert by["northwlnd.example"]["risk"] == "LOW"
 
 
@@ -528,3 +530,62 @@ def test_mx_lookup_failure_counts_as_usable():
 def test_wording_rule_with_junk_mx():
     for r in junk_assessed().values():
         assert not FORBIDDEN.search(r["why"]), r["why"]
+def test_ct_provider_caches_and_limits_requests(monkeypatch):
+    from collections import OrderedDict
+
+    calls = []
+
+    def transport(request):
+        calls.append(request.url)
+        return httpx.Response(200, json=[{"id": 17, "name_value": "*.northwind.net\nnot-related.example"}])
+
+    monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_CT_DOMAINS", "northwind.example, another.example")
+    monkeypatch.setattr(lookalike, "_ct_cache", OrderedDict())
+    monkeypatch.setattr(lookalike, "_next_ct_request", 0.0)
+    with httpx.Client(transport=httpx.MockTransport(transport)) as client:
+        def stream(*args, **kwargs):
+            assert kwargs.pop("trust_env") is False
+            return client.stream(*args, **kwargs)
+
+        monkeypatch.setattr(lookalike.httpx, "stream", stream)
+        result = lookalike._live_certificates("northwind.example")
+        assert result["results"][0]["certificates"] == [{"id": "17", "name": "northwind.net", "wildcard": True}]
+        assert lookalike._live_certificates("northwind.example") == result
+        assert "rate limited" in lookalike._live_certificates("another.example")["error"]
+        monkeypatch.setenv("FAILSAFE_OFFLINE", "1")
+        assert "not checked" in lookalike._live_certificates("northwind.example")["error"]
+    assert len(calls) == 1 and calls[0].host == "crt.sh"
+    assert calls[0].params["q"] == "%northwind%"
+
+
+def test_subdomain_candidate_and_dns_rate_limit(monkeypatch):
+    rows = lookalike.generate("northwind.example")["candidates"]
+    assert any(row["ascii"] == "north.wind.example" and row["technique"] == "subdomain" for row in rows)
+    monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
+    monkeypatch.setattr(lookalike, "_next_dns_query", 20.0)
+    monkeypatch.setattr(lookalike.time, "monotonic", lambda: 10.0)
+    monkeypatch.setattr(lookalike.collector._resolver, "resolve", lambda *a, **k: pytest.fail("DNS budget exhausted"))
+    assert lookalike.dns_resolver(timeout=1)("northwind.example", "A") == ([], "rate limited")
+
+
+def test_passive_dkim_evidence_does_not_assert_a_website():
+    base, variant = "northwind.example", "northwidn.example"
+    public_key = base64.b64encode(bytes(range(32))).decode()
+    zone = {
+        base: {"NS": ["ns.owner.example."]},
+        variant: {"A": ["192.0.2.25"], "MX": ["0 ."], "TXT": ["v=spf1 -all"]},
+    }
+    resolve_domain = fake_resolver(zone=zone)
+
+    def resolve(name, rtype):
+        if name == f"default._domainkey.{variant}" and rtype == "TXT":
+            return [f"v=DKIM1; k=ed25519; p={public_key}"], "ok"
+        return resolve_domain(name, rtype)
+
+    out = scan(base, resolver=resolve)
+    assert out["error"] is None
+    row, = out["results"]
+    assert row["dkim_key_seen"] and row["sending_dns_evidence"]
+    assert row["can_receive_email"] is False and row["web_available"] is None
+    assert not row["locked_down"] and "mail-signing setup" in row["why"]
