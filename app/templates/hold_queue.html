@@ -231,7 +231,7 @@
     const tr = el("tr");
     const from = cell("From");
     from.append(el("div", "trunc hq-from", m.header_from || "—"));
-    if (m.from_domain) from.append(el("div", "cap-12 mono", m.from_domain));
+    if (m.from_domain) { const d = el("div", "cap-12 mono trunc hq-from", m.from_domain); d.title = m.from_domain; from.append(d); }
     const auth = cell("Authentication");
     const ab = el("div", "sup-badges");
     ab.append(authBadge("DMARC", m.dmarc), authBadge("SPF", m.spf), authBadge("DKIM", m.dkim));
