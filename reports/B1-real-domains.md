@@ -8,7 +8,7 @@ FILES: .env.example, app/auth.py, app/collector.py, app/db.py, app/main.py, app/
 CHANGED TEST EXPECTATIONS: Mock ownership DNS, exercise missing TXT, lost and restored ownership, and revoke seeded verification when demo mode is off.
 TESTS: 858 passed, 1 skipped. Ruff, credential checks, and diff checks passed. Bandit reported no high findings and eight existing medium findings.
 SECURITY: Existing route permissions, organisation scoping, and audit events cover add, verify, and remove. Pair A can use the ownership predicate before connecting and polling a mailbox.
-DEMO: Browser reached local sign-in. Authenticated browser flow awaits verification. Live DNS acceptance awaits the approved domain.
-RISKS: pip-audit could not reach PyPI. GitHub HTTPS is unreachable from this workspace.
-NEXT: Verify with the approved domain, finish the authenticated browser check, and open the draft PR.
+DEMO: Passed in Brave as testadmin. Synthetic Domains rows displayed Pending TXT, Not found yet, and Verification lost. Verify now, Retry verification, and Last checked were visible as appropriate. Clicking Retry verification against mocked DNS kept the Not found yet status and advanced Last checked. Live DNS acceptance awaits the approved domain.
+RISKS: pip-audit could not reach PyPI. GitHub HTTPS is unreachable from this workspace. The panel instruction still says Verify DNS while the button says Verify now or Retry verification.
+NEXT: Verify with the approved domain and open the draft PR when GitHub access is restored.
 === END ===
