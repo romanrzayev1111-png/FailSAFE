@@ -1744,8 +1744,8 @@ table.qtbl.rp-table { table-layout: auto; width: 100%; }
   .wf-node { width: auto; }
   .wf-par { flex-direction: column; }
 }
-#pb-ai .fs-check, #ac-settings .fs-check { white-space: normal; align-items: flex-start; line-height: 1.35; }
-#pb-ai .fs-check input, #ac-settings .fs-check input { margin-top: 2px; flex-shrink: 0; }
+#pb-ai .fs-check, #ac-settings .fs-check, #ac-ai .fs-check { white-space: normal; align-items: flex-start; line-height: 1.35; }
+#pb-ai .fs-check input, #ac-settings .fs-check input, #ac-ai .fs-check input { margin-top: 2px; flex-shrink: 0; }
 #ac-table .hq-from { max-width: 135px; }
 #ac-table .ac-who { max-width: 120px; }
 #ac-table .ac-subj { max-width: 165px; min-width: 110px; }
