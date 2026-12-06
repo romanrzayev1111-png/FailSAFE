@@ -210,10 +210,23 @@ def detect_changes(domain: str, prev_scan: dict, prev_verdict: str | None,
 def rescan_domain(domain: str, collect_fn: Callable = collect, baseline: dict | None = None,
                   *, org_id: int = 1) -> dict:
     """Scan, store, compare with the previous successful scan, store events. Never raises."""
+    try:
+        scan = collect_fn(domain)
+    except Exception as exc:
+        return _failed_rescan(domain, exc)
+    return _store_domain_scan(domain, scan, baseline=baseline, org_id=org_id)
+
+
+def _failed_rescan(domain: str, exc: Exception) -> dict:
+    log.exception("re-scan of %s failed", domain)
+    return {"domain": domain, "scan_id": None, "verdict": None, "events": [],
+            "error": f"re-scan failed: {exc.__class__.__name__}"}
+
+
+def _store_domain_scan(domain: str, scan: dict, *, baseline: dict | None = None, org_id: int) -> dict:
     out = {"domain": domain, "scan_id": None, "verdict": None, "events": [], "error": None}
     try:
         prev = baseline or db.latest_scan(domain, org_id=org_id)
-        scan = collect_fn(domain)
         if not isinstance(scan, dict):
             scan = {"domain": domain, "error": "scan returned no data"}
         verdict = evaluate(scan)
@@ -486,20 +499,23 @@ class Monitor:
                 "last_cycle_seconds": self.last_cycle_seconds, "last_events": self.last_events,
                 "last_error": self.last_error}
 
+    async def _scan_domain(self, domain: str, org_id: int) -> dict:
+        loop = asyncio.get_running_loop()
+        # A timed-out executor job can keep running. Only submit writes after accepting its result.
+        try:
+            async with asyncio.timeout(self.scan_timeout):
+                try:
+                    scan = await loop.run_in_executor(self.pool, self.collect_fn, domain)
+                except Exception as exc:
+                    return _failed_rescan(domain, exc)
+                return await loop.run_in_executor(self.pool, lambda: _store_domain_scan(domain, scan, org_id=org_id))
+        except asyncio.TimeoutError:
+            log.warning("monitor: %s timed out after %ss", domain, self.scan_timeout)
+            return {"domain": domain, "events": [], "error": "timed out"}
+
     async def _one(self, domain: str, sem: asyncio.Semaphore, org_id: int = 1) -> dict:
         async with sem:
-            loop = asyncio.get_running_loop()
-            try:
-                return await asyncio.wait_for(
-                    loop.run_in_executor(self.pool, lambda: rescan_domain(domain, self.collect_fn, org_id=org_id)),
-                    self.scan_timeout,
-                )
-            except asyncio.TimeoutError:
-                log.warning("monitor: %s timed out after %ss", domain, self.scan_timeout)
-                return {"domain": domain, "events": [], "error": "timed out"}
-            except Exception as exc:
-                log.exception("monitor: %s failed", domain)
-                return {"domain": domain, "events": [], "error": exc.__class__.__name__}
+            return await self._scan_domain(domain, org_id)
 
     async def run_cycle(self) -> list[dict]:
         started = time.monotonic()
@@ -618,17 +634,7 @@ class Monitor:
         lost = await loop.run_in_executor(self.pool, self._reverify_domain_sync, org_id, domain, started)
         if lost is not None:
             return lost
-        try:
-            result = await asyncio.wait_for(
-                loop.run_in_executor(self.pool, lambda: rescan_domain(domain, self.collect_fn, org_id=org_id)),
-                self.scan_timeout,
-            )
-        except asyncio.TimeoutError:
-            log.warning("monitor: %s timed out after %ss", domain, self.scan_timeout)
-            result = {"domain": domain, "events": [], "error": "timed out"}
-        except Exception as exc:
-            log.exception("monitor: %s failed", domain)
-            result = {"domain": domain, "events": [], "error": exc.__class__.__name__}
+        result = await self._scan_domain(domain, org_id)
         if lookalikes_due:   # still inside the claim; its outcome never fails the watch
             try:
                 la = await asyncio.wait_for(
