@@ -1,0 +1,17 @@
+=== REPORT ===
+TASK: A6 Automation cleanup (v14 Pair A, Aslan)
+BRANCH: aslan/A6-automation-cleanup (stacked on aslan/A5-case-reports, PR #39)
+DONE: the sidebar group is renamed from "Automation (SOAR)" to "Automation" and has three pages: Workflow map, Cases, Reports; the "Planned" group is removed
+DONE: the old analyser tabs (/automation/analyse/header, content, sender_domain, attachment, url, sandbox) and the Playbooks page redirect to the workflow map, where each check is a node; the analysis APIs (POST /api/automation/analyse/{slug}) stay for scripts
+DONE: the planned pages the workflow now delivers (/planned/email-analysis, inbox-triage, attachments, automation, phishing) redirect to the workflow map; credential leaks and integrations keep their pages
+DONE: the AI analyst settings moved to the Cases page (automation.manage); the shadow-mode evaluation (false-positive and false-negative rates) moved to the Reports page; texts that pointed to the Playbooks page now point to Reports
+DONE: the help page row "Automation" links to the workflow map and the "Planned" row is gone; the two unused page templates (automation_tool.html, automation_playbooks.html) are deleted
+FILES: app/main.py, app/templates/_shell_open.html, app/templates/automation_cases.html, app/templates/automation_reports.html, app/templates/how_verdicts_work.html, app/templates/automation_tool.html (deleted), app/templates/automation_playbooks.html (deleted), docs/AUTOMATION.md, CLAUDE.md, tests (see below), reports/A6-aslan.md
+CHANGED TEST EXPECTATIONS: tests that opened the old analyser tabs, the Playbooks page or the retired planned pages now expect a 302 to /automation/workflow (test_attachment, test_url, test_automation_header, test_automation_content_ai, test_automation_sender_domain, test_automation_sandbox, test_automation_playbooks, test_rbac_orgs, test_ui_overview, test_ui_v2); the permission matrix checks /automation/workflow instead of /planned/automation; one test that read the deleted analyser-tab template was removed; new checks: no "Planned" group, no "Automation (SOAR)" label, no link to an old tab in the sidebar
+TESTS: python -m pytest -q -> 844 passed (one of four full runs had one intermittent failure that did not repeat; likely the monitor test-isolation issue on main that Sevinc fixed on her own branch); ruff -> all checks passed; bandit -> 13, all pre-existing; pip-audit -> no known vulnerabilities; tests/test_appsettings.py -> passed
+SECURITY: no new route; redirects leak nothing (the workflow map still checks automation.view, the analyst still gets 403); the APIs keep their permissions, audit entries and org scoping
+DEMO: fresh demo (port 8777): API 124/124, browser 56/56, roles 18/18, workflow map 8/8, case reports 6/6, 0 server errors (the browser suites lost the analyser-tab checks and gained redirect, sidebar, dead-link and moved-panel checks): every role's sidebar Automation group is exactly Workflow map, Cases, Reports with no Planned group; every old URL lands on the workflow map without errors; every link on the Reports page loads (no dead links); AI settings on Cases and the evaluation on Reports are shown
+FIXED ON THE WAY: the Reports table let long sender addresses run into the Subject column and cut off the PDF/JSON buttons; it now wraps and fits (CSS cache version 11)
+RISKS: bookmarks to old tabs land on the workflow map rather than a pre-filled tool; scripts using the analysis APIs are unaffected
+NEXT: v14 Pair A done after review; README refresh for v14 (A1, A4, A5, A6)
+=== END ===

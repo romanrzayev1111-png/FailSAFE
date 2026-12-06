@@ -1987,53 +1987,10 @@ async def settings_audit_page(request: Request):
 
 # ---------------------------------------------------------------- unified UI v2 routes & APIs
 
+# v14 A6: planned modules the Automation workflow now delivers; their old URLs go to the workflow map
+PLANNED_NOW_AUTOMATION = ("email-analysis", "inbox-triage", "phishing", "attachments", "automation")
+
 PLANNED_PAGES: dict[str, dict] = {
-    "email-analysis": {
-        "title": "Suspicious email analysis",
-        "summary": (
-            "Parse reported suspicious email headers, authentication results, and embedded links offline "
-            "to identify impersonation targeting your domains. Findings will correlate directly with your "
-            "domain posture and lookalike DNS checks so analysts can separate unauthenticated spoofing from "
-            "lookalike domain mail."
-        ),
-        "capabilities": [
-            "Parse raw .eml headers (Received chain, Authentication-Results, From, Return-Path, DKIM-Signature) locally.",
-            "Compare message alignment against your domain's published SPF, DKIM, and DMARC posture in FailSafe.",
-            "Highlight cousin/lookalike sender domains and cross-reference stored DNS lookalike scans.",
-            "Extract URLs for passive offline inspection without fetching remote links or tracking pixels.",
-        ],
-        "note": "Scheduled for a future milestone — not active in this build.",
-    },
-    "inbox-triage": {
-        "title": "Inbox and spam triage",
-        "summary": (
-            "Review user-reported suspicious messages in a structured triage queue with header alignment "
-            "verdicts and sender history context. Triage dispositions will stay completely local with no "
-            "automatic outbound mail actions."
-        ),
-        "capabilities": [
-            "Queue employee-forwarded suspicious submissions by alignment failure and impersonation signal.",
-            "Group duplicate campaign submissions sharing identical header fingerprints or sending IPs.",
-            "Record analyst dispositions locally in SQLite with full audit timestamps.",
-            "Zero outbound SMTP or mailbox mutation — read-only offline triage workflow.",
-        ],
-        "note": "Scheduled for a future milestone — not active in this build.",
-    },
-    "attachments": {
-        "title": "Attachment analysis",
-        "summary": (
-            "Inspect suspicious email attachments using offline static structure checks and isolated "
-            "sandboxed analysis summaries. File hashes, archive contents, and macro indicators will be "
-            "presented without executing untrusted payloads on the host."
-        ),
-        "capabilities": [
-            "Compute SHA-256 digests, MIME type mismatches, and archive member listings statically.",
-            "Surface Office macro streams, embedded scripts, and double-extension indicators offline.",
-            "Enforce strict file size caps and safe decompression limits against archive bombs.",
-            "Never execute untrusted binaries or open network connections during inspection.",
-        ],
-        "note": "Scheduled for a future milestone — not active in this build.",
-    },
     "credential-leaks": {
         "title": "Credential leak monitoring",
         "summary": (
@@ -2061,21 +2018,6 @@ PLANNED_PAGES: dict[str, dict] = {
             "Block loopback, private, and link-local webhook targets with disabled HTTP redirects.",
             "Enforce strict request timeouts, payload size caps, and explicit operator opt-in.",
             "Automatically suppress all outbound notifications whenever FAILSAFE_OFFLINE=1 is set.",
-        ],
-        "note": "Scheduled for a future milestone — not active in this build.",
-    },
-    "automation": {
-        "title": "Automation",
-        "summary": (
-            "Orchestrate automated remediation tickets, DNS change-request drafts, and scheduled response "
-            "playbooks when verified domains regress in posture. Visibility and execution are governed by "
-            "dedicated automation permissions (automation.view, automation.run, automation.manage)."
-        ),
-        "capabilities": [
-            "Generate pre-validated SPF and DMARC DNS change tickets when posture regresses on watched domains.",
-            "Trigger playbook notifications with separation-of-duties approval gates before execution.",
-            "Enforce strict permission boundaries: SOC admins manage users/roles without automation execution rights.",
-            "Remain completely local and inactive whenever FAILSAFE_OFFLINE=1 is enabled.",
         ],
         "note": "Scheduled for a future milestone — not active in this build.",
     },
@@ -2750,8 +2692,8 @@ async def credential_leaks_sample(request: Request, domain: str):
 @app.get("/planned/{slug}", response_class=HTMLResponse)
 async def planned_module_page(request: Request, slug: str):
     key = (slug or "").strip().lower()
-    if key == "phishing":
-        return RedirectResponse("/planned/email-analysis", status_code=302)
+    if key in PLANNED_NOW_AUTOMATION:          # v14 A6: the workflow delivers these modules
+        return RedirectResponse("/automation/workflow", status_code=302)
     req_perm = rbac.PLANNED_PAGE_PERMISSIONS.get(key, "domain.view")
     denied = await _require_perm(request, req_perm)
     if denied:
@@ -3627,6 +3569,7 @@ async def automation_cases_page(request: Request):
     settings = await run_in_threadpool(_automation_settings, org_id)
     return _page(request, "automation_cases.html", {
         "auto_settings": settings,
+        "ai_providers": auto_ai.PROVIDERS, "ai_default_models": auto_ai.DEFAULT_MODELS, "ai_max_delta": auto_ai.AI_MAX_DELTA,
         "intake": _intake_info(),
         "max_eml_mb": auto_contract.MAX_MESSAGE_BYTES // (1024 * 1024),
         "delivery_enabled": holdqueue.DELIVERY_ENABLED,
@@ -4105,15 +4048,11 @@ async def _tool_input(request: Request, tab: dict) -> tuple[bytes | None, str | 
 
 @app.get("/automation/analyse/{slug}", response_class=HTMLResponse)
 async def automation_tool_page(request: Request, slug: str):
-    tab = ANALYSER_TABS.get(slug)
-    if not tab:
+    """v14 A6: the separate analyser tabs are workflow nodes now; their old URLs open the workflow map. The analysis
+    API below stays for scripts (POST /api/automation/analyse/{slug})."""
+    if slug not in ANALYSER_TABS:
         return JSONResponse({"error": "analyser not found"}, status_code=404)
-    denied = await _require_perm(request, "analysis.submit") or (tab.get("perm") and await _require_perm(request, tab["perm"]))
-    if denied:
-        return denied
-    return _page(request, "automation_tool.html", {"slug": slug, "tab": tab,
-                                                   "max_eml_mb": auto_contract.MAX_MESSAGE_BYTES // (1024 * 1024),
-                                                   "max_file_mb": MAX_TOOL_FILE_BYTES // (1024 * 1024)})
+    return RedirectResponse("/automation/workflow", status_code=302)
 
 
 @app.post("/api/automation/analyse/{slug}")
@@ -4217,17 +4156,10 @@ async def api_automation_case_runs(request: Request, case_id: int):
 
 @app.get("/automation/playbooks", response_class=HTMLResponse)
 async def automation_playbooks_page(request: Request):
-    denied = await _require_perm(request, "automation.view")
-    if denied:
-        return denied
-    org_id, _, _ = _actor(request)
-    settings = await run_in_threadpool(_automation_settings, org_id)
-    settings.pop("playbook_json", None)
-    return _page(request, "automation_playbooks.html", {
-        "auto_settings": settings, "playbook": await run_in_threadpool(_org_playbook, org_id),
-        "analysers": auto_playbook.analyser_status(), "ai_providers": auto_ai.PROVIDERS,
-        "ai_default_models": auto_ai.DEFAULT_MODELS, "ai_max_delta": auto_ai.AI_MAX_DELTA,
-    })
+    """v14 A6: the steps are edited on the workflow map; the scoring rules stay in the playbook document
+    (GET/PUT /api/automation/playbook), the AI analyst settings are on the Cases page and the shadow-mode
+    evaluation is on the Reports page."""
+    return RedirectResponse("/automation/workflow", status_code=302)
 
 
 @app.get("/api/automation/playbook")
@@ -4469,7 +4401,7 @@ async def automation_reports_page(request: Request, outcome: str = "", since: st
     rows = [] if err else await run_in_threadpool(lambda: db.list_case_reports(org_id, **f))
     return _page(request, "automation_reports.html", {
         "rows": rows, "error": err, "f": {"outcome": outcome, "since": since, "until": until, "domain": domain},
-        "can_export": "report.export" in perms})
+        "can_export": "report.export" in perms, "stats": await run_in_threadpool(db.automation_case_stats, org_id)})
 
 
 @app.get("/automation/reports/{case_id}", response_class=HTMLResponse)

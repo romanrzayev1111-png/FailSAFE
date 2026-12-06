@@ -400,10 +400,8 @@ def test_tab_needs_analysis_submit_and_sandbox_submit(orgs):
             async with _client(user["id"]) as c:
                 page = await c.get(TAB)
                 api = await c.post(API, **_upload("schedule.txt", b"delivery at 09:00"))
-                assert page.status_code == want and api.status_code == want, slug
-                nav = await c.get("/automation/analyse/header") if "analysis.submit" in perms else None
-                if nav is not None:
-                    assert ('href="/automation/analyse/sandbox"' in nav.text) == ("sandbox.submit" in perms), slug
+                assert api.status_code == want, slug
+                assert page.status_code == 302 and page.headers["location"] == "/automation/workflow", slug   # v14 A6: a workflow node now
         assert "sandbox.submit" not in db.user_permissions(users["analyser_only"]["id"])
 
     asyncio.run(go())

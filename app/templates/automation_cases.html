@@ -6,7 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>Cases — Automation — {{ product }}</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
-  <link rel="stylesheet" href="/static/failsafe.css?v=10">
+  <link rel="stylesheet" href="/static/failsafe.css?v=11">
 </head>
 <body>
 {% set active = 'auto-cases' %}
@@ -107,8 +107,32 @@
         <form id="ac-settings" style="display:flex;flex-direction:column;gap:10px" autocomplete="off">
           <label class="fs-check"><input type="checkbox" id="ac-intake" {{ 'checked' if auto_settings.intake_enabled }}> Take in mail that failed SPF, DKIM or DMARC</label>
           <label class="fs-check"><input type="checkbox" id="ac-shadow" {{ 'checked' if auto_settings.shadow_mode }}> Shadow mode (the engine decides and logs, takes no action)</label>
-          <span class="cap-12">Leave shadow mode on until the false-positive and false-negative rates on the Playbooks page are acceptable.</span>
+          <span class="cap-12">Leave shadow mode on until the false-positive and false-negative rates on the Reports page are acceptable.</span>
           <button type="submit" class="btn primary">Save settings</button>
+        </form>
+      </section>
+
+      <section class="panel panel-pad">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">AI analyst</h2></div>
+        <form id="ac-ai" style="display:flex;flex-direction:column;gap:10px" autocomplete="off">
+          <div class="fs-field">
+            <label for="ac-ai-provider">Provider</label>
+            <select id="ac-ai-provider" class="fs-in">
+              {% for p in ai_providers %}<option value="{{ p }}" {{ 'selected' if auto_settings.ai_provider == p }}>{{ {'off': 'Off', 'ollama': 'Local model (Ollama on this host)', 'anthropic': 'Claude (external API)', 'deepseek': 'DeepSeek (external API)'}.get(p, p) }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="fs-field">
+            <label for="ac-ai-model">Model</label>
+            <input id="ac-ai-model" class="fs-in mono" maxlength="100" value="{{ auto_settings.ai_model }}" placeholder="default: {{ ai_default_models.ollama }} / {{ ai_default_models.anthropic }} / {{ ai_default_models.deepseek }}">
+          </div>
+          <label class="fs-check"><input type="checkbox" id="ac-ai-approved" {{ 'checked' if auto_settings.ai_approved }}> Our organisation approved this external provider for mail content</label>
+          <label class="fs-check"><input type="checkbox" id="ac-ai-redact" {{ 'checked' if auto_settings.ai_redact_pii }}> Remove personal data (addresses, phone and account numbers) before sending</label>
+          <div class="fs-field">
+            <label for="ac-ai-limit">Model calls per day</label>
+            <input id="ac-ai-limit" type="number" class="fs-in mono" min="1" max="10000" value="{{ auto_settings.ai_daily_limit }}">
+          </div>
+          <span class="cap-12">Mail is untrusted input. The model gets no tools, answers in a fixed format and adds one finding worth at most ±{{ ai_max_delta }} points; it never decides alone. Only hashes of the prompt and of the answer go to the audit log.</span>
+          <button type="submit" class="btn primary">Save AI settings</button>
         </form>
       </section>
       {% endif %}
@@ -526,7 +550,7 @@
       if (!shadow) {
         const ok = await confirmDialog("Turn on live actions?",
           ["The engine will block and release mail on its own. People with case-decision rights can still override every decision.",
-           "Do this only after the false-positive and false-negative rates on the Playbooks page are acceptable."], "Turn on live actions", true);
+           "Do this only after the false-positive and false-negative rates on the Reports page are acceptable."], "Turn on live actions", true);
         if (ok === null) { $("ac-shadow").checked = true; return; }
       }
       try {
@@ -544,6 +568,15 @@
       } catch (e) { say(e.message, true); }
     });
   }
+
+  if ($("ac-ai")) $("ac-ai").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try {
+      await api("PUT", "/api/automation/settings", { ai_provider: $("ac-ai-provider").value, ai_model: $("ac-ai-model").value.trim(),
+        ai_approved: $("ac-ai-approved").checked, ai_redact_pii: $("ac-ai-redact").checked, ai_daily_limit: Number($("ac-ai-limit").value) });
+      say("AI settings saved.");
+    } catch (e) { say(e.message, true); }
+  });
 
   const deep = new URLSearchParams(location.search).get("case");
   load();

@@ -306,8 +306,8 @@ def test_content_tab_with_ai_off_then_on(org_users, monkeypatch):
 
     async def go():
         async with _client(users["security_engineer"]["id"]) as eng:
-            page = await eng.get("/automation/analyse/content")
-            assert page.status_code == 200 and 'href="/automation/analyse/content"' in page.text
+            page = await eng.get("/automation/analyse/content")                 # v14 A6: a workflow node now
+            assert page.status_code == 302 and page.headers["location"] == "/automation/workflow"
             r = (await eng.post("/api/automation/analyse/content", json={"text": "Please confirm your password today."})).json()
             names = {s["name"] for run in r["runs"] for s in run["signals"]}
             assert {"credential_request", "urgency", "not_checked"} <= names and r["ai"] == "off"

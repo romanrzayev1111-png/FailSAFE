@@ -92,74 +92,26 @@
     </div>
     {% endif %}
 
-    {% if 'automation.view' in uperms or 'analysis.submit' in uperms %}
+    {% if 'automation.view' in uperms %}
     {% set open_cases = nc.get('open_cases', 0) %}
-    <nav class="fs-sb-group" aria-label="Automation (SOAR)">
-      <div class="fs-sb-head">Automation (SOAR)</div>
-      {% if 'automation.view' in uperms %}
+    <nav class="fs-sb-group" aria-label="Automation">
+      <div class="fs-sb-head">Automation</div>
+      <a href="/automation/workflow" class="fs-nav-item{{ ' on' if active == 'auto-workflow' }}" title="The workflow every case runs through: live run, edit, versions, test run">
+        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 12h4l6-6"/><path d="M11 12l6 6"/></svg>
+        <span class="fs-nav-lbl">Workflow map</span>
+      </a>
       <a href="/automation/cases" class="fs-nav-item{{ ' on' if active == 'auto-cases' }}" title="{{ open_cases ~ ' open case' ~ ('' if open_cases == 1 else 's') if open_cases else 'Inbound mail that failed SPF, DKIM or DMARC' }}">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M12 7v3"/></svg>
         <span class="fs-nav-lbl">Cases</span>
         <span id="nav-cnt-cases" class="fs-nav-cnt alert{{ ' hidden' if not open_cases }}">{{ open_cases }}</span>
       </a>
-      {% endif %}
-      {# AUTOMATION-NAV: later tabs (header, content, playbooks, workflow map) are added below this line #}
-      {% if 'analysis.submit' in uperms %}
-      <a href="/automation/analyse/header" class="fs-nav-item{{ ' on' if active == 'auto-header' }}" title="Check a message's headers">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="14" y2="12"/><line x1="4" y1="18" x2="17" y2="18"/></svg>
-        <span class="fs-nav-lbl">Header analysis</span>
-      </a>
-      <a href="/automation/analyse/content" class="fs-nav-item{{ ' on' if active == 'auto-content' }}" title="Check a message's text, with the optional AI analyst">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-        <span class="fs-nav-lbl">Content analysis + AI</span>
-      </a>
-      <a href="/automation/analyse/sender_domain" class="fs-nav-item{{ ' on' if active == 'auto-sender_domain' }}" title="Check a sender domain's protection, age, reputation and resemblance to yours">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>
-        <span class="fs-nav-lbl">Sender domain analysis</span>
-      </a>
-      <a href="/automation/analyse/attachment" class="fs-nav-item{{ ' on' if active == 'auto-attachment' }}" title="Inspect attachments without opening them: file type, archives, macros, scripts">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><circle cx="11.5" cy="14.5" r="2.5"/><line x1="13.3" y1="16.3" x2="15.5" y2="18.5"/></svg>
-        <span class="fs-nav-lbl">Attachment analysis</span>
-      </a>
-      <a href="/automation/analyse/url" class="fs-nav-item{{ ' on' if active == 'auto-url' }}" title="Check the links in a message without opening them">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-        <span class="fs-nav-lbl">URL analysis</span>
-      </a>
-      {% if 'sandbox.submit' in uperms %}
-      <a href="/automation/analyse/sandbox" class="fs-nav-item{{ ' on' if active == 'auto-sandbox' }}" title="Run an attachment in the isolated sandbox and see what it does">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/><rect x="15" y="15" width="7" height="7" rx="1"/></svg>
-        <span class="fs-nav-lbl">Attachment sandbox</span>
-      </a>
-      {% endif %}
-      {% endif %}
-      {% if 'automation.view' in uperms %}
-      <a href="/automation/playbooks" class="fs-nav-item{{ ' on' if active == 'auto-playbooks' }}" title="Playbook, scoring, shadow mode and AI settings">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="9" y="15" width="6" height="6" rx="1"/><path d="M6 9v3h12V9"/><path d="M12 12v3"/></svg>
-        <span class="fs-nav-lbl">Playbooks</span>
-      </a>
-      <a href="/automation/workflow" class="fs-nav-item{{ ' on' if active == 'auto-workflow' }}" title="Pipeline view: intake, analysers, scoring, decision, action">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 12h4l6-6"/><path d="M11 12l6 6"/></svg>
-        <span class="fs-nav-lbl">Workflow map</span>
-      </a>
-      <a href="/automation/reports" class="fs-nav-item{{ ' on' if active == 'auto-reports' }}" title="One report per case: verdict, timeline, findings, IOCs; PDF and JSON export">
+      <a href="/automation/reports" class="fs-nav-item{{ ' on' if active == 'auto-reports' }}" title="Case reports: verdict, timeline, findings, IOCs; PDF and JSON export">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
-        <span class="fs-nav-lbl">Case reports</span>
+        <span class="fs-nav-lbl">Reports</span>
       </a>
-      {% endif %}
     </nav>
     {% endif %}
 
-    <nav class="fs-sb-group" aria-label="Planned modules">
-      <div class="fs-sb-head">Planned</div>
-      <a href="/planned/email-analysis" class="fs-nav-item{{ ' on' if active == 'email-analysis' }}">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
-        <span class="fs-nav-lbl">Suspicious email analysis</span>
-      </a>
-      <a href="/planned/inbox-triage" class="fs-nav-item{{ ' on' if active == 'inbox-triage' }}">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
-        <span class="fs-nav-lbl">Inbox &amp; spam triage</span>
-      </a>
-    </nav>
     {% if 'leak.view' in uperms or 'integration.manage' in uperms or 'report.view' in uperms %}
     <nav class="fs-sb-group" aria-label="Brand protection">
       <div class="fs-sb-head">Brand protection</div>

@@ -113,8 +113,9 @@ cryptography (DKIM key length), aiosmtpd (loopback SMTP demo), tzdata.
   `app/automation/<name>.py` with `def make_analyzer()`; names Pair B uses: `attachment`, `url`, `sender_domain`.
   The playbook engine picks it up automatically (no change to playbook.py needed).
 - Signals: text-only evidence, plain-language explanation; failures → `not_analysed(...)`, never a silent pass.
-- Standalone tab: add an entry to `ANALYSER_TABS` in `app/main.py` (route `/automation/analyse/<slug>`,
-  permission `analysis.submit`) and a link in the Automation group of `_shell_open.html`.
+- No standalone tabs since v14 A6: a new check is a workflow node (`register_node_type` in `app/automation/workflow.py`).
+  `ANALYSER_TABS` in `app/main.py` keeps only the script API `POST /api/automation/analyse/<slug>` (`analysis.submit`);
+  the old page routes redirect to the workflow map. The Automation sidebar group is Workflow map, Cases, Reports.
 - `lookalike_score(domain, org_id, *, org_domains=None) -> {score, closest, reasons, error}`: Pair C adds the real
   function to `app/lookalike.py` with this exact signature; `contract.lookalike_score` then uses it automatically.
 - Automation statistics for reports/alerts: `db.automation_case_stats(org_id, since)` / `GET /api/automation/stats`.

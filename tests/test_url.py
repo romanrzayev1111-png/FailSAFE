@@ -142,7 +142,8 @@ def test_url_roles_audit_and_foreign_case(orgs):
         for role, user in users.items():
             expected = 200 if "analysis.submit" in db.user_permissions(user["id"]) else 403
             async with _client(user["id"]) as c:
-                assert (await c.get("/automation/analyse/url")).status_code == expected, role
+                old_tab = await c.get("/automation/analyse/url")                   # v14 A6: a workflow node now
+                assert old_tab.status_code == 302 and old_tab.headers["location"] == "/automation/workflow", role
                 assert (await c.post("/api/automation/analyse/url", json={"text": "192.0.2.1"})).status_code == expected
         async with _client(owner_b["id"]) as c:
             assert (await c.get(f"/api/automation/cases/{cid}/runs")).status_code == 404

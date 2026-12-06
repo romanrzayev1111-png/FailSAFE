@@ -1700,6 +1700,11 @@ a.wf-link:hover { background: var(--neutral-bg); border-radius: 0 8px 8px 0; }
 .rp-filters { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
 .rp-filters .fs-field { min-width: 170px; }
 .rp-filter-btns { display: flex; gap: 8px; }
+.rp-table td { overflow-wrap: anywhere; vertical-align: top; }
+.rp-table td:first-child, .rp-table td:last-child { overflow-wrap: normal; }
+.rp-table td:nth-child(2) { max-width: 260px; }
+table.qtbl.rp-table { table-layout: auto; width: 100%; }
+.rp-table td:nth-child(3) { max-width: 280px; }
 .rp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); }
 @media (max-width: 1000px) { .rp-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1100px) { .wfg-layout { grid-template-columns: minmax(0, 1fr); } .wfg-side { max-height: none; } }
