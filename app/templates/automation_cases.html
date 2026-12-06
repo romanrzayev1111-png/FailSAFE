@@ -43,8 +43,8 @@
         </p>
         {% if not delivery_enabled %}
         <p class="body-14" style="margin:0;color:var(--mustard-tx)">
-          FailSafe never sends mail. A release moves the original message back to the inbox through the mailbox API. Without a configured
-          mailbox, the release is only recorded.
+          FailSafe never sends mail. With a managed mailbox a release moves the original message back to the inbox through the mailbox API.
+          With a read-only mailbox (the default) or without a mailbox, the release is only recorded.
         </p>
         {% endif %}
       </section>
@@ -84,6 +84,24 @@
       </section>
 
       {% if can_manage %}
+      <section class="panel panel-pad" id="ac-mailbox">
+        <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Mailbox connection</h2></div>
+        {% if intake.mailbox %}{% set mb = intake.mailbox %}
+        <div class="kf-list">
+          <div class="kf-row"><span class="kf-k">Source</span><span class="kf-v">{{ {'imap': 'IMAP over TLS', 'graph': 'Microsoft 365 (Graph)', 'gmail': 'Gmail API'}.get(mb.source, mb.source) }}</span></div>
+          <div class="kf-row"><span class="kf-k">Account</span><span class="kf-v mono">{{ mb.user or mb.mailbox or 'OAuth account' }}</span></div>
+          <div class="kf-row"><span class="kf-k">Folder</span><span class="kf-v mono">{{ mb.folder or mb.label }}</span></div>
+          <div class="kf-row"><span class="kf-k">Access</span><span class="kf-v">{{ 'Read-only (nothing is flagged, moved or deleted)' if mb.read_only else 'Managed (marks mail as read, release moves it back)' }}</span></div>
+          <div class="kf-row"><span class="kf-k">Looks back</span><span class="kf-v">{{ mb.lookback_days }} days, every {{ mb.poll_seconds }} s</span></div>
+          <div class="kf-row"><span class="kf-k">Last result</span><span class="kf-v">{% if intake.last_error %}{{ intake.last_error }}{% elif intake.last_poll %}{{ intake.last_created }} new case{{ '' if intake.last_created == 1 else 's' }}{% else %}not polled yet{% endif %}</span></div>
+        </div>
+        <button type="button" class="btn" id="ac-test" style="margin-top:10px">Test connection</button>
+        <span class="cap-12" id="ac-test-out" role="status" style="display:block;margin-top:6px"></span>
+        {% else %}
+        <span class="cap-12">No mailbox is connected. Credentials are never entered here: set <span class="mono">FAILSAFE_INTAKE_IMAP_HOST</span>, <span class="mono">_USER</span>, <span class="mono">_PASSWORD</span> and <span class="mono">_FOLDER</span> (for example the Junk folder of a domain with DMARC p=quarantine) in the server environment, or the Microsoft 365 / Gmail variables in <span class="mono">.env.example</span>, then restart FailSafe.</span>
+        {% endif %}
+      </section>
+
       <section class="panel panel-pad">
         <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Settings</h2></div>
         <form id="ac-settings" style="display:flex;flex-direction:column;gap:10px" autocomplete="off">
@@ -491,6 +509,15 @@
       $("ac-poll").disabled = false;
     };
   }
+
+  if ($("ac-test")) $("ac-test").onclick = async () => {
+    $("ac-test").disabled = true; $("ac-test-out").textContent = "Connecting…";
+    try {
+      const r = await api("POST", "/api/automation/intake/test");
+      $("ac-test-out").textContent = `Connected. Folder ${r.folder} found` + (r.messages == null ? "." : ` (${r.messages} message${r.messages === 1 ? "" : "s"}).`);
+    } catch (e) { $("ac-test-out").textContent = e.message; }
+    $("ac-test").disabled = false;
+  };
 
   if ($("ac-settings")) {
     $("ac-settings").addEventListener("submit", async (ev) => {

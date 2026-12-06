@@ -34,6 +34,7 @@ from app.automation.contract import MAX_MESSAGE_BYTES
 HTTP_TIMEOUT_SECONDS = 20
 MAX_JSON_BYTES = 2 * 1024 * 1024
 MAX_FETCH_PER_POLL = 25
+MAX_LIST = 200          # read-only mode lists up to this many recent ids, then fetches only the unknown ones
 GRAPH_LOGIN = "https://login.microsoftonline.com"
 GRAPH_API = "https://graph.microsoft.com/v1.0"
 GOOGLE_OAUTH_URL = "https://oauth2.googleapis.com/token"
@@ -59,6 +60,11 @@ def urllib_transport(method: str, url: str, headers: dict, body: bytes | None, t
             return resp.status, resp.read(MAX_MESSAGE_BYTES + 1)
     except urllib.error.HTTPError as exc:
         return exc.code, b""
+
+
+def _mode(env) -> dict:
+    from app.automation.intake import env_lookback_days, env_read_only
+    return {"read_only": env_read_only(env), "lookback_days": env_lookback_days(env)}
 
 
 def _num(env, key, default, lo, hi):
@@ -107,6 +113,8 @@ class GraphConfig:
     org_id: int = 1
     poll_seconds: int = 60
     source: str = "graph"
+    read_only: bool = False
+    lookback_days: int = 7
 
     @classmethod
     def from_env(cls, env=None) -> "GraphConfig | None":
@@ -122,12 +130,13 @@ class GraphConfig:
         return cls(tenant_id=tenant, client_id=client, client_secret=secret, mailbox=mailbox,
                    folder=env.get("FAILSAFE_INTAKE_GRAPH_FOLDER", "FailSafe-Quarantine").strip() or "FailSafe-Quarantine",
                    org_id=_num(env, "FAILSAFE_INTAKE_ORG_ID", 1, 1, 10**9),
-                   poll_seconds=_num(env, "FAILSAFE_INTAKE_POLL_SECONDS", 60, 15, 86400))
+                   poll_seconds=_num(env, "FAILSAFE_INTAKE_POLL_SECONDS", 60, 15, 86400), **_mode(env))
 
     def describe(self) -> dict:
         """Safe to show: never includes the client secret."""
         return {"source": "graph", "mailbox": self.mailbox, "folder": self.folder, "tenant": self.tenant_id,
-                "org_id": self.org_id, "poll_seconds": self.poll_seconds}
+                "org_id": self.org_id, "poll_seconds": self.poll_seconds, "read_only": self.read_only,
+                "lookback_days": self.lookback_days}
 
 
 class GraphMailbox:
@@ -177,22 +186,39 @@ class GraphMailbox:
             self._folder_id = ids[0]
         return self._folder_id
 
-    def fetch_new(self, limit: int = MAX_FETCH_PER_POLL):
-        from app.automation.intake import MailboxMessage
-        doc = self._call("GET", f"{self._user()}/mailFolders/{quote(self._folder())}/messages?" + urlencode(
-            {"$filter": "isRead eq false", "$top": str(min(limit, MAX_FETCH_PER_POLL)), "$select": "id"}))
+    @property
+    def read_only(self) -> bool:
+        return self.cfg.read_only
+
+    def check(self) -> dict:
+        """Sign in and find the folder; no message is read or changed."""
+        self._folder()
+        return {"folder": self.cfg.folder, "mailbox": self.cfg.mailbox}
+
+    def fetch_new(self, limit: int = MAX_FETCH_PER_POLL, skip=None):
+        """Managed mode: unread mail. Read-only mode: mail received in the last lookback_days days that `skip` does
+        not know (reading $value never marks a message as read)."""
+        from app.automation.intake import MailboxMessage, since
+        if self.read_only:
+            query = {"$filter": "receivedDateTime ge " + since(self.cfg.lookback_days).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                     "$top": str(MAX_LIST), "$select": "id"}
+        else:
+            query = {"$filter": "isRead eq false", "$top": str(min(limit, MAX_FETCH_PER_POLL)), "$select": "id"}
+        doc = self._call("GET", f"{self._user()}/mailFolders/{quote(self._folder())}/messages?" + urlencode(query))
         out = []
         for item in doc.get("value") or []:
             mid = item.get("id") if isinstance(item, dict) else None
-            if not isinstance(mid, str) or not _GRAPH_ID_RE.match(mid):
+            if not isinstance(mid, str) or not _GRAPH_ID_RE.match(mid) or (skip and skip(mid)):
                 continue
+            if len(out) >= limit:
+                break
             raw = self._call("GET", f"{self._user()}/messages/{quote(mid, safe='')}/$value", raw=True)
             if raw and len(raw) <= MAX_MESSAGE_BYTES:
                 out.append(MailboxMessage(ref=mid, raw=bytes(raw)))
         return out
 
     def mark_processed(self, ref: str) -> None:
-        if not _GRAPH_ID_RE.match(ref or ""):
+        if self.read_only or not _GRAPH_ID_RE.match(ref or ""):
             return
         self._call("PATCH", f"{self._user()}/messages/{quote(ref, safe='')}", body=b'{"isRead": true}',
                    ctype="application/json")
@@ -201,6 +227,9 @@ class GraphMailbox:
         """Move the ORIGINAL message to the inbox (Graph move). Never a new send. None on success, else an error."""
         if not _GRAPH_ID_RE.match(ref or ""):
             return "invalid mailbox reference"
+        if self.read_only:
+            from app.automation.intake import READ_ONLY_RELEASE
+            return READ_ONLY_RELEASE
         try:
             self._call("POST", f"{self._user()}/messages/{quote(ref, safe='')}/move",
                        body=b'{"destinationId": "inbox"}', ctype="application/json")
@@ -220,6 +249,8 @@ class GmailConfig:
     org_id: int = 1
     poll_seconds: int = 60
     source: str = "gmail"
+    read_only: bool = False
+    lookback_days: int = 7
 
     @classmethod
     def from_env(cls, env=None) -> "GmailConfig | None":
@@ -232,11 +263,12 @@ class GmailConfig:
         return cls(client_id=client, client_secret=secret, refresh_token=refresh,
                    label=env.get("FAILSAFE_INTAKE_GMAIL_LABEL", "FailSafe-Quarantine").strip() or "FailSafe-Quarantine",
                    org_id=_num(env, "FAILSAFE_INTAKE_ORG_ID", 1, 1, 10**9),
-                   poll_seconds=_num(env, "FAILSAFE_INTAKE_POLL_SECONDS", 60, 15, 86400))
+                   poll_seconds=_num(env, "FAILSAFE_INTAKE_POLL_SECONDS", 60, 15, 86400), **_mode(env))
 
     def describe(self) -> dict:
         """Safe to show: never includes the client secret or the refresh token."""
-        return {"source": "gmail", "label": self.label, "org_id": self.org_id, "poll_seconds": self.poll_seconds}
+        return {"source": "gmail", "label": self.label, "org_id": self.org_id, "poll_seconds": self.poll_seconds,
+                "read_only": self.read_only, "lookback_days": self.lookback_days}
 
 
 class GmailMailbox:
@@ -277,15 +309,31 @@ class GmailMailbox:
             self._label_id = ids[0]
         return self._label_id
 
-    def fetch_new(self, limit: int = MAX_FETCH_PER_POLL):
+    @property
+    def read_only(self) -> bool:
+        return self.cfg.read_only
+
+    def check(self) -> dict:
+        """Sign in and find the label; no message is read or changed."""
+        self._label()
+        return {"folder": self.cfg.label}
+
+    def fetch_new(self, limit: int = MAX_FETCH_PER_POLL, skip=None):
+        """Managed mode: unread mail. Read-only mode: mail of the last lookback_days days that `skip` does not know
+        (format=raw never removes the UNREAD label)."""
         from app.automation.intake import MailboxMessage
-        doc = self._call("GET", f"{GMAIL_API}/messages?" + urlencode(
-            {"labelIds": self._label(), "q": "is:unread", "maxResults": str(min(limit, MAX_FETCH_PER_POLL))}))
+        if self.read_only:
+            query = {"labelIds": self._label(), "q": f"newer_than:{self.cfg.lookback_days}d", "maxResults": str(MAX_LIST)}
+        else:
+            query = {"labelIds": self._label(), "q": "is:unread", "maxResults": str(min(limit, MAX_FETCH_PER_POLL))}
+        doc = self._call("GET", f"{GMAIL_API}/messages?" + urlencode(query))
         out = []
         for item in doc.get("messages") or []:
             mid = item.get("id") if isinstance(item, dict) else None
-            if not isinstance(mid, str) or not _GMAIL_ID_RE.match(mid):
+            if not isinstance(mid, str) or not _GMAIL_ID_RE.match(mid) or (skip and skip(mid)):
                 continue
+            if len(out) >= limit:
+                break
             msg = self._call("GET", f"{GMAIL_API}/messages/{mid}?format=raw")
             encoded = msg.get("raw")
             if not isinstance(encoded, str):
@@ -299,7 +347,7 @@ class GmailMailbox:
         return out
 
     def mark_processed(self, ref: str) -> None:
-        if not _GMAIL_ID_RE.match(ref or ""):
+        if self.read_only or not _GMAIL_ID_RE.match(ref or ""):
             return
         self._call("POST", f"{GMAIL_API}/messages/{ref}/modify", body=b'{"removeLabelIds": ["UNREAD"]}',
                    ctype="application/json")
@@ -308,6 +356,9 @@ class GmailMailbox:
         """Put the ORIGINAL message back in the inbox (add INBOX, remove the quarantine label). Never a new send."""
         if not _GMAIL_ID_RE.match(ref or ""):
             return "invalid mailbox reference"
+        if self.read_only:
+            from app.automation.intake import READ_ONLY_RELEASE
+            return READ_ONLY_RELEASE
         try:
             body = json.dumps({"addLabelIds": ["INBOX"], "removeLabelIds": [self._label()]}).encode()
             self._call("POST", f"{GMAIL_API}/messages/{ref}/modify", body=body, ctype="application/json")

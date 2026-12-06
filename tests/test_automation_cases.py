@@ -149,6 +149,7 @@ def test_poll_endpoint_opens_cases_from_mocked_mailbox(monkeypatch):
     monkeypatch.setenv("FAILSAFE_INTAKE_IMAP_USER", "quarantine@northwind.example")
     monkeypatch.setenv("FAILSAFE_INTAKE_IMAP_PASSWORD", FAKE_PW)
     monkeypatch.setenv("FAILSAFE_INTAKE_ORG_ID", str(org["id"]))
+    monkeypatch.setenv("FAILSAFE_INTAKE_READ_ONLY", "0")          # managed mode: flags taken mail as seen
     real = intake.ImapMailbox
     monkeypatch.setattr(intake, "ImapMailbox", lambda cfg: real(cfg, factory=lambda: FakeImap(store)))
 

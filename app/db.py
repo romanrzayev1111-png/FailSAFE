@@ -2849,7 +2849,41 @@ CREATE TABLE IF NOT EXISTS automation_run_steps (
     UNIQUE (org_id, run_token, node_id)
 );
 CREATE INDEX IF NOT EXISTS automation_run_steps_case ON automation_run_steps (org_id, case_id, id);
+CREATE TABLE IF NOT EXISTS automation_mailbox_refs (
+    org_id       INTEGER NOT NULL,
+    source       TEXT NOT NULL,
+    ref          TEXT NOT NULL,
+    seen_at      TEXT NOT NULL,
+    outcome      TEXT NOT NULL,
+    case_id      INTEGER,
+    PRIMARY KEY (org_id, source, ref)
+);
 """
+
+
+def known_mailbox_refs(org_id: int, source: str, refs: list[str]) -> set[str]:
+    """The mailbox message ids FailSafe already took (read-only intake never flags mail in the mailbox)."""
+    _ensure_automation_schema()
+    known: set[str] = set()
+    refs = [r for r in refs if isinstance(r, str)]
+    for i in range(0, len(refs), 500):
+        chunk = refs[i:i + 500]
+        marks = ",".join("?" * len(chunk))
+        rows = _execute(f"SELECT ref FROM automation_mailbox_refs WHERE org_id = ? AND source = ? "  # nosec B608
+                        f"AND ref IN ({marks})", (org_id, source, *chunk), fetch="all")
+        known.update(r["ref"] for r in rows or [])
+    return known
+
+
+def is_known_mailbox_ref(org_id: int, source: str, ref: str) -> bool:
+    return bool(known_mailbox_refs(org_id, source, [ref]))
+
+
+def record_mailbox_ref(org_id: int, source: str, ref: str, outcome: str, case_id: int | None = None) -> None:
+    """Remember a mailbox message after a poll took it (created, duplicate or rejected), so it is not taken again."""
+    _ensure_automation_schema()
+    _execute("INSERT OR IGNORE INTO automation_mailbox_refs (org_id, source, ref, seen_at, outcome, case_id) "
+             "VALUES (?, ?, ?, ?, ?, ?)", (org_id, source, ref[:400], _now(), outcome[:20], case_id))
 
 
 def save_workflow_version(org_id: int, doc: dict, actor_email: str | None) -> int | None:
@@ -3031,8 +3065,10 @@ def set_automation_settings(org_id: int, values: dict, user_id: int | None) -> b
 
 
 def add_automation_case(org_id: int, summary: dict, *, source: str, held_message_id: int | None,
-                        actor_email: str | None = None, mailbox_ref: str | None = None) -> tuple[int | None, str | None]:
-    """Create a case for a parsed message. Returns (id, None), (existing_id, "duplicate") or (None, "db_error")."""
+                        actor_email: str | None = None, mailbox_ref: str | None = None,
+                        dedupe_message_id: bool = False) -> tuple[int | None, str | None]:
+    """Create a case for a parsed message. Returns (id, None), (existing_id, "duplicate") or (None, "db_error").
+    Duplicate: the same bytes (SHA-256), or with dedupe_message_id the same Message-ID, sender, recipient and subject."""
     _ensure_automation_schema()
     now = _now()
     auth = summary.get("auth") or {}
@@ -3042,6 +3078,17 @@ def add_automation_case(org_id: int, summary: dict, *, source: str, held_message
                                (org_id, summary["sha256"])).fetchone()
             if dup:
                 return dup["id"], "duplicate"
+            mid = (summary.get("message_id") or "").strip()
+            if dedupe_message_id and mid:
+                # The same message seen again with other bytes (a mailbox adds or rewrites headers): same Message-ID,
+                # sender domain, recipient and subject. Only for mailbox sources: an upload is always a new case.
+                dup = conn.execute(
+                    "SELECT id FROM automation_cases WHERE org_id = ? AND from_domain = ? AND rcpt = ? AND subject = ? "
+                    "AND json_extract(summary_json, '$.message_id') = ?",
+                    (org_id, summary.get("from_domain", ""), summary.get("rcpt", ""), summary.get("subject", ""),
+                     mid)).fetchone()
+                if dup:
+                    return dup["id"], "duplicate"
             cur = conn.execute(
                 "INSERT INTO automation_cases (org_id, held_message_id, created_at, updated_at, source, mailbox_ref, status, "
                 "header_from, from_domain, rcpt, rcpt_domain, subject, sha256, spf, dkim, dmarc, summary_json) "
