@@ -32,6 +32,8 @@ Every scan is saved to SQLite (app/db.py). FAILSAFE_OFFLINE=1 serves cached DNS 
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
 import json
 import logging
 import os
@@ -41,7 +43,7 @@ import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -73,6 +75,7 @@ from app.lookalike import apply_marks as apply_lookalike_marks
 from app.lookalike import bucket as lookalike_bucket
 from app.lookalike import panel_counts as lookalike_panel_counts
 from app.lookalike import scan as lookalike_scan
+from app.lookalike_view import results_view
 from app.monitor import (
     ALLOWED_INTERVALS,
     SUPPLIER_RISK,
@@ -85,7 +88,7 @@ from app.monitor import (
     posture_report,
     supplier_interval,
 )
-from app.pdf_report import build_pdf
+from app.pdf_report import build_lookalike_pdf, build_pdf
 from app.reputation import RATING_LABELS as REPUTATION_LABELS
 from app.reputation import assess_reputation
 from app.roadmap import build_roadmap, dated_roadmap, executive_summary, inventory_matches
@@ -1485,7 +1488,7 @@ def _age(stored_at: str | None) -> str | None:
     return "just now"
 
 
-async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1) -> tuple[dict, int]:
+async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1, params=None) -> tuple[dict, int]:
     """Context for templates/_lookalike_results.html: the stored scan (or a fresh run) with marks applied."""
     ctx = {"la_domain": None, "la_result": None, "la_error": None, "la_panel": None, "la_age": None}
     if not domain.strip():
@@ -1500,6 +1503,11 @@ async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1) -> 
         ctx["la_error"] = f"{name} is not a verified domain in your organisation."
         return ctx, (403 if run or dstate != "not_in_org" else 404)
     ctx["la_domain"] = org
+    schedule = await run_in_threadpool(db.lookalike_schedule, org_id, org)
+    watch = await run_in_threadpool(lambda: db.get_watch(org, org_id=org_id)) if schedule is None else None
+    ctx.update(la_schedule=schedule, la_next_run=_iso_ts(schedule["next_run_at"]) if schedule else None,
+               la_legacy_schedule=bool(watch and watch["enabled"] and watch["lookalikes_enabled"]),
+               la_offline=offline_mode(), la_monitor_enabled=monitor_enabled())
     status = 200
     if run:
         result = await run_in_threadpool(lookalike_scan, org)
@@ -1513,9 +1521,15 @@ async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1) -> 
             return ctx, 403
     stored = await run_in_threadpool(lambda: db.latest_lookalike_scan(org, org_id=org_id))
     if stored:
-        result = await _with_marks(org, stored, org_id=org_id)
+        marks = await run_in_threadpool(lambda: db.lookalike_marks(org, org_id=org_id))
+        result = apply_lookalike_marks(stored, marks)
         ctx.update(la_result=result, la_panel=lookalike_panel_counts(result), la_age=_age(stored.get("stored_at")))
-        candidates = frozenset(row["ascii"] for row in result.get("results", []))
+        view = _lookalike_view(result, marks, params)
+        ctx["la_view"] = view
+        ctx["la_export_query"] = urlencode({"domain": org, "q": view["query"], "category": view["category"],
+                                             "sort": view["sort"], "direction": view["direction"],
+                                             "revision": view["revision"]})
+        candidates = frozenset(row["ascii"] for row in view["rows"])
         trend = await run_in_threadpool(db.lookalike_trend, org, org_id=org_id, candidates=candidates)
         ctx["la_trend"] = trend
         ctx["la_variant_history"] = {candidate: [] for candidate in candidates}
@@ -1529,21 +1543,23 @@ async def _lookalike_ctx(domain: str, *, run: bool = False, org_id: int = 1) -> 
     return ctx, status
 
 
+def _lookalike_view(result, marks, params):
+    params = params or {}
+    return results_view(result, marks, query=params.get("q", ""), category=params.get("category", "all"),
+                        sort=params.get("sort", "risk"), direction=params.get("direction", "asc"))
+
+
 @app.get("/lookalike", response_class=HTMLResponse)
 async def lookalike_page(request: Request, domain: str = "", embed: str = ""):
     denied = await _require_perm(request, "domain.view")
     if denied:
         return denied
     org_id, _, _ = _actor(request)
-    ctx, status = await _lookalike_ctx(domain, org_id=org_id)
+    ctx, status = await _lookalike_ctx(domain, org_id=org_id, params=request.query_params)
     if embed != "1":
         domains = await run_in_threadpool(db.list_org_domains, org_id)
-        watches = await run_in_threadpool(db.list_watches, org_id=org_id)
-        watched = {row["domain"] for row in watches if row["enabled"] and row["lookalikes_enabled"]}
-        ctx["brand_domains"] = [
-            {"name": row["name"], "watched": row["name"] in watched}
-            for row in domains if row["status"] == "verified"
-        ]
+        ctx["brand_domains"] = [row["name"] for row in domains
+                                if row["status"] == "verified" and organizational_domain(row["name"]) == row["name"]]
     return _page(
         request, "lookalike.html",
         {**ctx, "input": domain.strip()[:MAX_DOMAIN_INPUT], "embed": embed == "1"},
@@ -1557,7 +1573,7 @@ async def lookalike_results(request: Request, domain: str = ""):
     if denied:
         return denied
     org_id, _, _ = _actor(request)
-    ctx, status = await _lookalike_ctx(domain, org_id=org_id)
+    ctx, status = await _lookalike_ctx(domain, org_id=org_id, params=request.query_params)
     return _page(request, "_lookalike_results.html", ctx, status_code=status)
 
 
@@ -1568,10 +1584,75 @@ async def lookalike_run(request: Request, domain: str = ""):
     if denied:
         return denied
     org_id, _, _ = _actor(request)
-    ctx, status = await _lookalike_ctx(domain, run=True, org_id=org_id)
+    ctx, status = await _lookalike_ctx(domain, run=True, org_id=org_id, params=request.query_params)
     if status == 200 and ctx.get("la_domain"):
         await _audit(request, "lookalike.scan", target_type="domain", target_id=ctx["la_domain"])
     return _page(request, "_lookalike_results.html", ctx, status_code=status)
+
+
+@app.put("/api/lookalike/schedules/{domain}")
+async def save_lookalike_schedule(request: Request, domain: str):
+    denied = await _require_perm(request, "lookalike.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    name, err = _domain_input(domain, "schedule")
+    if err or name != organizational_domain(name):
+        return JSONResponse({"error": "Select a verified organizational domain."}, status_code=400)
+    if not await run_in_threadpool(db.is_verified_org_domain, org_id, name):
+        return JSONResponse({"error": "Verified domain not found."}, status_code=404)
+    try:
+        body = await request.json()
+    except (ValueError, UnicodeError):
+        body = None
+    cadence = body.get("cadence") if isinstance(body, dict) else None
+    if cadence not in ("off", "daily", "weekly"):
+        return JSONResponse({"error": "Choose Off, Daily or Weekly."}, status_code=400)
+    if not await run_in_threadpool(db.set_lookalike_schedule, org_id, name, cadence, time.time()):
+        return JSONResponse({"error": "Schedule could not be saved."}, status_code=500)
+    await _audit(request, "lookalike.schedule", target_type="domain", target_id=name, detail={"cadence": cadence})
+    return {"cadence": cadence}
+
+
+@app.get("/lookalike/export/{format}")
+async def export_lookalike(request: Request, format: str, domain: str = "", revision: str = ""):
+    if format not in ("csv", "pdf"):
+        return JSONResponse({"error": "Export format not found."}, status_code=404)
+    for permission in ("domain.view", "report.export") if format == "pdf" else ("domain.view",):
+        denied = await _require_perm(request, permission)
+        if denied:
+            return denied
+    org_id, _, _ = _actor(request)
+    name, err = _domain_input(domain, "export")
+    if err or not await run_in_threadpool(db.is_verified_org_domain, org_id, name):
+        return JSONResponse({"error": "Verified domain not found."}, status_code=404)
+    stored = await run_in_threadpool(lambda: db.latest_lookalike_scan(name, org_id=org_id))
+    if not stored:
+        return JSONResponse({"error": "No stored scan to export."}, status_code=404)
+    marks = await run_in_threadpool(lambda: db.lookalike_marks(name, org_id=org_id))
+    view = _lookalike_view(apply_lookalike_marks(stored, marks), marks, request.query_params)
+    if revision != view["revision"]:
+        return JSONResponse({"error": "The stored view changed. Refresh the results before exporting."}, status_code=409)
+    columns = [label for _, label in view["columns"]]
+    source = ("Cached observation " + (stored.get("cached_at") or "(capture time not recorded)")
+              if stored.get("offline") else "Stored scan " + (stored.get("stored_at") or "(time not recorded)"))
+    if format == "pdf":
+        content = await run_in_threadpool(build_lookalike_pdf, name, source, columns, view["values"])
+        media_type = "application/pdf"
+    else:
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(columns)
+        for row in view["values"]:
+            writer.writerow(["'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value for value in row])
+        content = output.getvalue().encode("utf-8-sig")
+        media_type = "text/csv"
+    await _audit(request, "lookalike.export", target_type="domain", target_id=name,
+                 detail={"format": format, "rows": len(view["rows"])})
+    return Response(content, media_type=media_type, headers={
+        "Content-Disposition": f'attachment; filename="failsafe-lookalikes-{name}.{format}"',
+        "Cache-Control": "no-store",
+    })
 
 
 @app.delete("/api/lookalike/mark")

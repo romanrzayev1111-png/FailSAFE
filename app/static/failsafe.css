@@ -1141,6 +1141,35 @@ html:has(> body.la-embed) { overflow-y: hidden; }
 .la-toolbar { display: flex; gap: 8px; align-items: center; justify-content: flex-end; font-size: 12px; margin-bottom: 8px; }
 .la-table { table-layout: auto !important; }
 .la-table td { vertical-align: top; height: auto !important; padding: 10px 9px !important; }
+.la-workspace, .la-results-panel, .la-scroll, #la-slot { min-width: 0; }
+.la-controls, .la-result-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.la-controls select, .la-controls input { max-width: 100%; }
+.la-result-heading { justify-content: space-between; }
+.la-result-heading h2, .la-drawer h2 { margin: 0; }
+.la-settings, .la-results-panel { margin-top: 14px; }
+.la-state { color: var(--tx-2); margin: 8px 0 0; }
+.la-filters { margin-top: 16px; }
+.la-scroll { overflow-x: auto; max-width: 100%; }
+.la-table { width: 100%; }
+.la-table tbody th { text-align: left; vertical-align: top; padding: 10px 9px; min-width: 145px; }
+.la-table th, .la-table td { overflow-wrap: normal; }
+.la-candidate { overflow-wrap: anywhere; }
+.la-detail { overflow-wrap: anywhere; }
+.la-date { display: inline-flex; flex-direction: column; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.la-sort, .la-candidate { background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 0; }
+.la-sort { white-space: normal; }
+.la-candidate { text-decoration: underline; text-underline-offset: 3px; }
+.la-risk-label { font-weight: 650; }
+.la-risk-high { color: var(--red, #ff897f); }
+.la-risk-medium { color: var(--amber, #f8bf66); }
+.la-drawer { position: fixed; inset: 0 0 0 auto; margin: 0; box-sizing: border-box; height: 100dvh; max-height: 100dvh;
+  width: min(100%, 535px); max-width: 100%; padding: 22px; background: #111518; color: #f0f3f5;
+  border: 1px solid #35404a; overflow-y: auto; overflow-wrap: anywhere; }
+.la-drawer::backdrop { background: rgb(0 0 0 / 55%); }
+.la-drawer header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.la-drawer h3 { margin-top: 22px; }
+.la-evidence { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px 12px; }
+.la-evidence dd { margin: 0; }
 .la-name { white-space: nowrap; }
 .la-puny, .la-detail { font: 11px var(--mono); color: var(--tx-3); }
 .la-yn { white-space: nowrap; color: var(--tx-2); }
