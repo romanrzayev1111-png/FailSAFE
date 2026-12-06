@@ -49,7 +49,7 @@ from app.spf import is_spf_record, parse_spf_record
 
 DEFAULT_LIMIT = 300
 DEFAULT_CONCURRENCY = 20
-DEFAULT_TIMEOUT = 2.0
+DEFAULT_TIMEOUT = 5.0   # per DNS query; 2 s timed out on about a third of real .az names (C1 live acceptance)
 DNS_QUERIES_PER_SECOND = 100
 CT_RESPONSE_LIMIT = 1_048_576
 CT_TIMEOUT = 8.0
@@ -396,6 +396,8 @@ def dns_resolver(timeout: float = DEFAULT_TIMEOUT) -> Resolver:
         if cached is not None:
             return cached
         result = lookup(name, rtype)
+        if result[1] == "timeout":          # public resolvers drop some queries; one retry (C1 live acceptance)
+            result = lookup(name, rtype)
         if result[1] in ("ok", "nxdomain", "nodata"):
             with cache_lock:
                 if len(cache) < 4096:
@@ -475,7 +477,7 @@ def _phase1(c: dict, resolve: Resolver) -> dict:
     failed = [f"{t} {s}" for t, s in statuses.items() if s not in ("ok", "nxdomain", "nodata")]
     if r["resolves"]:
         r["status"] = "resolves"
-    elif failed:
+    elif failed and "nxdomain" not in statuses.values():   # one NXDOMAIN proves the name does not exist
         r["status"], r["error"] = "check_failed", "; ".join(failed)
     else:
         r["status"] = "does not resolve"
@@ -657,6 +659,11 @@ def _why(org: str, r: dict) -> str:
         if r["spf_authorizes"]:
             return f"{lead} and publishes SPF '{r['spf']}': it can send email that passes SPF.{junk_note}"
         return f"{lead} and publishes a DKIM public key, which is evidence of a mail-signing setup.{junk_note}"
+    if not r.get("mail_checked", True):
+        failed = [x for x, ok in (("MX", r.get("mx_observed", True)), ("SPF", r.get("spf_observed", True))) if not ok]
+        addr = f" and has DNS address {(r['a'] or r['aaaa'])[0]}" if r["web"] else " and resolves in DNS"
+        return (f"{lead}{addr}. Its mail records ({', '.join(failed)}) could not be checked because the DNS "
+                "lookup failed, so it may still be able to send or receive email; scan again later.")
     if junk:
         tail = f" Its DNS points to {(r['a'] or r['aaaa'])[0]}." if r["web"] else ""
         return f"{lead}, but its MX ({', '.join(junk[:2])}) cannot receive mail.{tail}"
@@ -685,6 +692,8 @@ def assess(original_scan: dict, checked) -> dict:
             r["can_receive_email"] = bool(_usable_mx(r)) if r.get("mx_observed") else None
             r["sending_dns_evidence"] = bool(r["spf_authorizes"] or r.get("dkim_key_seen"))
             r["mail_ready"] = bool(_usable_mx(r)) or r["sending_dns_evidence"]
+            # A failed MX or TXT lookup is not evidence of "no mail": say so, and never rate the name LOW for it.
+            r["mail_checked"] = bool(r.get("mx_observed", True) and r.get("spf_observed", True))
             mech = parse_spf_record(r["spf"])["mechanisms"] if r["spf"] else []
             bare_reject = not r["spf_authorizes"] and [(m["qualifier"], m["name"]) for m in mech] == [("-", "all")]
             r["locked_down"] = r["null_mx"] and bare_reject and not r.get("dkim_key_seen")
@@ -701,7 +710,7 @@ def assess(original_scan: dict, checked) -> dict:
                 r["risk_unmarked"] = "LOW"
             elif r["mail_ready"]:
                 r["risk_unmarked"] = "HIGH"
-            elif r["web"]:
+            elif r["web"] or not r["mail_checked"]:
                 r["risk_unmarked"] = "MEDIUM"
             else:
                 r["risk_unmarked"] = "LOW"
