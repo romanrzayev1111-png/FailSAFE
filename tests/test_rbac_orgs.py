@@ -629,7 +629,8 @@ def test_entry_level_analyst_sees_only_working_pages():
             assert 'href="/planned/integrations"' not in planned
         async with _client_for_user(users["org_owner"]["id"])[0] as owner_c:
             page = (await owner_c.get("/")).text
-            assert 'href="/integrations"' in page and 'href="/automation/cases"' in page
+            # v14 B4: Integrations moved from the sidebar to Team & access -> Integrations
+            assert 'href="/team"' in page and 'href="/integrations"' not in page and 'href="/automation/cases"' in page
             assert (await owner_c.get("/planned/integrations")).status_code == 200
             redirect = await owner_c.get("/integrations")
             assert redirect.status_code == 307 and redirect.headers["location"] == "/team?tab=integrations"
