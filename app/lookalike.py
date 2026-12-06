@@ -51,6 +51,7 @@ DNS_QUERIES_PER_SECOND = 100
 CT_RESPONSE_LIMIT = 1_048_576
 CT_TIMEOUT = 8.0
 CT_CACHE_SECONDS = 3600
+CT_PROVIDERS = {"crtsh": "https://crt.sh/"}
 _dns_gate = threading.Lock()
 _next_dns_query = 0.0
 _ct_gate = threading.Lock()
@@ -165,8 +166,14 @@ def _discovery_snapshot(domain: str) -> dict:
 def _live_certificates(domain: str) -> dict:
     """Search the fixed CT endpoint when enabled. Bound request cadence, duration and response size."""
     global _next_ct_request
+    provider = os.environ.get("FAILSAFE_LOOKALIKE_CT_PROVIDER", "").strip()
     enabled = {name.strip().lower() for name in os.environ.get("FAILSAFE_LOOKALIKE_CT_DOMAINS", "").split(",")}
-    if offline_mode() or domain not in enabled:
+    if offline_mode() or not provider:
+        return {"results": [], "error": "certificate transparency not checked"}
+    endpoint = CT_PROVIDERS.get(provider)
+    if endpoint is None:
+        return {"results": [], "error": "unsupported certificate transparency provider"}
+    if domain not in enabled:
         return {"results": [], "error": "certificate transparency not checked"}
     brand, _ = _split(domain)
     if len(brand) < 4:
@@ -183,7 +190,7 @@ def _live_certificates(domain: str) -> dict:
     out = {"results": [], "error": "certificate transparency unavailable"}
     cooldown = 5
     try:
-        with httpx.stream("GET", "https://crt.sh/", params={"q": f"%{brand}%", "output": "json"},
+        with httpx.stream("GET", endpoint, params={"q": f"%{brand}%", "output": "json"},
                           timeout=CT_TIMEOUT, follow_redirects=False, trust_env=False) as response:
             if response.status_code in (429, 503):
                 cooldown = 60
