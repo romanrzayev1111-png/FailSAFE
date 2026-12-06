@@ -176,7 +176,7 @@ def test_six_default_roles_permission_matrix_across_all_routes(monkeypatch):
                     ("lookalike.manage", await c.post("/api/lookalike", json={"domain": "matrix.example"})),
                     ("validation.run", await c.post("/api/simulate", json={"domain": "matrix.example"})),
                     ("validation.run", await c.post("/api/smtp-demo/run", json={"policy": "reject", "demo_bypass": True})),
-                    ("automation.view", await c.get("/planned/automation")),
+                    ("automation.view", await c.get("/automation/workflow")),
                     ("automation.run", await c.post("/api/automation/run")),
                     ("automation.manage", await c.post("/api/automation/playbooks")),
                     ("user.manage", await c.get("/api/org/users")),
@@ -623,8 +623,9 @@ def test_entry_level_analyst_sees_only_working_pages():
                 assert shown in page, shown
             assert (await analyst_c.get("/planned/integrations")).status_code == 403
             assert (await analyst_c.get("/integrations")).status_code == 403
-            assert (await analyst_c.get("/planned/automation")).status_code == 403
-            planned = (await analyst_c.get("/planned/email-analysis")).text
+            assert (await analyst_c.get("/automation/workflow")).status_code == 403
+            assert (await analyst_c.get("/planned/automation")).headers["location"] == "/automation/workflow"
+            planned = (await analyst_c.get("/planned/credential-leaks")).text
             assert 'href="/planned/integrations"' not in planned
         async with _client_for_user(users["org_owner"]["id"])[0] as owner_c:
             page = (await owner_c.get("/")).text

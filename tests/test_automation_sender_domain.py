@@ -253,9 +253,8 @@ def test_sender_domain_tab_permissions_input_and_audit(orgs):
                 page = await c.get("/automation/analyse/sender_domain")
                 api = await c.post(url, json={"text": "partner.example"})
                 want = 200 if "analysis.submit" in perms else 403
-                assert page.status_code == want and api.status_code == want, slug
-                if page.status_code == 200:
-                    assert 'href="/automation/analyse/sender_domain"' in page.text
+                assert api.status_code == want, slug
+                assert page.status_code == 302 and page.headers["location"] == "/automation/workflow", slug   # v14 A6: a workflow node now
         async with _client(users["org_owner"]["id"]) as owner:
             r = await owner.post(url, json={"text": "billing@northwlnd.example"})
             assert r.status_code == 200 and "sender_lookalike" in _names(r)
@@ -288,9 +287,3 @@ def test_sender_domain_tab_compares_only_with_the_callers_own_org(orgs):
         assert "own_domain" not in _names(own_b)        # org A's domain is not org B's
 
     asyncio.run(go())
-
-
-def test_tool_badge_follows_the_most_serious_finding_not_only_the_total():
-    """A high finding worth 0 points here (scored once, in header analysis) must not show a green 'safe' badge."""
-    html = (main.APP_DIR / "templates" / "automation_tool.html").read_text(encoding="utf-8")
-    assert "highest finding" in html and "worst >= 3" in html

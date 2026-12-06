@@ -16,16 +16,19 @@ The shared types are specified in [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT
 
 ## Sidebar
 
+Since v14 A6 the sidebar group is called **Automation** and has three pages. Every check is a node of the workflow.
+
 | Tab | Route | Permission | Task |
 |---|---|---|---|
-| Cases | `/automation/cases` | `automation.view` | T11 |
-| Header analysis | `/automation/analyse/header` | `analysis.submit` | T12 |
-| Content analysis + AI | `/automation/analyse/content` | `analysis.submit` | T13 |
-| Sender domain analysis | `/automation/analyse/sender_domain` | `analysis.submit` | T24 |
-| Attachment / URL | (Pair B, registered in `ANALYSER_TABS` in `app/main.py`) | `analysis.submit` | T21–T23 |
-| Attachment sandbox | `/automation/analyse/sandbox` | `analysis.submit` + `sandbox.submit` | T22 |
-| Playbooks | `/automation/playbooks` | `automation.view` (edit: `automation.manage`) | T14 |
 | Workflow map | `/automation/workflow[?case=N]` | `automation.view` (edit and test run: `automation.manage`) | T15, v14 A4 |
+| Cases | `/automation/cases` (also mailbox connection, settings, AI analyst settings) | `automation.view` | T11, v14 A1 |
+| Reports | `/automation/reports[/N]` (also the shadow-mode evaluation) | `automation.view` (export: `report.export`) | v14 A5 |
+
+Retired pages (v14 A6) redirect to the workflow map, so old bookmarks keep working: `/automation/analyse/{header,
+content,sender_domain,attachment,url,sandbox}` (now the Header, Content, Sender domain, Attachment static, URL check
+and Dynamic analysis nodes), `/automation/playbooks` (steps on the map, scoring rules in the playbook document,
+AI settings on Cases, evaluation on Reports) and the planned pages `/planned/{email-analysis,inbox-triage,attachments,
+automation}`. The analysis APIs `POST /api/automation/analyse/{slug}` stay for scripts (`analysis.submit`).
 
 ## Intake (T11), `app/automation/intake.py`
 
@@ -133,7 +136,7 @@ up (`sandbox_expired`) and the case stays in review. An unreachable sandbox leav
 ## Playbook engine (T14), `app/automation/playbook.py`
 
 The playbook is a versioned JSON document (`app/automation/playbooks/default.json`), editable per
-organisation on the Playbooks page. Each save makes a new version.
+organisation through `PUT /api/automation/playbook` (`automation.manage`). Each save makes a new version.
 
 ```
 trigger: case.created
@@ -167,7 +170,7 @@ always does (R5).
   block; a person's decision is final. Each decision is audited with the engine's recommendation and an
   `override` flag; changing an engine decision also records `overrides_engine` and adds the engine's decision to
   the case history. Blocking a message the engine already released cannot pull it back: the outcome says so.
-- **Shadow-mode evaluation**: the Playbooks page compares engine and human decisions. A false positive
+- **Shadow-mode evaluation**: the Reports page compares engine and human decisions. A false positive
   is mail the engine would block that a person released. A false negative is mail the engine would
   release that a person blocked. Switch shadow mode off only when both rates are acceptable.
 
@@ -200,7 +203,7 @@ nodes  [{id, type, config, position}]      edges  [{from, to, branch?}]   branch
 - **Versions:** `PUT /api/automation/workflow` (`automation.manage`) saves a new version; `DELETE` goes back to the default
   as a new version; `GET` (`automation.view`) returns the active workflow, the versions and the node types. Audited as
   `automation.workflow_saved` / `automation.workflow_reset`. Until an organisation saves a workflow, the default
-  workflow uses the thresholds, timeout and retries of its playbook (the Playbooks page is retired in A6).
+  workflow uses the thresholds, timeout and retries of its playbook (its page was retired in A6).
 - The default workflow gives the same verdict and score as the playbook engine on all shared fixtures (tested).
 
 ### Node pack (v14 A3)

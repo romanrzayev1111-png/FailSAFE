@@ -67,7 +67,8 @@ def test_attachment_roles_audit_and_scope(orgs):
             expected = 200 if "analysis.submit" in perms else 403
             before = len(_audits(a["id"], "sandbox.submit"))
             async with _client(user["id"]) as client:
-                assert (await client.get("/automation/analyse/attachment")).status_code == expected, slug
+                old_tab = await client.get("/automation/analyse/attachment")        # v14 A6: a workflow node now
+                assert old_tab.status_code == 302 and old_tab.headers["location"] == "/automation/workflow", slug
                 result = await client.post("/api/automation/analyse/attachment", **_upload("hello.txt", b"hello"))
                 assert result.status_code == expected, slug
             entries = _audits(a["id"], "sandbox.submit")

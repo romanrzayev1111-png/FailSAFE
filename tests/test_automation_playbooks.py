@@ -321,8 +321,8 @@ def test_rerun_after_playbook_change_and_versioning(org_env):
             assert got["playbook"]["version"] == 2 and not got["is_default"] and got["analysers"]["header"]
             assert got["stats"]["total"] == 9 and got["recent_runs"][0]["case_id"] == reply["id"]
             assert (await owner.delete("/api/automation/playbook")).json()["playbook"]["version"] == 1
-            page = (await owner.get("/automation/playbooks")).text
-            assert "R6" in page and 'href="/automation/playbooks"' in page
+            page = await owner.get("/automation/playbooks")                       # v14 A6: the workflow map
+            assert page.status_code == 302 and page.headers["location"] == "/automation/workflow"
             assert all(got["analysers"].values())          # header, content, attachment, url, sender_domain, ai
             assert (await owner.post("/api/automation/run")).json()["ran"] == 0       # nothing left untriaged
 
@@ -392,7 +392,6 @@ def test_permissions_and_idor_for_engine_routes(org_env):
             perms = db.user_permissions(user["id"])
             async with _client(user["id"]) as c:
                 checks = [
-                    ("automation.view", await c.get("/automation/playbooks"), 200),
                     ("automation.view", await c.get("/api/automation/playbook"), 200),
                     ("automation.view", await c.get(f"/api/automation/cases/{cid}/runs"), 200),
                     ("automation.run", await c.post(f"/api/automation/cases/{cid}/run"), 409),     # raw not stored

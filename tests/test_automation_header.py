@@ -176,9 +176,8 @@ def test_header_tab_paste_upload_permissions_and_audit(org_users):
                 page = await c.get("/automation/analyse/header")
                 api = await c.post("/api/automation/analyse/header", json={"text": "From: a@b.example"})
                 want = 200 if "analysis.submit" in perms else 403
-                assert page.status_code == want and api.status_code == want, slug
-                if page.status_code == 200:
-                    assert 'href="/automation/analyse/header"' in page.text
+                assert api.status_code == want, slug
+                assert page.status_code == 302 and page.headers["location"] == "/automation/workflow", slug   # v14 A6: a workflow node now
         async with _client(users["org_owner"]["id"]) as owner:
             hdrs = load("display_name_spoof").split(b"\r\n\r\n")[0].decode()
             r = await owner.post("/api/automation/analyse/header", json={"text": hdrs})
@@ -192,6 +191,8 @@ def test_header_tab_paste_upload_permissions_and_audit(org_users):
             assert (await owner.post("/api/automation/analyse/header", json={"text": "  "})).status_code == 400
             assert (await owner.post("/api/automation/analyse/nope", json={"text": "x"})).status_code == 404
             assert (await owner.get("/automation/analyse/nope")).status_code == 404
+            nav = (await owner.get("/automation/cases")).text
+            assert 'href="/automation/analyse/' not in nav and 'href="/automation/playbooks"' not in nav
 
     asyncio.run(go())
     entries = [a for a in db.list_audit_log(org["id"], limit=100) if a["action"] == "analysis.header"]

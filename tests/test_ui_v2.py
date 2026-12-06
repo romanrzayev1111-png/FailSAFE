@@ -252,14 +252,17 @@ def test_planned_pages_how_verdicts_work_reports_settings_and_first_login():
             me = db.get_user_by_username("testadmin")
             can_settings = "settings.manage" in db.user_permissions(me["id"])
             assert (await c2.get("/planned/integrations")).status_code == (200 if can_settings else 403)
-            for slug in ("email-analysis", "inbox-triage", "attachments", "credential-leaks") + (("integrations",) if can_settings else ()):
+            for slug in ("credential-leaks",) + (("integrations",) if can_settings else ()):
                 rp = await c2.get(f"/planned/{slug}")
                 assert rp.status_code == 200, slug
                 assert "Planned" in rp.text and "Scheduled for a future milestone" in rp.text
                 assert "<canvas" not in rp.text
                 assert not FORBIDDEN.search(rp.text), slug
 
-            assert (await c2.get("/planned/phishing")).headers["location"] == "/planned/email-analysis"
+            for gone in ("phishing", "email-analysis", "inbox-triage", "attachments", "automation"):   # v14 A6
+                assert (await c2.get(f"/planned/{gone}")).headers["location"] == "/automation/workflow", gone
+            side = (await c2.get("/how-verdicts-work")).text
+            assert ">Planned<" not in side and "Automation (SOAR)" not in side
             assert (await c2.get("/planned/nonexistent-module")).status_code == 404
 
     _run(go())
@@ -313,7 +316,7 @@ def test_three_layout_templates_monitoring_labels_and_offline_portfolio_purity(t
             assert "Healthy" not in mon
 
             # 3. Reading template + sticky rail (Key facts, Quick actions, On this page) on reading pages
-            for rpath in ("/how-verdicts-work", "/reports?domain=cached.example", "/domains/cached.example", "/planned/email-analysis", "/settings"):
+            for rpath in ("/how-verdicts-work", "/reports?domain=cached.example", "/domains/cached.example", "/planned/credential-leaks", "/settings"):
                 rhtml = (await c.get(rpath)).text
                 assert "tpl-reading" in rhtml, rpath
                 assert "Key facts" in rhtml and "Quick actions" in rhtml and "On this page" in rhtml, rpath
