@@ -630,7 +630,9 @@ def test_entry_level_analyst_sees_only_working_pages():
             page = (await owner_c.get("/")).text
             assert 'href="/integrations"' in page and 'href="/automation/cases"' in page
             assert (await owner_c.get("/planned/integrations")).status_code == 200
-            assert (await owner_c.get("/integrations")).status_code == 200
+            redirect = await owner_c.get("/integrations")
+            assert redirect.status_code == 307 and redirect.headers["location"] == "/team?tab=integrations"
+            assert (await owner_c.get("/team?tab=integrations")).status_code == 200
 
     _run(go())
 

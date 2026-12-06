@@ -1339,6 +1339,17 @@ def save_integration_options(org_id: int, options: dict) -> bool:
     ) is not None
 
 
+def patch_integration_options(org_id: int, options: dict) -> bool:
+    values = [options.get(key) for key in ("telegram", "webhook", "weekly", "monthly", "report_delivery")]
+    return _execute(
+        "INSERT INTO integration_options (org_id, telegram, webhook, weekly, monthly, report_delivery) "
+        "VALUES (?, COALESCE(?, 0), COALESCE(?, 0), COALESCE(?, 0), COALESCE(?, 0), COALESCE(?, 0)) "
+        "ON CONFLICT (org_id) DO UPDATE SET telegram = COALESCE(?, telegram), webhook = COALESCE(?, webhook), "
+        "weekly = COALESCE(?, weekly), monthly = COALESCE(?, monthly), report_delivery = COALESCE(?, report_delivery)",
+        (org_id, *values, *values),
+    ) is not None
+
+
 def integration_orgs() -> list[int]:
     return [row["org_id"] for row in (_execute("SELECT org_id FROM integration_options", fetch="all") or [])]
 

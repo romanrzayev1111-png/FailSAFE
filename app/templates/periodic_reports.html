@@ -2,14 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{{ product }} · Periodic posture reports</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
   <link rel="stylesheet" href="/static/failsafe.css?v=6">
+  {% if options is not none %}<script src="/static/integration-settings.js" defer></script>{% endif %}
 </head>
 <body class="fs">
-  {% set active = "periodic-reports" %}{% set crumb = "Periodic posture reports" %}
+  {% set active = "reports" %}{% set crumb = "Reports" %}{% set crumb_href = "/reports" %}{% set crumb_sub = "Periodic posture reports" %}
   {% include "_shell_open.html" %}
   <main class="fs-shell tpl-reading">
+    <nav class="subtabs" aria-label="Reports sections">
+      <a class="subtab" href="/reports">Domain reports</a>
+      <a class="subtab active" href="/reports?tab=periodic" aria-current="page">Periodic posture reports</a>
+    </nav>
     <div class="fs-page-head"><h1 class="fs-page-title">Periodic posture reports</h1></div>
     <section class="fs-panel"><div class="fs-panel-body">
       {% if reports %}
@@ -19,6 +25,20 @@
       {% endfor %}</ul>
       {% else %}<p>No scheduled reports have been generated.</p>{% endif %}
     </div></section>
+    {% if options is not none %}
+    <section class="fs-panel"><div class="fs-panel-body">
+      <h2 class="panel-title">Report schedule and delivery</h2>
+      <form data-integration-settings>
+        {% for name, label in [('weekly', 'Weekly posture PDF'), ('monthly', 'Monthly posture PDF'),
+                               ('report_delivery', 'Send PDFs through enabled channels')] %}
+        <p><label><input type="checkbox" name="{{ name }}"{% if options[name] %} checked{% endif %}> {{ label }}</label></p>
+        {% endfor %}
+        <p><a href="/team?tab=integrations" class="link">Manage Telegram and webhook channels</a></p>
+        <button class="fs-btn primary" type="submit">Save schedule</button>
+        <p role="status"></p>
+      </form>
+    </div></section>
+    {% endif %}
   </main>
   {% include "_shell_close.html" %}
 </body>

@@ -83,6 +83,10 @@
 {% set active = "reports" %}{% set crumb = "Reports" %}{% set crumb_sub = domain or "" %}{% include "_shell_open.html" %}
 
 <main class="fs-shell tpl-reading has-tables rp">
+<nav class="subtabs no-print" aria-label="Reports sections">
+  <a class="subtab active" href="/reports" aria-current="page">Domain reports</a>
+  <a class="subtab" href="/reports?tab=periodic">Periodic posture reports</a>
+</nav>
 {% if empty_reports is defined and empty_reports %}
   <div class="tpl-reading-grid">
     <div class="tpl-reading-main">

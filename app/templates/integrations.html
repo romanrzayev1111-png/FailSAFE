@@ -7,46 +7,29 @@
   <title>{{ product }} · Integrations</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
   <link rel="stylesheet" href="/static/failsafe.css?v=6">
+  <script src="/static/integration-settings.js" defer></script>
 </head>
 <body class="fs">
-  {% set active = "integrations" %}{% set crumb = "Integrations" %}
+  {% set active = "team" %}{% set crumb = "Team & access" %}{% set crumb_href = "/team" %}{% set crumb_sub = "Integrations" %}
   {% include "_shell_open.html" %}
   <main class="fs-shell tpl-reading">
-    <div class="fs-page-head"><h1 class="fs-page-title">Alerts and integrations</h1></div>
+    <nav class="subtabs" aria-label="Team and access sections">
+      <a class="subtab" href="/team">Team &amp; access</a>
+      <a class="subtab active" href="/team?tab=integrations" aria-current="page">Integrations</a>
+    </nav>
+    <div class="fs-page-head"><h1 class="fs-page-title">Integrations</h1></div>
     <section class="fs-panel"><div class="fs-panel-body">
-      <form id="integration-settings">
-        {% for name, label in [('telegram', 'Telegram alerts'), ('webhook', 'Webhook alerts'),
-                               ('weekly', 'Weekly posture PDF'), ('monthly', 'Monthly posture PDF'),
-                               ('report_delivery', 'Send generated PDFs through enabled channels')] %}
+      <form data-integration-settings>
+        {% for name, label in [('telegram', 'Telegram alerts'), ('webhook', 'Webhook alerts')] %}
         <p><label><input type="checkbox" name="{{ name }}"{% if options[name] %} checked{% endif %}> {{ label }}</label></p>
         {% endfor %}
         <button class="fs-btn primary" type="submit">Save settings</button>
         <button class="fs-btn" type="button" data-channel="telegram">Test Telegram</button>
         <button class="fs-btn" type="button" data-channel="webhook">Test webhook</button>
-        <p role="status" id="integration-status"></p>
+        <p role="status"></p>
       </form>
     </div></section>
   </main>
   {% include "_shell_close.html" %}
-  <script>
-    const form = document.getElementById("integration-settings");
-    const status = document.getElementById("integration-status");
-    const csrf = document.querySelector('meta[name="csrf-token"]').content;
-    async function request(path, method, body) {
-      try {
-        const response = await fetch(path, {method, body, headers: {"Content-Type": "application/json", "X-CSRF-Token": csrf}});
-        const result = await response.json();
-        status.textContent = result.error || (result.outcome === "not_checked" ? "Delivery is disabled." :
-          result.outcome ? "Test result: " + result.outcome : "Settings saved.");
-      } catch (_) { status.textContent = "Request failed."; }
-    }
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const options = Object.fromEntries([...form.querySelectorAll('input[type="checkbox"]')].map((el) => [el.name, el.checked]));
-      request("/api/integrations", "PUT", JSON.stringify(options));
-    });
-    form.querySelectorAll("[data-channel]").forEach((button) => button.addEventListener("click", () =>
-      request("/api/integrations/test/" + button.dataset.channel, "POST")));
-  </script>
 </body>
 </html>
