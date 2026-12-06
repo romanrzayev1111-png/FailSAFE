@@ -58,7 +58,16 @@ The shared types are specified in [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT
 | sender_domain | `app/automation/sender_domain.py` (T24) | the From domain's own DMARC posture (FailSafe's audit engine), domain age, TLD risk feed and opt-in blocklists (sender reputation), an uncommon-TLD hint, resemblance to the org's domains and first-seen. Resemblance and first-seen carry 0 points here because header analysis already scores them. Parts it cannot check (offline, no DNS, not configured) are listed in one `not_checked` signal |
 | attachment | `app/automation/attachment.py` (T21) | real file type (magic bytes) vs name, programs, scripts and risky file types, double extensions, ZIP archives unpacked in memory with depth/member/size limits, password-protected members, Office macros (oletools), PDF JavaScript/launch actions, imphash (pefile), YARA rules (`app/automation/rules/`), optional hash-only MalwareBazaar lookup (`FAILSAFE_MALWAREBAZAAR_KEY`); then hands each file to the sandbox. A missing optional package is `not_analysed` (the case goes to review) |
 | url | `app/automation/url.py` (T23) | displayed text vs real destination (compared by organisation), lookalikes of the org's domains, punycode and mixed-script names, IP-address links, shorteners, young domains; `mailto:`/`tel:` links are skipped. Optional URLhaus lookup (`FAILSAFE_URLHAUS_KEY`) sends only scheme, host and path: never the query string, which can carry personal tokens. Never visits a link; evidence is defanged |
-| sandbox | `app/automation/sandbox.py` (T22) | what the isolated CAPEv2 sandbox observed when it ran each attachment: score (critical / high / medium, with the CAPE signatures behind it), processes, defanged network contacts, dropped files. Off until `FAILSAFE_SANDBOX_URL` is set. Runs inside the attachment analyser (T21) in the playbook. Setup: [`SANDBOX_SETUP.md`](SANDBOX_SETUP.md) |
+| sandbox | `app/automation/sandbox.py` (T22) | what the isolated CAPEv2 sandbox observed when it ran each attachment: score (critical / high / medium, with the CAPE signatures behind it), processes, defanged network contacts, dropped files. Off until `FAILSAFE_SANDBOX_URL` is set. Runs inside the attachment analyser (T21) in the playbook, waiting at most 5 s there; a slower report is checked in the background (see below). Setup: [`SANDBOX_SETUP.md`](SANDBOX_SETUP.md) |
+
+**Slow sandbox reports (T27).** A real sandbox needs minutes per file. When a report is not ready during a case
+run, the task is remembered (`automation_sandbox_pending`) and the case history says *sandbox_waiting*; the case stays
+in review as before. A background job (started with the app only when a sandbox is configured; every
+`FAILSAFE_SANDBOX_CHECK_SECONDS`, default 60) asks the sandbox for each waiting task. When the report is ready the
+playbook runs again on the case (`trigger: sandbox.report`, actor `system:sandbox`, audited as
+`automation.sandbox_report`); the file is found by its hash and not sent again. A case already closed by then only gets
+a history note. A failed analysis is recorded (`sandbox_failed`); a report that has not arrived after 6 hours is given
+up (`sandbox_expired`) and the case stays in review. An unreachable sandbox leaves the tasks waiting for the next check.
 
 ## AI analyst (T13), `app/automation/ai.py`
 
