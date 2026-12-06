@@ -52,7 +52,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, db, holdqueue, leak_monitor, posture_schedule, rbac, smtp_demo
+from app import auth, db, holdqueue, posture_schedule, rbac, smtp_demo
 from app import collector as _collector_mod
 from app.automation import ai as auto_ai
 from app.automation import attachment as auto_attachment
@@ -2081,21 +2081,6 @@ async def settings_audit_page(request: Request):
 PLANNED_NOW_AUTOMATION = ("email-analysis", "inbox-triage", "phishing", "attachments", "automation")
 
 PLANNED_PAGES: dict[str, dict] = {
-    "credential-leaks": {
-        "title": "Credential leak monitoring",
-        "summary": (
-            "Track exposed addresses and domain-scoped credential breach notifications relevant to your "
-            "monitored domains. Imported breach feeds will be matched locally so domain names and employee "
-            "addresses are not sent to external third parties."
-        ),
-        "capabilities": [
-            "Import sanitized domain breach notifications and match affected accounts locally.",
-            "Correlate exposed corporate addresses with high-priority domain spoofing posture.",
-            "Track remediation acknowledgment per breach dataset in the local database.",
-            "Respect FAILSAFE_OFFLINE=1 with zero external API queries.",
-        ],
-        "note": "Scheduled for a future milestone — not active in this build.",
-    },
     "integrations": {
         "title": "Integrations",
         "summary": (
@@ -2742,47 +2727,6 @@ async def download_periodic_report(request: Request, report_id: int):
         return JSONResponse({"error": "report not found"}, status_code=404)
     await _audit(request, "posture.download", target_type="posture_pdf", target_id=str(report_id))
     return Response(report, media_type="application/pdf", headers={"Content-Disposition": 'attachment; filename="failsafe-posture.pdf"'})
-
-
-@app.get("/credential-leaks", response_class=HTMLResponse)
-async def credential_leaks_page(request: Request):
-    denied = await _require_perm(request, "leak.view")
-    if denied:
-        return denied
-    org_id, _, _ = _actor(request)
-    notices = await run_in_threadpool(leak_monitor.notifications, org_id)
-    await _audit(request, "leak.view", target_type="breach_notification")
-    return _page(request, "credential_leaks.html", {"notices": notices, "leak_enabled": leak_monitor.enabled()})
-
-
-@app.get("/api/credential-leaks/{notification_id}")
-async def credential_leak_detail(request: Request, notification_id: int):
-    denied = await _require_perm(request, "leak.view")
-    if denied:
-        return denied
-    org_id, _, _ = _actor(request)
-    rows = await run_in_threadpool(leak_monitor.notifications, org_id, notification_id=notification_id)
-    if not rows:
-        return JSONResponse({"error": "notification not found"}, status_code=404)
-    await _audit(request, "leak.view", target_type="breach_notification", target_id=str(notification_id))
-    return rows[0]
-
-
-@app.post("/api/credential-leaks/sample")
-async def credential_leaks_sample(request: Request, domain: str):
-    for permission in ("leak.view", "settings.manage"):
-        denied = await _require_perm(request, permission)
-        if denied:
-            return denied
-    if not leak_monitor.enabled():
-        return JSONResponse({"error": "credential leak monitoring is disabled"}, status_code=409)
-    org_id, _, _ = _actor(request)
-    if not await run_in_threadpool(db.is_verified_org_domain, org_id, domain):
-        return JSONResponse({"error": "verified domain not found"}, status_code=404)
-    result = await run_in_threadpool(leak_monitor.import_sample, org_id, domain)
-    await _audit(request, "leak.sample_import", target_type="domain", target_id=domain,
-                 detail={"imported": result["imported"], "failed": bool(result["error"])})
-    return JSONResponse(result, status_code=422 if result["error"] else 200)
 
 
 @app.get("/planned/{slug}", response_class=HTMLResponse)

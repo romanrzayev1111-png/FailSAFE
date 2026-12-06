@@ -252,7 +252,7 @@ def test_planned_pages_how_verdicts_work_reports_settings_and_first_login():
             me = db.get_user_by_username("testadmin")
             can_settings = "settings.manage" in db.user_permissions(me["id"])
             assert (await c2.get("/planned/integrations")).status_code == (200 if can_settings else 403)
-            for slug in ("credential-leaks",) + (("integrations",) if can_settings else ()):
+            for slug in (("integrations",) if can_settings else ()):
                 rp = await c2.get(f"/planned/{slug}")
                 assert rp.status_code == 200, slug
                 assert "Planned" in rp.text and "Scheduled for a future milestone" in rp.text
@@ -316,7 +316,7 @@ def test_three_layout_templates_monitoring_labels_and_offline_portfolio_purity(t
             assert "Healthy" not in mon
 
             # 3. Reading template + sticky rail (Key facts, Quick actions, On this page) on reading pages
-            for rpath in ("/how-verdicts-work", "/reports?domain=cached.example", "/domains/cached.example", "/planned/credential-leaks", "/settings"):
+            for rpath in ("/how-verdicts-work", "/reports?domain=cached.example", "/domains/cached.example", "/settings"):
                 rhtml = (await c.get(rpath)).text
                 assert "tpl-reading" in rhtml, rpath
                 assert "Key facts" in rhtml and "Quick actions" in rhtml and "On this page" in rhtml, rpath

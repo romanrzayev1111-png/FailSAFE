@@ -38,9 +38,6 @@ def test_periods_alert_rules_and_at_most_once_delivery(orgs, monkeypatch):
         return 6 if org_id == org and end.startswith("2026-12-07") else 2
 
     monkeypatch.setattr(db, "phishing_case_count", counts)
-    mock_notice = {"id": 1, "domain": "northwind.example", "received_at": ts, "affected_accounts": 3}
-    monkeypatch.setattr(posture_schedule.leak_monitor, "notifications",
-                        lambda org_id, **kwargs: [mock_notice] if org_id == org else [])
     delivered = []
 
     def transport(org_id, channel, message):
@@ -50,15 +47,15 @@ def test_periods_alert_rules_and_at_most_once_delivery(orgs, monkeypatch):
 
     for _ in range(2):
         posture_schedule.run_schedule(clock=lambda: NOW, deliver=transport)
-    assert len(delivered) == 8
+    assert len(delivered) == 6
     assert {entry[0] for entry in delivered} == {org}
-    assert {entry[2] for entry in delivered} == {"verdict_regression", "active_lookalike", "phishing_spike", "breach_notification"}
+    assert {entry[2] for entry in delivered} == {"verdict_regression", "active_lookalike", "phishing_spike"}
     reports = db.list_posture_pdfs(org)
     assert {report["cadence"] for report in reports} == {"weekly", "monthly"}
     assert all(db.get_posture_pdf(org, report["id"]).startswith(b"%PDF-") for report in reports)
     assert db.list_posture_pdfs(other) == []
     rows = db.list_audit_log(org, action="integration.outcome")
-    assert len(rows) == 8
+    assert len(rows) == 6
 
 
 def test_opt_in_posture_pdf_delivery_is_deduplicated(orgs):

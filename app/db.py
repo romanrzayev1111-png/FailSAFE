@@ -370,7 +370,8 @@ def init_db() -> bool:
             conn.executescript(SUPPLIER_SCHEMA)
             conn.executescript(HOLDQUEUE_SCHEMA)
             conn.executescript(AUTOMATION_SCHEMA)
-            conn.executescript(BREACH_SCHEMA)
+            conn.execute("DROP TABLE IF EXISTS breach_notifications")
+            conn.execute("DELETE FROM role_permissions WHERE permission = 'leak.view'")
             conn.executescript(POSTURE_SCHEDULE_SCHEMA)
             if "seeded" not in [row[1] for row in conn.execute("PRAGMA table_info(scans)")]:
                 conn.execute("ALTER TABLE scans ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0")
@@ -1359,47 +1360,6 @@ def _org_row(r) -> dict:
         "created_at": r["created_at"],
         "updated_at": r["updated_at"],
     }
-
-
-BREACH_SCHEMA = """
-CREATE TABLE IF NOT EXISTS breach_notifications (
-    id INTEGER PRIMARY KEY,
-    org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-    domain TEXT NOT NULL,
-    notice TEXT NOT NULL,
-    breach_date TEXT NOT NULL,
-    data_classes TEXT NOT NULL,
-    affected_accounts INTEGER NOT NULL,
-    received_at TEXT NOT NULL,
-    UNIQUE (org_id, domain, notice, breach_date)
-);
-"""
-
-
-def save_breach_notification(org_id: int, domain: str, notice: str, breach_date: str,
-                             data_classes: list[str], affected_accounts: int) -> bool:
-    return _execute(
-        "INSERT INTO breach_notifications (org_id, domain, notice, breach_date, data_classes, affected_accounts, received_at) "
-        "SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS ("
-        "SELECT 1 FROM domains WHERE org_id = ? AND name = ? AND status = 'verified') "
-        "ON CONFLICT (org_id, domain, notice, breach_date) DO NOTHING RETURNING id",
-        (org_id, domain, notice, breach_date, json.dumps(data_classes), affected_accounts, _now(), org_id, domain),
-        fetch="write_one",
-    ) is not None
-
-
-def breach_notifications(org_id: int, *, since: str, notification_id: int | None = None) -> list[dict]:
-    rows = _execute(
-        "SELECT b.* FROM breach_notifications b JOIN domains d ON d.org_id = b.org_id AND d.name = b.domain "
-        "WHERE b.org_id = ? AND d.status = 'verified' AND b.received_at >= ? AND (? IS NULL OR b.id = ?) "
-        "ORDER BY b.id DESC LIMIT 200",
-        (org_id, since, notification_id, notification_id), fetch="all",
-    ) or []
-    return [{**dict(row), "data_classes": json.loads(row["data_classes"])} for row in rows]
-
-
-def purge_breach_notifications(org_id: int, before: str) -> None:
-    _execute("DELETE FROM breach_notifications WHERE org_id = ? AND received_at < ?", (org_id, before))
 
 
 POSTURE_SCHEDULE_SCHEMA = """
