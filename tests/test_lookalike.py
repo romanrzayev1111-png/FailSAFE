@@ -540,6 +540,7 @@ def test_ct_provider_caches_and_limits_requests(monkeypatch):
         return httpx.Response(200, json=[{"id": 17, "name_value": "*.northwind.net\nnot-related.example"}])
 
     monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_CT_PROVIDER", "crtsh")
     monkeypatch.setenv("FAILSAFE_LOOKALIKE_CT_DOMAINS", "northwind.example, another.example")
     monkeypatch.setattr(lookalike, "_ct_cache", OrderedDict())
     monkeypatch.setattr(lookalike, "_next_ct_request", 0.0)
@@ -557,6 +558,21 @@ def test_ct_provider_caches_and_limits_requests(monkeypatch):
         assert "not checked" in lookalike._live_certificates("northwind.example")["error"]
     assert len(calls) == 1 and calls[0].host == "crt.sh"
     assert calls[0].params["q"] == "%northwind%"
+
+
+@pytest.mark.parametrize(("provider", "error"), [
+    (None, "certificate transparency not checked"),
+    ("unknown", "unsupported certificate transparency provider"),
+    ("https://other.example/", "unsupported certificate transparency provider"),
+])
+def test_ct_provider_rejects_disabled_or_unsupported_configuration(monkeypatch, provider, error):
+    monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
+    monkeypatch.delenv("FAILSAFE_LOOKALIKE_CT_PROVIDER", raising=False)
+    if provider is not None:
+        monkeypatch.setenv("FAILSAFE_LOOKALIKE_CT_PROVIDER", provider)
+    monkeypatch.setenv("FAILSAFE_LOOKALIKE_CT_DOMAINS", "northwind.example")
+    monkeypatch.setattr(lookalike.httpx, "stream", lambda *a, **k: pytest.fail("live CT must not run"))
+    assert lookalike._live_certificates("northwind.example") == {"results": [], "error": error}
 
 
 def test_subdomain_candidate_and_dns_rate_limit(monkeypatch):
