@@ -59,6 +59,7 @@ from app.automation import contract as auto_contract
 from app.automation import header as auto_header
 from app.automation import intake as auto_intake
 from app.automation import playbook as auto_playbook
+from app.automation import report as auto_report
 from app.automation import sandbox as auto_sandbox
 from app.automation import sender_domain as auto_sender
 from app.automation import summary as auto_summary
@@ -4403,6 +4404,112 @@ async def api_automation_case_steps(request: Request, case_id: int, run: str = "
     token, steps = await run_in_threadpool(lambda: db.list_run_steps(org_id, case_id, token))
     return {"run_token": token, "steps": steps, "running": any(s.get("status") == "running" for s in steps),
             "error": None}
+
+
+# ---------------------------------------------------------------- automation: case reports (v14 A5)
+
+REPORT_OUTCOMES = ("TP", "FP", "REVIEW", "none")
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_FILTER_DOMAIN_RE = re.compile(r"^[a-z0-9.-]{1,253}$")
+
+
+def _case_report(org_id: int, case_id: int) -> dict | None:
+    """The report for one case of the organisation, or None when the case does not exist there."""
+    case = db.get_automation_case(org_id, case_id)
+    if not case:
+        return None
+    runs = db.list_automation_runs(org_id, case_id, 1)
+    run = runs[0] if runs else None
+    steps = ((run or {}).get("run") or {}).get("graph_steps") or []
+    fallback = None
+    if not any(s.get("type") == "ioc" for s in steps) and case.get("held_message_id"):
+        # older runs, or a workflow without the IOC node: collect the indicators from the stored message
+        held = db.get_held_message(org_id, case["held_message_id"], with_raw=True)
+        if held and held.get("raw"):
+            from app.automation import ioc as auto_ioc
+            outputs = {s.get("node_id"): s.get("output") for s in steps if isinstance(s.get("output"), dict)}
+            fallback = auto_ioc.extract(auto_contract.parse_message(held["raw"]), outputs)
+    return auto_report.build_case_report(case, run, iocs_fallback=fallback)
+
+
+def _report_filters(outcome: str, since: str, until: str, domain: str) -> tuple[dict | None, str | None]:
+    if outcome and outcome not in REPORT_OUTCOMES:
+        return None, "outcome must be TP, FP, REVIEW or none"
+    for name, v in (("since", since), ("until", until)):
+        if v and not _DATE_RE.match(v):
+            return None, f"{name} must be a date like 2026-12-01"
+    domain = domain.strip().lower().rstrip(".")
+    if domain and not _FILTER_DOMAIN_RE.match(domain):
+        return None, "sender domain must be a domain name like example.com"
+    return {"outcome": outcome or None, "since": since or None, "until": until or None, "domain": domain or None}, None
+
+
+@app.get("/api/automation/reports")
+async def api_automation_reports(request: Request, outcome: str = "", since: str = "", until: str = "", domain: str = ""):
+    """Case reports of the organisation with filters: outcome (TP / FP / REVIEW / none), received date, sender domain."""
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    f, err = _report_filters(outcome, since, until, domain)
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    rows = await run_in_threadpool(lambda: db.list_case_reports(org_id, **f))
+    counts = {o: sum(1 for r in rows if (r["outcome"] or "none") == o) for o in REPORT_OUTCOMES}
+    return {"reports": rows, "counts": counts, "filters": f, "error": None}
+
+
+@app.get("/automation/reports", response_class=HTMLResponse)
+async def automation_reports_page(request: Request, outcome: str = "", since: str = "", until: str = "", domain: str = ""):
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
+    f, err = _report_filters(outcome, since, until, domain)
+    rows = [] if err else await run_in_threadpool(lambda: db.list_case_reports(org_id, **f))
+    return _page(request, "automation_reports.html", {
+        "rows": rows, "error": err, "f": {"outcome": outcome, "since": since, "until": until, "domain": domain},
+        "can_export": "report.export" in perms})
+
+
+@app.get("/automation/reports/{case_id}", response_class=HTMLResponse)
+async def automation_report_page(request: Request, case_id: int):
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, perms = _actor(request)
+    rep = await run_in_threadpool(_case_report, org_id, case_id)
+    if rep is None:
+        return JSONResponse({"error": "case not found"}, status_code=404)
+    return _page(request, "automation_report.html", {"r": rep, "can_export": "report.export" in perms})
+
+
+@app.get("/api/automation/cases/{case_id}/report")
+async def api_automation_case_report(request: Request, case_id: int, format: str = ""):
+    """The case report as JSON for the page; ?format=json or ?format=pdf downloads it (report.export, audited)."""
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    if format and format not in ("json", "pdf"):
+        return JSONResponse({"error": "format must be json or pdf"}, status_code=400)
+    if format:
+        denied = await _require_perm(request, "report.export")
+        if denied:
+            return denied
+    org_id, _, _ = _actor(request)
+    rep = await run_in_threadpool(_case_report, org_id, case_id)
+    if rep is None:
+        return JSONResponse({"error": "case not found"}, status_code=404)
+    if not format:
+        return {"report": rep, "error": None}
+    await _audit(request, "automation.report_export", target_type="automation_case", target_id=str(case_id),
+                 detail={"format": format, "outcome": rep["summary"]["outcome"], "iocs": len(rep["iocs"])})
+    name = f"failsafe-case-{case_id}-report"
+    if format == "json":
+        return Response(json.dumps(rep, indent=2), media_type="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="{name}.json"'})
+    pdf = await run_in_threadpool(auto_report.render_pdf, rep)
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}.pdf"'})
 
 
 # ---------------------------------------------------------------- automation (SOAR): workflow map (T15)

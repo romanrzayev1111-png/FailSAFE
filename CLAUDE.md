@@ -154,6 +154,7 @@ app/automation/summary.py    T25 AI summaries of attachment, URL and sender-doma
 app/automation/workflow.py   v14 A2 workflow engine: JSON graph, node registry, IF yes/no, parallel executor, TP/FP/REVIEW
 app/automation/workflows/default.json   default workflow (data)
 app/automation/virustotal.py · hybrid_analysis.py · ioc.py   v14 A3 workflow nodes (lookups only, off until keys are set)
+app/automation/report.py     v14 A5 case report builder (summary, timeline, findings, defanged IOC table) + PDF
 app/templates/       Jinja pages; automation_cases/_tool/_playbooks/_workflow.html; _shell_open.html = sidebar
 app/static/          failsafe.css (design system), brand/, vendor/
 docs/                ARCHITECTURE.md, AUTOMATION.md, AUTOMATION_CONTRACT.md, CORE_V2.md, DEPLOYMENT.md, SANDBOX_SETUP.md, screenshots/
