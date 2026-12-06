@@ -20,7 +20,6 @@ ALL_PERMISSIONS: tuple[str, ...] = (
     "report.view",
     "report.export",
     "lookalike.manage",
-    "leak.view",
     "integration.manage",
     "validation.run",
     "automation.view",
@@ -55,7 +54,6 @@ PERMISSION_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     ("Senders, Lookalikes & Validation", (
         ("rua.upload", "Upload DMARC aggregate (RUA) XML/ZIP/GZ reports for verified domains"),
         ("lookalike.manage", "Run lookalike DNS checks and mark owned/known candidates"),
-        ("leak.view", "View verified-domain breach notification summaries"),
         ("validation.run", "Run spoof simulations and loopback SMTP demonstrations"),
     )),
     ("Reports", (
@@ -180,7 +178,7 @@ DEFAULT_ROLES: tuple[dict, ...] = (
 # Permissions added after the first release. init_db() adds each one once to existing orgs' system roles
 # whose DEFAULT_ROLES entry holds it (an admin can still remove it afterwards).
 BACKFILL_PERMISSIONS: tuple[str, ...] = ("holdqueue.view", "holdqueue.manage", "triage.decide", "analysis.submit",
-                                         "sandbox.submit", "leak.view", "integration.manage")
+                                         "sandbox.submit", "integration.manage")
 
 # (role slug, permission) taken out of a default role after the first release. init_db() removes each one
 # once from existing orgs' system roles (an admin can grant it again afterwards).

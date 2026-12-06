@@ -217,7 +217,6 @@ def test_pages_render_offline_with_security_headers_and_no_preauth_leak(monkeypa
                 "/monitoring",
                 "/reports",
                 "/how-verdicts-work",
-                "/planned/credential-leaks",
                 "/settings",
                 "/account",
                 "/lookalike",

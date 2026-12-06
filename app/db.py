@@ -360,6 +360,10 @@ def _backfill_role_permissions(conn: sqlite3.Connection) -> None:
         conn.execute("INSERT INTO auth_meta (key, value) VALUES (?, ?)", (key, _now()))
 
 
+def demo_mode() -> bool:
+    return os.getenv("FAILSAFE_DEMO_MODE", "").strip() == "1"
+
+
 def init_db() -> bool:
     try:
         with closing(_connect()) as conn:
@@ -370,7 +374,8 @@ def init_db() -> bool:
             conn.executescript(SUPPLIER_SCHEMA)
             conn.executescript(HOLDQUEUE_SCHEMA)
             conn.executescript(AUTOMATION_SCHEMA)
-            conn.executescript(BREACH_SCHEMA)
+            conn.execute("DROP TABLE IF EXISTS breach_notifications")
+            conn.execute("DELETE FROM role_permissions WHERE permission = 'leak.view'")
             conn.executescript(POSTURE_SCHEDULE_SCHEMA)
             if "seeded" not in [row[1] for row in conn.execute("PRAGMA table_info(scans)")]:
                 conn.execute("ALTER TABLE scans ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0")
@@ -379,6 +384,12 @@ def init_db() -> bool:
                 for name, decl in columns:
                     if name not in have:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+            if not demo_mode():
+                conn.execute(
+                    "UPDATE domains SET status = 'pending', seeded_demo = 0, verified_at = NULL, "
+                    "last_checked_at = NULL, last_error = NULL WHERE seeded_demo = 1 OR "
+                    "(status = 'verified' AND name IN ('demo.failsafe.example', 'contoso-sandbox.example'))"
+                )
             _upgrade_composite_pks(conn)
             conn.executescript("""
                 CREATE INDEX IF NOT EXISTS scans_org_domain_time ON scans (org_id, domain, scanned_at DESC);
@@ -1361,47 +1372,6 @@ def _org_row(r) -> dict:
     }
 
 
-BREACH_SCHEMA = """
-CREATE TABLE IF NOT EXISTS breach_notifications (
-    id INTEGER PRIMARY KEY,
-    org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-    domain TEXT NOT NULL,
-    notice TEXT NOT NULL,
-    breach_date TEXT NOT NULL,
-    data_classes TEXT NOT NULL,
-    affected_accounts INTEGER NOT NULL,
-    received_at TEXT NOT NULL,
-    UNIQUE (org_id, domain, notice, breach_date)
-);
-"""
-
-
-def save_breach_notification(org_id: int, domain: str, notice: str, breach_date: str,
-                             data_classes: list[str], affected_accounts: int) -> bool:
-    return _execute(
-        "INSERT INTO breach_notifications (org_id, domain, notice, breach_date, data_classes, affected_accounts, received_at) "
-        "SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS ("
-        "SELECT 1 FROM domains WHERE org_id = ? AND name = ? AND status = 'verified') "
-        "ON CONFLICT (org_id, domain, notice, breach_date) DO NOTHING RETURNING id",
-        (org_id, domain, notice, breach_date, json.dumps(data_classes), affected_accounts, _now(), org_id, domain),
-        fetch="write_one",
-    ) is not None
-
-
-def breach_notifications(org_id: int, *, since: str, notification_id: int | None = None) -> list[dict]:
-    rows = _execute(
-        "SELECT b.* FROM breach_notifications b JOIN domains d ON d.org_id = b.org_id AND d.name = b.domain "
-        "WHERE b.org_id = ? AND d.status = 'verified' AND b.received_at >= ? AND (? IS NULL OR b.id = ?) "
-        "ORDER BY b.id DESC LIMIT 200",
-        (org_id, since, notification_id, notification_id), fetch="all",
-    ) or []
-    return [{**dict(row), "data_classes": json.loads(row["data_classes"])} for row in rows]
-
-
-def purge_breach_notifications(org_id: int, before: str) -> None:
-    _execute("DELETE FROM breach_notifications WHERE org_id = ? AND received_at < ?", (org_id, before))
-
-
 POSTURE_SCHEDULE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS integration_options (
     org_id INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
@@ -1584,6 +1554,8 @@ def add_org_domain(org_id: int, name: str, verify_token: str, *, status: str = "
                    seeded_demo: bool = False, created_by: int | None = None) -> tuple[dict | None, str | None]:
     if status not in DOMAIN_STATUSES:
         return None, "invalid domain status"
+    if seeded_demo and not demo_mode():
+        return None, "demo mode is disabled"
     clean = name.strip().lower()
     now = _now()
     verified_at = now if status == "verified" else None
@@ -1607,6 +1579,8 @@ def add_org_domain(org_id: int, name: str, verify_token: str, *, status: str = "
 def upsert_verified_domain(org_id: int, name: str, *, seeded_demo: bool = False,
                            verify_token: str | None = None) -> dict | None:
     clean = name.strip().lower()
+    if seeded_demo and not demo_mode():
+        return None
     tok = verify_token or ("failsafe-verify=" + secrets.token_hex(24))
     now = _now()
     _execute(
@@ -1631,6 +1605,23 @@ def get_org_domain(org_id: int, name: str) -> dict | None:
 def list_org_domains(org_id: int) -> list[dict]:
     rows = _execute("SELECT * FROM domains WHERE org_id = ? ORDER BY name ASC", (org_id,), fetch="all") or []
     return [_domain_row(r) for r in rows]
+
+
+def due_domain_verifications(cutoff: str, limit: int = 50) -> list[tuple[int, str]]:
+    rows = _execute(
+        "SELECT org_id, name FROM domains WHERE status = 'verified' AND seeded_demo = 0 "
+        "AND (last_checked_at IS NULL OR last_checked_at <= ?) "
+        "ORDER BY last_checked_at, org_id, name LIMIT ?", (cutoff, limit), fetch="all",
+    ) or []
+    return [(row["org_id"], row["name"]) for row in rows]
+
+
+def record_domain_verification_error(org_id: int, name: str, token: str, error: str | None) -> None:
+    _execute(
+        "UPDATE domains SET last_checked_at = ?, last_error = ? "
+        "WHERE org_id = ? AND name = ? AND verify_token = ? AND status = 'verified'",
+        (_now(), (error or "")[:300] or None, org_id, name, token),
+    )
 
 
 def set_domain_verification(org_id: int, name: str, *, status: str, error: str | None = None) -> dict | None:
@@ -1659,6 +1650,11 @@ def remove_org_domain(org_id: int, name: str) -> bool:
         return False
     _execute("DELETE FROM monitored_domains WHERE org_id = ? AND domain = ? COLLATE NOCASE", (org_id, clean))
     return _execute("DELETE FROM domains WHERE org_id = ? AND name = ? COLLATE NOCASE", (org_id, clean)) is not None
+
+
+def is_verified(domain: str, org: int) -> bool:
+    """Return whether an organisation can use this exact domain for mailbox intake."""
+    return is_verified_org_domain(org, domain)
 
 
 def is_verified_org_domain(org_id: int, domain: str) -> bool:

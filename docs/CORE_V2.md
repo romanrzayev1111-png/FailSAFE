@@ -330,7 +330,7 @@ erDiagram
 
 ### 3.7 Stage 2 UI & Demo Seed (`scripts/demo.ps1`)
 - **Settings Hub (`/settings`):** Tabbed admin workspace (showing only tabs the logged-in user has permission for): **Profile & Password**, **Organisation**, **Users**, **Roles & Permissions**, **Audit Log**.
-- **Domains Page (`/domains`):** `"Add domain"` modal + verification banner for `pending` / `failed` / `verification_lost` domains showing the copyable `_failsafe-verify.<domain>` TXT record and `"Verify DNS"` button; separate **"Quick check"** page (`/quick-check`) in the sidebar for non-stored lookups of external domains.
+- **Domains Page (`/domains`):** `"Add domain"` modal + verification banner for `pending` / `failed` / `verification_lost` domains showing the copyable `_failsafe-verify.<domain>` TXT record and `"Verify now"` / `"Retry verification"` button; separate **"Quick check"** page (`/quick-check`) in the sidebar for non-stored lookups of external domains.
 - **Demo Seed (`scripts/demo.ps1`):**
   1. **Primary Org — `Demo Org` (`slug: demo-org`):**
      - Verified org identity domain: `demo.failsafe.example` (`status='verified'`) + fictional `northwind.example` (`status='verified'`, `seeded_demo=1` so the 3 RUA fixtures belong to Demo Org cleanly).

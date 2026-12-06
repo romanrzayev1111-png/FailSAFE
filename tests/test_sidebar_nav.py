@@ -91,8 +91,8 @@ def test_group_names_and_moved_links(org):
                 assert ('fs-sb-head">Automation<' in side) == ("automation.view" in perms), slug
                 if "domain.view" in perms:
                     assert re.search(r'href="/lookalike"[^>]*>.*?fs-nav-lbl">Lookalike domains<', side, re.S), slug
-                # the "Lookalike domains" group never shows as an empty heading
-                assert ('fs-sb-head">Lookalike domains<' in side) == ("leak.view" in perms), slug
+                # the old group (Credential leaks, Integrations, Periodic reports) is gone after B3 and B4
+                assert 'fs-sb-head">Lookalike domains<' not in side and "credential-leaks" not in side, slug
 
                 # new homes of the two moved pages are reachable from the menu
                 if "report.view" in perms:

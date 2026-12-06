@@ -1,5 +1,5 @@
 {# Shared Option B shell: grouped IOCtopus-style sidebar + Splunk workspace top bar + cached-data banner.
-   Variables: `active` ('overview'|'domains'|'senders'|'monitoring'|'reports'|'how'|'settings'|'email-analysis'|'inbox-triage'|'attachments'|'credential-leaks'|'integrations'),
+   Variables: `active` ('overview'|'domains'|'senders'|'monitoring'|'reports'|'how'|'settings'|'email-analysis'|'inbox-triage'|'attachments'|'integrations'),
    `crumb`, optional `crumb_href`, optional `crumb_sub`, optional `active_domain`. #}
 {% set nc = nav_counts or {} %}
 {% set uperms = user_permissions or [] %}
@@ -109,18 +109,6 @@
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
         <span class="fs-nav-lbl">Reports</span>
       </a>
-    </nav>
-    {% endif %}
-
-    {% if 'leak.view' in uperms %}
-    <nav class="fs-sb-group" aria-label="Lookalike domains">
-      <div class="fs-sb-head">Lookalike domains</div>
-      {% if 'leak.view' in uperms %}
-      <a href="/credential-leaks" class="fs-nav-item{{ ' on' if active == 'credential-leaks' }}">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
-        <span class="fs-nav-lbl">Credential leaks</span>
-      </a>
-      {% endif %}
     </nav>
     {% endif %}
 

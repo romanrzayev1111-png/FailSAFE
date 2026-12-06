@@ -1,5 +1,5 @@
 {% set can_la = 'lookalike.manage' in (user_permissions or []) %}
-{% set can_pdf = 'report.export' in (user_permissions or []) %}
+{% set can_export = 'report.export' in (user_permissions or []) %}
 <div id="la-results" class="la" data-domain="{{ la_domain or '' }}">
 {% if la_error %}
 <p class="fs-error" role="alert"><strong>Lookalike check unavailable.</strong> {{ la_error }}</p>
@@ -43,8 +43,8 @@
         </p>
       </div>
       <div class="la-controls">
-        <a class="fs-btn" data-la-export href="/lookalike/export/csv?{{ la_export_query }}">Export CSV</a>
-        {% if can_pdf %}<a class="fs-btn" data-la-export href="/lookalike/export/pdf?{{ la_export_query }}">Export PDF</a>{% endif %}
+        {% if can_export %}<a class="fs-btn" data-la-export href="/lookalike/export/csv?{{ la_export_query }}">Export CSV</a>
+        <a class="fs-btn" data-la-export href="/lookalike/export/pdf?{{ la_export_query }}">Export PDF</a>{% endif %}
       </div>
     </div>
     {% if scan.discovery and scan.discovery.error %}<p class="la-state">{{ scan.discovery.error }}</p>{% endif %}
