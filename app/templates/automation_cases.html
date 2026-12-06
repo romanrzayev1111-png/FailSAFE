@@ -78,7 +78,7 @@
         <div class="kf-list">
           <div class="kf-row"><span class="kf-k">Intake</span><span class="kf-v" id="ac-kf-intake">{{ 'On' if auto_settings.intake_enabled else 'Off' }}</span></div>
           <div class="kf-row"><span class="kf-k">Mode</span><span class="kf-v" id="ac-kf-mode">{{ 'Shadow (decide and log only)' if auto_settings.shadow_mode else 'Live actions' }}</span></div>
-          <div class="kf-row"><span class="kf-k">Quarantine mailbox</span><span class="kf-v mono">{{ (intake.mailbox.user ~ ' · ' ~ intake.mailbox.folder) if intake.mailbox else 'Not configured' }}</span></div>
+          <div class="kf-row"><span class="kf-k">Quarantine mailbox</span><span class="kf-v mono">{% if intake.mailbox %}{% set mb = intake.mailbox %}{{ {'imap': 'IMAP', 'graph': 'Microsoft 365', 'gmail': 'Gmail'}.get(mb.source, mb.source) }} · {{ mb.user or mb.mailbox or 'quarantine account' }} · {{ mb.folder or mb.label }}{% else %}Not configured{% endif %}</span></div>
           <div class="kf-row"><span class="kf-k">Last poll</span><span class="kf-v">{{ intake.last_poll or '—' }}</span></div>
         </div>
       </section>

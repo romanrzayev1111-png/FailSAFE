@@ -5,9 +5,11 @@ Sources
   holdqueue       an existing hold-queue message is opened as a case (the hold queue stores the raw mail)
   imap            a dedicated quarantine mailbox that the mail gateway routes failing mail to, polled over IMAPS
 
-Credentials come only from the environment (FAILSAFE_INTAKE_IMAP_*); nothing is stored in the database.
-Microsoft Graph, the Gmail API and an SMTP relay / milter are later options behind the same Mailbox protocol
-(docs/AUTOMATION.md). Nothing here sends mail; release (T14) moves the original message inside the mailbox.
+  graph / gmail   a Microsoft 365 quarantine folder or a Gmail quarantine label (T28, app/automation/cloud_intake.py)
+
+Credentials come only from the environment (FAILSAFE_INTAKE_IMAP_*, _GRAPH_*, _GMAIL_*); nothing is stored in the
+database. One source at a time: IMAP, then Graph, then Gmail. An SMTP relay / milter is a later option behind the same
+Mailbox protocol. Nothing here sends mail; release (T14) moves the original message inside the mailbox.
 """
 from __future__ import annotations
 
@@ -193,6 +195,30 @@ def configured_mailbox() -> ImapMailbox | None:
     return ImapMailbox(cfg) if cfg else None
 
 
+def intake_config(env=None):
+    """The configured quarantine source: IMAP first, then Microsoft 365 (Graph), then Gmail (T28). None when none is
+    set. Every config has org_id, poll_seconds and describe(); the mailbox's `name` is the case source."""
+    cfg = ImapConfig.from_env(env)
+    if cfg:
+        return cfg
+    from app.automation import cloud_intake
+    return cloud_intake.GraphConfig.from_env(env) or cloud_intake.GmailConfig.from_env(env)
+
+
+def mailbox_for(cfg):
+    """The Mailbox for a config from intake_config() (looked up at call time, so tests can replace a class)."""
+    if cfg is None:
+        return None
+    if isinstance(cfg, ImapConfig):
+        return ImapMailbox(cfg)
+    from app.automation import cloud_intake
+    if isinstance(cfg, cloud_intake.GraphConfig):
+        return cloud_intake.GraphMailbox(cfg)
+    if isinstance(cfg, cloud_intake.GmailConfig):
+        return cloud_intake.GmailMailbox(cfg)
+    return None
+
+
 def fetch_from(mailbox) -> tuple[list[MailboxMessage], str | None]:
     """Fetch new messages, never raising. Returns (messages, error)."""
     try:
@@ -202,4 +228,4 @@ def fetch_from(mailbox) -> tuple[list[MailboxMessage], str | None]:
 
 
 __all__ = ["ImapConfig", "ImapMailbox", "Mailbox", "MailboxMessage", "configured_mailbox", "fetch_from",
-           "held_message_fields", "intake_decision", "parse_message"]
+           "held_message_fields", "intake_config", "intake_decision", "mailbox_for", "parse_message"]

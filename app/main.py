@@ -129,7 +129,7 @@ async def lifespan(_app):
         except Exception:  # the web app must come up even if the scheduler cannot
             log.exception("could not start the monitor; continuing without it")
             monitor = None
-    intake_task = asyncio.create_task(_intake_loop()) if auto_intake.ImapConfig.from_env() else None
+    intake_task = asyncio.create_task(_intake_loop()) if auto_intake.intake_config() else None
     sandbox_task = asyncio.create_task(_sandbox_loop()) if auto_sandbox.SandboxConfig.from_env().enabled else None
     try:
         yield
@@ -3422,12 +3422,12 @@ async def _intake_poll(mailbox, org_id: int, audit, actor_email: str | None) -> 
 
 
 async def _intake_loop() -> None:
-    """Background poll of the configured quarantine mailbox (only when FAILSAFE_INTAKE_IMAP_* is set and the org has
-    intake switched on)."""
-    cfg = auto_intake.ImapConfig.from_env()
+    """Background poll of the configured quarantine mailbox (IMAP, Microsoft 365 or Gmail, set in the environment;
+    only while the org has intake switched on)."""
+    cfg = auto_intake.intake_config()
     if not cfg:
         return
-    mailbox = auto_intake.ImapMailbox(cfg)
+    mailbox = auto_intake.mailbox_for(cfg)
     while True:
         try:
             if (await run_in_threadpool(_automation_settings, cfg.org_id))["intake_enabled"]:
@@ -3544,7 +3544,7 @@ async def _sandbox_loop() -> None:
 
 
 def _intake_info() -> dict:
-    cfg = auto_intake.ImapConfig.from_env()
+    cfg = auto_intake.intake_config()
     return {"mailbox": cfg.describe() if cfg else None, **_intake_state}
 
 
@@ -3749,9 +3749,10 @@ async def _case_action(org_id: int, case: dict, decision: str) -> dict:
                 await run_in_threadpool(lambda: db.decide_held_message(
                     org_id, held_id, status="release_approved", user_id=None, user_email="automation",
                     note=f"case {case['id']}"))
-        cfg = auto_intake.ImapConfig.from_env()
-        if case.get("mailbox_ref") and case.get("source") == "imap" and cfg and cfg.org_id == org_id:
-            err = await run_in_threadpool(auto_intake.ImapMailbox(cfg).release, case["mailbox_ref"])
+        cfg = auto_intake.intake_config()
+        mailbox = auto_intake.mailbox_for(cfg)
+        if case.get("mailbox_ref") and mailbox and case.get("source") == mailbox.name and cfg.org_id == org_id:
+            err = await run_in_threadpool(mailbox.release, case["mailbox_ref"])
             if err:
                 return {"done": "release approved, but moving the message back to the inbox failed", "delivered": False,
                         "error": err}
@@ -3821,13 +3822,14 @@ async def api_automation_poll(request: Request):
     off = await _require_intake_on(org_id)
     if off:
         return off
-    cfg = auto_intake.ImapConfig.from_env()
+    cfg = auto_intake.intake_config()
     if not cfg:
-        return JSONResponse({"error": "no quarantine mailbox is configured (set FAILSAFE_INTAKE_IMAP_HOST, _USER and "
-                                      "_PASSWORD in the environment)"}, status_code=409)
+        return JSONResponse({"error": "no quarantine mailbox is configured (set FAILSAFE_INTAKE_IMAP_*, "
+                                      "FAILSAFE_INTAKE_GRAPH_* or FAILSAFE_INTAKE_GMAIL_* in the environment)"},
+                            status_code=409)
     if cfg.org_id != org_id:
         return JSONResponse({"error": "the configured quarantine mailbox belongs to another organisation"}, status_code=403)
-    res = await _intake_poll(auto_intake.ImapMailbox(cfg), org_id, _request_audit(request), _user_email(user))
+    res = await _intake_poll(auto_intake.mailbox_for(cfg), org_id, _request_audit(request), _user_email(user))
     return res if not res["error"] else JSONResponse(res, status_code=502)
 
 
