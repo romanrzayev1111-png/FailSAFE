@@ -586,8 +586,24 @@ class Monitor:
                 detail={"reason": err_msg},
             )
             return {"domain": domain, "events": [ev], "verification_lost": True, "error": err_msg}
-        # Transient DNS failure (e.g. timeout/servfail): do not revoke ownership on temporary blips.
+        # Keep the previous verification on transient resolver errors.
+        db.record_domain_verification_error(org_id, domain, dom_row["verify_token"], v.get("error"))
         return None
+
+    async def reverify_domains(self, now: float | None = None) -> None:
+        """Recheck ownership independently of the posture watch schedule."""
+        loop = asyncio.get_running_loop()
+        now = time.time() if now is None else now
+        interval = max(verify_recheck_seconds(), 1)
+        cutoff = datetime.fromtimestamp(now - interval, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        targets = await loop.run_in_executor(self.pool, db.due_domain_verifications, cutoff)
+        sem = asyncio.Semaphore(self.concurrency)
+
+        async def recheck(org_id: int, domain: str) -> None:
+            async with sem:
+                await loop.run_in_executor(self.pool, self._reverify_domain_sync, org_id, domain, now)
+
+        await asyncio.gather(*(recheck(org_id, domain) for org_id, domain in targets))
 
     def _finish(self, domain: str, result: dict, now: float, org_id: int = 1) -> None:
         """Record the outcome of one watch run, schedule the next, write SCAN_FAILING / SCAN_RECOVERED."""
@@ -732,6 +748,7 @@ class Monitor:
             self.pool, db.spread_overdue, time.time(), min(STARTUP_SPREAD_SECONDS, self.interval), self.rand)
         while True:
             try:
+                await self.reverify_domains()
                 await self.tick()
                 await self.run_lookalike_schedules()
                 await self.run_suppliers()

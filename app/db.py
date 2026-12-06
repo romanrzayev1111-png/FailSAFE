@@ -1647,6 +1647,23 @@ def list_org_domains(org_id: int) -> list[dict]:
     return [_domain_row(r) for r in rows]
 
 
+def due_domain_verifications(cutoff: str, limit: int = 50) -> list[tuple[int, str]]:
+    rows = _execute(
+        "SELECT org_id, name FROM domains WHERE status = 'verified' AND seeded_demo = 0 "
+        "AND (last_checked_at IS NULL OR last_checked_at <= ?) "
+        "ORDER BY last_checked_at, org_id, name LIMIT ?", (cutoff, limit), fetch="all",
+    ) or []
+    return [(row["org_id"], row["name"]) for row in rows]
+
+
+def record_domain_verification_error(org_id: int, name: str, token: str, error: str | None) -> None:
+    _execute(
+        "UPDATE domains SET last_checked_at = ?, last_error = ? "
+        "WHERE org_id = ? AND name = ? AND verify_token = ? AND status = 'verified'",
+        (_now(), (error or "")[:300] or None, org_id, name, token),
+    )
+
+
 def set_domain_verification(org_id: int, name: str, *, status: str, error: str | None = None) -> dict | None:
     if status not in DOMAIN_STATUSES:
         return None

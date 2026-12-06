@@ -692,3 +692,22 @@ def test_demo_verification_is_revoked_when_demo_mode_is_disabled(monkeypatch):
     assert not db.is_verified(domain, 1)
     assert db.get_org_domain(1, domain)["status"] == "pending"
     assert db.upsert_verified_domain(1, domain, seeded_demo=True) is None
+
+
+def test_scheduled_verification_rechecks_domain_without_watch(monkeypatch):
+    db.init_db()
+    domain = "owned.example"
+    db.upsert_verified_domain(1, domain)
+    monkeypatch.setenv("FAILSAFE_VERIFY_RECHECK_SECONDS", "1")
+
+    async def go():
+        monitor = Monitor(verify_txt_fn=lambda domain, token: {"definitive_missing": True})
+        try:
+            import time
+
+            await monitor.reverify_domains(time.time() + 2)
+        finally:
+            await monitor.stop()
+
+    _run(go())
+    assert db.get_org_domain(1, domain)["status"] == "verification_lost"
