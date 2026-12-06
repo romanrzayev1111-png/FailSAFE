@@ -351,3 +351,13 @@ def test_new_permissions_are_backfilled_once_for_existing_orgs():
     roles = {r["slug"]: set(r["permissions"]) for r in db.list_roles(org["id"])}
     assert {"triage.decide", "analysis.submit"} <= roles["org_owner"] and "triage.decide" in roles["security_engineer"]
     assert "triage.decide" not in roles["soc_analyst"] and "triage.decide" not in roles["read_only"]
+
+
+def test_cases_page_checkbox_labels_wrap_inside_the_side_panels():
+    """Long settings and AI analyst labels must wrap; nowrap widened the whole Cases page at 1280 and 1440 px."""
+    import re
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parent.parent / "app" / "static" / "failsafe.css").read_text(encoding="utf-8")
+    rule = re.search(r"^([^{\n]*\.fs-check)\s*\{[^}]*white-space:\s*normal", css, re.M)
+    assert rule and "#ac-settings .fs-check" in rule.group(1) and "#ac-ai .fs-check" in rule.group(1)
