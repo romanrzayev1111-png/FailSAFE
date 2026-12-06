@@ -55,7 +55,7 @@ def test_workflow_map_playbook_and_case_views(env):
             cid = db.list_automation_cases(org["id"])[0]["id"]
             page = await eng.get("/automation/workflow")
             assert page.status_code == 200 and 'id="wf-map"' in page.text and 'data-case=""' in page.text
-            assert '"default-triage"' in page.text and 'href="/automation/workflow"' in page.text
+            assert '"default-workflow"' in page.text and 'href="/automation/workflow"' in page.text   # A4: the graph
             case_page = await eng.get(f"/automation/workflow?case={cid}")
             assert case_page.status_code == 200 and f'data-case="{cid}"' in case_page.text
             assert (await eng.get("/automation/workflow?case=abc")).status_code == 200          # ignored, playbook view

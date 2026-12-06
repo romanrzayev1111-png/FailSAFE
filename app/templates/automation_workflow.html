@@ -6,7 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>Workflow map — Automation — {{ product }}</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
-  <link rel="stylesheet" href="/static/failsafe.css?v=9">
+  <link rel="stylesheet" href="/static/failsafe.css?v=10">
 </head>
 <body>
 {% set active = 'auto-workflow' %}
@@ -14,148 +14,568 @@
 {% set crumb_sub = 'Workflow map' %}
 {% include "_shell_open.html" %}
 
-<main class="fs-page" id="wf-root" data-case="{{ case_id or '' }}" data-run="{{ run_id or '' }}">
+<main class="fs-page" id="wf-root" data-case="{{ case_id or '' }}" data-run="{{ run_id or '' }}" data-edit="{{ 1 if can_edit else 0 }}">
   <div class="page-bar">
     <div class="page-bar-left">
       <h1 class="page-title">Workflow map</h1>
-      <span class="badge neutral mono" id="wf-title">{{ 'case #' ~ case_id if case_id else playbook.id ~ ' · v' ~ playbook.version }}</span>
+      <span class="badge neutral mono" id="wf-title">{{ workflow.id }} · v{{ workflow.version }}</span>
       <span class="badge" id="wf-mode"></span>
     </div>
     <div class="page-bar-right" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <label for="wf-version" class="cap-12">Version</label>
+      <select id="wf-version" class="fs-in" style="max-width:230px" aria-label="Workflow version">
+        <option value="">Active (v{{ workflow.version }})</option>
+        {% for v in versions %}<option value="{{ v.version }}">v{{ v.version }} · {{ (v.created_at or '')[:16] | replace('T', ' ') }}{{ ' · ' ~ v.created_by if v.created_by }}</option>{% endfor %}
+      </select>
       <form method="get" action="/automation/workflow" style="display:flex;gap:6px;align-items:center">
         <label for="wf-case" class="cap-12">Case</label>
-        <input id="wf-case" name="case" class="fs-in mono" style="width:90px" inputmode="numeric" pattern="[0-9]*" value="{{ case_id or '' }}" placeholder="#">
-        <button class="btn sm" type="submit">Show</button>
+        <input id="wf-case" name="case" class="fs-in mono" style="width:80px" inputmode="numeric" pattern="[0-9]*" value="{{ case_id or '' }}" placeholder="#">
+        <button class="btn sm" type="submit">Show run</button>
       </form>
       <select id="wf-runs" class="fs-in hidden" aria-label="Run" style="max-width:260px"></select>
       {% if case_id %}<a class="btn sm" href="/automation/cases?case={{ case_id }}">Open case</a>{% endif %}
+      {% if can_edit %}<button type="button" class="btn sm" id="wf-edit">Edit workflow</button>{% endif %}
     </div>
   </div>
 
   <div id="wf-err" class="fs-error hidden" role="alert"></div>
+  <div id="wf-ok" class="fs-ok hidden" role="status"></div>
 
-  <section class="panel panel-pad">
-    <div class="wf-map" id="wf-map" aria-label="Pipeline: intake, analysers in parallel, scoring, decision, action">
-      <div class="wf-col"><div class="wf-node" id="wf-intake"></div></div>
-      <div class="wf-arrow" aria-hidden="true"></div>
-      <div class="wf-col"><div class="wf-node" id="wf-parse"></div></div>
-      <div class="wf-arrow" aria-hidden="true"></div>
-      <div class="wf-col wf-par" id="wf-analysers"></div>
-      <div class="wf-arrow" aria-hidden="true"></div>
-      <div class="wf-col"><div class="wf-node" id="wf-score"></div></div>
-      <div class="wf-arrow" aria-hidden="true"></div>
-      <div class="wf-col"><div class="wf-node" id="wf-decide"></div></div>
-      <div class="wf-arrow" aria-hidden="true"></div>
-      <div class="wf-col"><div class="wf-node" id="wf-act"></div></div>
-    </div>
-    <div class="wf-legend cap-12">
-      <span><i class="wf-dot ok"></i>ran</span><span><i class="wf-dot warn"></i>failed or timed out (not analysed)</span>
-      <span><i class="wf-dot off"></i>skipped or not installed</span><span><i class="wf-dot shadow"></i>shadow mode: no action</span>
+  {% if can_edit %}
+  <section class="panel panel-pad hidden" id="wf-editbar">
+    <div class="wfg-bar">
+      <span class="badge mustard"><span class="dot"></span>Editing</span>
+      <button type="button" class="btn sm" id="wf-add">+ Add node</button>
+      <span class="cap-12" id="wf-hint">Drag nodes to move them. Select a node to configure or connect it.</span>
+      <span style="flex:1"></span>
+      <button type="button" class="btn sm" id="wf-reset">Reset to default</button>
+      <button type="button" class="btn sm" id="wf-discard">Discard changes</button>
+      <button type="button" class="btn sm primary" id="wf-save">Save as new version</button>
     </div>
   </section>
+  {% endif %}
 
-  <section class="panel panel-pad hidden" id="wf-explain">
-    <div class="panel-head" style="margin-bottom:6px"><h2 class="panel-title">Why this decision</h2></div>
-    <p class="body-14 tx-2" id="wf-why" style="margin:0"></p>
-  </section>
+  <div class="wfg-layout">
+    <section class="panel panel-pad wfg-canvas-panel">
+      <div class="wfg-bar" style="margin-bottom:8px">
+        <span class="cap-12" id="wf-summary"></span>
+        <span style="flex:1"></span>
+        {% if can_edit %}
+        <label for="wf-fixture" class="cap-12">Test run on</label>
+        <select id="wf-fixture" class="fs-in" style="max-width:190px">
+          {% for f in fixtures %}<option value="{{ f }}">{{ f }}</option>{% endfor %}
+        </select>
+        <button type="button" class="btn sm" id="wf-test">Test run</button>
+        <button type="button" class="btn sm hidden" id="wf-clear">Clear run</button>
+        {% endif %}
+        <button type="button" class="btn sm icon-only" id="wf-zoom-out" aria-label="Zoom out">−</button>
+        <button type="button" class="btn sm icon-only" id="wf-zoom-in" aria-label="Zoom in">+</button>
+      </div>
+      <div class="wfg-scroll" id="wf-scroll">
+        <svg id="wf-map" class="wfg-svg" role="group" aria-label="Workflow graph: nodes and their connections"></svg>
+      </div>
+      <div class="wf-legend cap-12">
+        <span><i class="wf-dot ok"></i>ran</span><span><i class="wf-dot run"></i>running</span>
+        <span><i class="wf-dot warn"></i>failed or timed out (never treated as safe)</span>
+        <span><i class="wf-dot off"></i>not checked (off or no key)</span><span><i class="wf-dot skip"></i>skipped (branch not taken)</span>
+        <span><b class="wfg-yes">YES</b> / <b class="wfg-no">NO</b> IF branches; the path a run took is drawn bold</span>
+      </div>
+    </section>
+
+    <aside class="panel panel-pad wfg-side" id="wf-side" aria-live="polite"></aside>
+  </div>
 </main>
 
-<script id="wf-playbook" type="application/json">{{ playbook | tojson }}</script>
-<script id="wf-installed" type="application/json">{{ analysers | tojson }}</script>
+<dialog id="wf-confirm" class="st-dialog">
+  <form method="dialog" class="st-dlg-body">
+    <h2 id="wfc-title" class="st-dlg-title"></h2>
+    <div id="wfc-text" class="body-14 tx-2"></div>
+    <div class="st-dlg-foot">
+      <button value="cancel" class="btn" formnovalidate>Cancel</button>
+      <button value="ok" id="wfc-ok" class="btn primary">Confirm</button>
+    </div>
+  </form>
+</dialog>
+
+<script id="wf-doc" type="application/json">{{ workflow | tojson }}</script>
+<script id="wf-types" type="application/json">{{ node_types | tojson }}</script>
 {% include "_shell_close.html" %}
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
+  const NS = "http://www.w3.org/2000/svg";
   const root = $("wf-root");
   const caseId = root.dataset.case;
   const wantRun = root.dataset.run;
-  const playbook = JSON.parse($("wf-playbook").textContent);
-  const installed = JSON.parse($("wf-installed").textContent);
+  const canEdit = root.dataset.edit === "1";
+  const TYPES = Object.fromEntries(JSON.parse($("wf-types").textContent).map((t) => [t.type, t]));
+  const W = 160, H = 62, PAD = 30;
+  const IF_OPS = ["==", "!=", ">", ">=", "<", "<=", "contains", "exists", "not_exists"];
+  const OUTCOME = { TP: ["coral", "TP · malicious"], FP: ["sage", "FP · legitimate"], REVIEW: ["mustard", "REVIEW · needs a person"] };
+  const SEV = { critical: "coral", high: "orange", medium: "mustard", low: "sblue", info: "neutral" };
+  const STATUS_TEXT = { ok: "ran", failed: "failed", timeout: "timed out", not_checked: "not checked", skipped: "skipped", running: "running" };
+
+  let active = JSON.parse($("wf-doc").textContent);       // the organisation's active workflow
+  let wf = structuredClone(active);                        // what the map shows (a version, or the draft in edit mode)
+  let editing = false, dirty = false, selected = null, connectFrom = null, zoom = 1;
+  let run = null;          // {steps: {node_id: step}, outcome, triage, label}
+  let pollTimer = null;
+
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
-  const TONE = { ok: "ok", failed: "warn", timeout: "warn", not_installed: "off", skipped: "off", shadow: "shadow", done: "ok", partial: "warn" };
-  const VERDICT = { phishing: "coral", suspicious: "mustard", false_positive: "sage", clean: "sage" };
-  const LABEL = { header: "Header", content: "Content", attachment: "Attachment", url: "URL", sender_domain: "Sender domain", ai: "AI analyst" };
-  const TABS = { header: "/automation/analyse/header", content: "/automation/analyse/content", ai: "/automation/analyse/content" };
-  async function api(url) {
-    const r = await fetch(url, { headers: { "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || "" } });
+  const sv = (tag, attrs = {}, text) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); if (text != null) n.textContent = String(text); return n; };
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+  async function api(method, url, body) {
+    const opts = { method, headers: { "X-CSRF-Token": csrf() } };
+    if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    const r = await fetch(url, opts);
     const j = await r.json().catch(() => null);
     if (!r.ok || !j || j.error) throw new Error((j && j.error) || `Request failed (HTTP ${r.status})`);
     return j;
   }
-  function node(target, { title, status, lines = [], href = null, badge = null }) {
-    target.className = `wf-node ${TONE[status] || ""}`;
-    const inner = href ? el("a", "wf-link") : el("div", "wf-link");
-    if (href) { inner.href = href; inner.title = "Open this result"; }
-    const head = el("div", "wf-head");
-    head.append(el("b", "", title));
-    if (badge) head.append(badge);
-    inner.append(head, ...lines.filter(Boolean).map((l) => el("div", "cap-12", l)));
-    target.replaceChildren(inner);
+  function say(msg, isErr = false) {
+    $("wf-err").classList.toggle("hidden", !isErr || !msg);
+    $("wf-ok").classList.toggle("hidden", isErr || !msg);
+    if (msg) (isErr ? $("wf-err") : $("wf-ok")).textContent = msg;
   }
-  function analyserNode(name, n) {
-    const box = el("div", "wf-node");
-    const status = n ? n.status : (installed[name] ? "ok" : "not_installed");
-    const lines = n && (n.status === "not_installed" || n.status === "skipped")
-      ? [n.error || n.status.replace("_", " ")]
-      : n
-      ? [n.status.replace("_", " ") + (n.attempts > 1 ? ` · ${n.attempts} attempts` : ""),
-         n.status === "ok" || n.status === "failed" || n.status === "timeout" ? `${n.duration_ms} ms · ${n.findings} finding${n.findings === 1 ? "" : "s"}` : (n.error || ""),
-         n.status === "ok" ? `${n.points >= 0 ? "+" : ""}${n.points} points` : ""]
-      : [installed[name] ? "installed" : "not installed yet"];
-    const href = n && caseId ? `/automation/cases?case=${caseId}#analyser-${name}` : (TABS[name] || null);
-    node(box, { title: LABEL[name] || name.replace("_", " "), status, lines, href });
-    return box;
+  function confirmDialog(title, lines, okLabel, danger) {
+    const d = $("wf-confirm");
+    $("wfc-title").textContent = title;
+    $("wfc-text").replaceChildren(...lines.map((t) => el("p", "", t)));
+    $("wfc-ok").textContent = okLabel;
+    $("wfc-ok").className = "btn " + (danger ? "st-danger-solid" : "primary");
+    d.returnValue = "";
+    d.showModal();
+    return new Promise((res) => d.addEventListener("close", () => res(d.returnValue === "ok"), { once: true }));
   }
-  function renderPlaybookOnly() {
-    $("wf-mode").className = "badge neutral"; $("wf-mode").textContent = "Playbook view";
-    const an = playbook.steps[1], th = playbook.steps[2].thresholds;
-    node($("wf-intake"), { title: "Intake", status: "ok", lines: ["trigger: new case", "SPF / DKIM / DMARC failed"] });
-    node($("wf-parse"), { title: "Parse", status: "ok", lines: ["safe parser", "nothing opened or fetched"] });
-    $("wf-analysers").replaceChildren(...an.analysers.map((a) => analyserNode(a, null)));
-    node($("wf-score"), { title: "Score", status: "ok", lines: [`block ≥ ${th.block}`, `review ≥ ${th.review}`] });
-    node($("wf-decide"), { title: "Decide", status: "ok", lines: ["rules R1–R8", "AI never decides alone"] });
-    node($("wf-act"), { title: "Act", status: "ok", lines: ["block · release · review", "human override"] });
+  const nodeById = (id) => wf.nodes.find((n) => n.id === id);
+  const label = (n) => (TYPES[n.type] || {}).label || n.type;
+  const kind = (n) => (TYPES[n.type] || {}).kind || "";
+  const short = (s, max) => (s.length > max ? s.slice(0, max - 1) + "…" : s);
+
+  // ---------------------------------------------------------------- what a node shows
+  function condText(cfg) {
+    if (!cfg || !cfg.left) return "no condition";
+    const r = ["exists", "not_exists"].includes(cfg.op) ? "" : " " + JSON.stringify(cfg.right);
+    return `${cfg.left} ${cfg.op}${r}`;
   }
-  async function renderCase() {
-    let c, runs;
-    try {
-      [c, runs] = await Promise.all([api(`/api/automation/cases/${caseId}`), api(`/api/automation/cases/${caseId}/runs`)]);
-    } catch (e) { $("wf-err").textContent = e.message; $("wf-err").classList.remove("hidden"); renderPlaybookOnly(); return; }
-    c = c.case; runs = runs.runs || [];
+  function nodeLines(n) {
+    const st = run && run.steps[n.id];
+    const k = kind(n);
+    let sub = n.id;
+    if (n.type === "if") sub = condText(n.config);
+    else if (n.type === "virustotal") sub = `${n.id} · ${(n.config || {}).lookup || "hash"}`;
+    let third = "";
+    if (st) {
+      third = STATUS_TEXT[st.status] || st.status;
+      if (st.status === "ok" && k === "condition") third = `→ ${(st.branch || "").toUpperCase()}`;
+      else if (st.status !== "skipped" && st.status !== "running") {
+        third += ` · ${st.duration_ms} ms`;
+        if (st.findings) third += ` · ${st.points >= 0 ? "+" : ""}${st.points}`;
+      }
+      if (n.type === "verdict" && run.outcome && st.status === "ok") third = run.outcome;
+    } else if (TYPES[n.type] && !TYPES[n.type].available) third = "not installed";
+    return [short(label(n), 21), short(sub, 23), short(third, 24)];
+  }
+  function statusClass(n) {
+    const st = run && run.steps[n.id];
+    if (!st) return run ? "st-none" : "";
+    return "st-" + st.status;
+  }
+  function edgeState(e) {
+    if (!run) return "";
+    const s = run.steps[e.from], t = run.steps[e.to];
+    if (!s || s.status === "skipped" || s.status === "running") return "dim";
+    if (e.branch && s.branch !== e.branch) return "dim";
+    if (t && t.status === "skipped") return "dim";
+    return "taken";
+  }
+
+  // ---------------------------------------------------------------- drawing
+  function draw() {
+    const svg = $("wf-map");
+    const xs = wf.nodes.map((n) => n.position.x), ys = wf.nodes.map((n) => n.position.y);
+    const minX = Math.min(...xs) - PAD, minY = Math.min(...ys) - PAD;
+    const width = Math.max(...xs) - minX + W + PAD, height = Math.max(...ys) - minY + H + PAD;
+    svg.setAttribute("viewBox", `${minX} ${minY} ${width} ${height}`);
+    svg.setAttribute("width", Math.round(width * zoom));
+    svg.setAttribute("height", Math.round(height * zoom));
+    const defs = sv("defs");
+    for (const [id, cls] of [["wfg-arrow", ""], ["wfg-arrow-taken", "taken"], ["wfg-arrow-dim", "dim"]]) {
+      const m = sv("marker", { id, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "9", markerHeight: "9", markerUnits: "userSpaceOnUse", orient: "auto-start-reverse" });
+      m.append(sv("path", { d: "M0,0 L10,5 L0,10 z", class: "wfg-arrowhead " + cls }));
+      defs.append(m);
+    }
+    const edges = sv("g"), nodes = sv("g");
+    for (const e of wf.edges) {
+      const a = nodeById(e.from), b = nodeById(e.to);
+      if (!a || !b) continue;
+      const sx = a.position.x + W, sy = a.position.y + H / 2, tx = b.position.x, ty = b.position.y + H / 2;
+      const dx = Math.max(40, Math.abs(tx - sx) / 2);
+      const state = edgeState(e);
+      const path = sv("path", { d: `M${sx},${sy} C${sx + dx},${sy} ${tx - dx},${ty} ${tx},${ty}`,
+        class: `wfg-edge ${state}`, "marker-end": `url(#wfg-arrow${state ? "-" + state : ""})` });
+      const title = sv("title", {}, `${e.from} → ${e.to}${e.branch ? " (" + e.branch.toUpperCase() + ")" : ""}`);
+      path.append(title);
+      edges.append(path);
+      if (e.branch) {
+        const mx = (sx + tx) / 2, my = (sy + ty) / 2;
+        const g = sv("g", { class: `wfg-branch ${e.branch} ${state}` });
+        g.append(sv("rect", { x: mx - 17, y: my - 9, width: 34, height: 18, rx: 4 }), sv("text", { x: mx, y: my + 4, "text-anchor": "middle" }, e.branch.toUpperCase()));
+        edges.append(g);
+      }
+    }
+    for (const n of wf.nodes) {
+      const [l1, l2, l3] = nodeLines(n);
+      const g = sv("g", { class: `wfg-node k-${kind(n)} ${statusClass(n)}${selected === n.id ? " sel" : ""}${connectFrom && connectFrom.id === n.id ? " from" : ""}`,
+        transform: `translate(${n.position.x},${n.position.y})`, tabindex: "0", role: "button", "data-id": n.id,
+        "aria-label": `${label(n)} ${n.id}${l3 ? ", " + l3 : ""}` });
+      g.append(sv("rect", { class: "wfg-box", width: W, height: H, rx: 7 }), sv("rect", { class: "wfg-stripe", width: 5, height: H, rx: 2 }));
+      g.append(sv("text", { x: 14, y: 20, class: "wfg-t1" }, l1), sv("text", { x: 14, y: 37, class: "wfg-t2" }, l2));
+      if (l3) g.append(sv("text", { x: 14, y: 53, class: "wfg-t3" }, l3));
+      if (n.type === "verdict" && run && run.outcome && (run.steps[n.id] || {}).status === "ok") g.classList.add("out-" + run.outcome);
+      nodes.append(g);
+    }
+    svg.replaceChildren(defs, edges, nodes);
+    const kinds = wf.nodes.length;
+    $("wf-summary").textContent = `${wf.name} · ${kinds} nodes · ${wf.edges.length} connections` + (dirty ? " · unsaved changes" : "");
+  }
+
+  // ---------------------------------------------------------------- side panel
+  function row(k, v) {
+    const r = el("div", "kf-row");
+    r.append(el("span", "kf-k", k));
+    const val = el("span", "kf-v");
+    if (v instanceof Node) val.append(v); else val.textContent = v == null || v === "" ? "—" : String(v);
+    r.append(val);
+    return r;
+  }
+  function badge(tone, text) { const b = el("span", "badge " + tone, text); return b; }
+  function side() {
+    const box = $("wf-side");
+    const n = selected && nodeById(selected);
+    if (!n) return box.replaceChildren(...overview());
+    return box.replaceChildren(...(editing ? editNode(n) : viewNode(n)));
+  }
+  function overview() {
+    const out = [el("h2", "panel-title", run ? run.label : "How this workflow works")];
+    if (run) {
+      if (run.outcome) { const [tone, text] = OUTCOME[run.outcome] || ["neutral", run.outcome]; out.push(badge(tone, text)); }
+      if (run.triage) {
+        const kf = el("div", "kf-list");
+        kf.append(row("Score", run.triage.score), row("Verdict", (run.triage.verdict || "").replace("_", " ")),
+                  row("Recommended", run.triage.recommended_action));
+        if (run.breakdown) kf.append(row("Rule", run.breakdown.rule));
+        if (run.action) kf.append(row("Action", run.action));
+        out.push(kf, el("p", "body-14 tx-2", run.triage.explanation || ""));
+      }
+      if (run.running) out.push(el("p", "cap-12", "The run is still going; the map updates every 2 seconds."));
+      if (run.note) out.push(el("p", "cap-12", run.note));
+    } else {
+      out.push(el("p", "body-14 tx-2", wf.description || ""));
+    }
+    out.push(el("p", "cap-12", "Select a node to see its settings" + (run ? ", its input, its output and its findings." : ".")));
+    out.push(el("p", "cap-12", "Shadow mode stays on: the verdict never changes the mailbox; a person confirms every case."));
+    return out;
+  }
+  function viewNode(n) {
+    const t = TYPES[n.type] || {};
+    const st = run && run.steps[n.id];
+    const out = [el("h2", "panel-title", label(n)), el("p", "cap-12 mono", `${n.id} · ${n.type}`), el("p", "body-14 tx-2", t.description || "")];
+    const kf = el("div", "kf-list");
+    if (n.type === "if") kf.append(row("Condition", condText(n.config)));
+    for (const [k, v] of Object.entries(n.config || {})) if (!["left", "op", "right"].includes(k)) kf.append(row(k.replace("_", " "), v));
+    const inc = wf.edges.filter((e) => e.to === n.id), outg = wf.edges.filter((e) => e.from === n.id);
+    kf.append(row("Input from", inc.map((e) => e.from + (e.branch ? ` (${e.branch.toUpperCase()})` : "")).join(", ") || "—"),
+              row("Goes to", outg.map((e) => e.to + (e.branch ? ` (${e.branch.toUpperCase()})` : "")).join(", ") || "end"));
+    out.push(kf);
+    if (!st) { if (run) out.push(el("p", "cap-12", "This node did not run in this run (another branch was taken or the run stopped earlier).")); return out; }
+    const res = el("div", "kf-list");
+    const tone = { ok: "sage", failed: "coral", timeout: "coral", not_checked: "neutral", skipped: "neutral", running: "sblue" }[st.status] || "neutral";
+    res.append(row("Status", badge(tone, STATUS_TEXT[st.status] || st.status)));
+    if (st.branch) res.append(row("Branch taken", st.branch.toUpperCase()));
+    res.append(row("Duration", `${st.duration_ms} ms`), row("Attempts", st.attempts || "—"));
+    if (st.findings) res.append(row("Points", `${st.points >= 0 ? "+" : ""}${st.points} (${st.findings} finding${st.findings === 1 ? "" : "s"})`));
+    if (st.error) res.append(row("Error", st.error));
+    out.push(el("h3", "wfg-h3", "Result"), res);
+    const inputs = inc.map((e) => run.steps[e.from]).filter(Boolean);
+    if (inputs.length) {
+      const ul = el("ul", "wfg-list");
+      for (const s of inputs) ul.append(el("li", "", `${s.node_id}: ${STATUS_TEXT[s.status] || s.status}${s.branch ? " → " + s.branch.toUpperCase() : ""}`));
+      out.push(el("h3", "wfg-h3", "Input"), ul);
+    }
+    if ((st.signals || []).length) {
+      const ul = el("ul", "wfg-list");
+      for (const s of st.signals) {
+        const li = el("li");
+        li.append(badge(SEV[s.severity] || "neutral", s.severity), document.createTextNode(` ${s.name} (${s.score_delta >= 0 ? "+" : ""}${s.score_delta})`));
+        if (s.explanation) li.append(el("div", "cap-12", s.explanation));
+        ul.append(li);
+      }
+      out.push(el("h3", "wfg-h3", "Findings"), ul);
+    }
+    if (st.output && Object.keys(st.output).length) {
+      const pre = el("pre", "wfg-pre", short(JSON.stringify(st.output, null, 2), 6000));
+      out.push(el("h3", "wfg-h3", "Output"), pre);
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- edit mode
+  function markDirty() { dirty = true; draw(); }
+  function field(lbl, input) { const f = el("div", "fs-field"); const l = el("label", "", lbl); l.htmlFor = input.id; f.append(l, input); return f; }
+  function input(id, value, type = "text") { const i = el("input", "fs-in"); i.id = id; i.type = type; i.value = value == null ? "" : String(value); return i; }
+  function select(id, options, value) {
+    const s = el("select", "fs-in"); s.id = id;
+    for (const o of options) { const op = el("option", "", o); op.value = o; s.append(op); }
+    s.value = value; return s;
+  }
+  function parseRight(v) {
+    const t = v.trim();
+    if (t === "true") return true;
+    if (t === "false") return false;
+    if (t !== "" && !isNaN(Number(t))) return Number(t);
+    return t;
+  }
+  function editNode(n) {
+    const t = TYPES[n.type] || {};
+    const out = [el("h2", "panel-title", label(n)), el("p", "cap-12 mono", `${n.id} · ${n.type}`), el("p", "body-14 tx-2", t.description || "")];
+    const form = el("form", "wfg-form");
+    const keys = t.config_keys || [];
+    if (n.type === "if") {
+      const suggestions = el("datalist"); suggestions.id = "wfg-left-list";
+      const opts = ["message.url_count", "message.attachment_count", "message.auth_failed", "message.from_domain", "message.has_reply_to"];
+      for (const x of wf.nodes) if (["analyser", "intel"].includes(kind(x))) opts.push(`${x.id}.points`, `${x.id}.findings`, `${x.id}.status`);
+      for (const x of wf.nodes) if (x.type === "virustotal") opts.push(`${x.id}.malicious`, `${x.id}.suspicious`);
+      for (const o of opts) { const op = el("option"); op.value = o; suggestions.append(op); }
+      const left = input("wfg-left", (n.config || {}).left); left.setAttribute("list", "wfg-left-list");
+      form.append(suggestions, field("Value to check", left), field("Operator", select("wfg-op", IF_OPS, (n.config || {}).op || ">")),
+                  field("Compare with", input("wfg-right", (n.config || {}).right ?? "")));
+    } else if (n.type === "virustotal") {
+      form.append(field("Look up", select("wfg-lookup", ["hash", "url", "domain"], (n.config || {}).lookup || "hash")));
+    }
+    if (keys.includes("timeout_seconds")) form.append(field("Timeout (seconds)", input("wfg-timeout", (n.config || {}).timeout_seconds ?? "", "number")));
+    if (keys.includes("retries")) form.append(field("Retries", input("wfg-retries", (n.config || {}).retries ?? "", "number")));
+    if (form.children.length) {
+      const apply = el("button", "btn sm", "Apply settings"); apply.type = "submit";
+      form.append(apply);
+      form.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const cfg = { ...(n.config || {}) };
+        if (n.type === "if") { cfg.left = $("wfg-left").value.trim(); cfg.op = $("wfg-op").value; if (["exists", "not_exists"].includes(cfg.op)) delete cfg.right; else cfg.right = parseRight($("wfg-right").value); }
+        if (n.type === "virustotal") cfg.lookup = $("wfg-lookup").value;
+        for (const [id, key] of [["wfg-timeout", "timeout_seconds"], ["wfg-retries", "retries"]]) {
+          if (!$(id)) continue;
+          if ($(id).value === "") delete cfg[key]; else cfg[key] = Number($(id).value);
+        }
+        n.config = cfg; markDirty(); side(); say("Settings applied. Save as a new version to use them on the next case.");
+      });
+      out.push(form);
+    }
+    const conn = el("div", "wfg-bar");
+    if (n.type !== "verdict") {
+      const branches = n.type === "if" ? ["yes", "no"] : [null];
+      for (const b of branches) {
+        const btn = el("button", "btn sm", b ? `Connect ${b.toUpperCase()} to…` : "Connect to…"); btn.type = "button";
+        btn.onclick = () => { connectFrom = { id: n.id, branch: b }; $("wf-hint").textContent = `Click the node that ${n.id}${b ? " (" + b.toUpperCase() + ")" : ""} leads to. Esc cancels.`; draw(); };
+        conn.append(btn);
+      }
+    }
+    out.push(el("h3", "wfg-h3", "Connections"), conn);
+    const ul = el("ul", "wfg-list");
+    for (const e of wf.edges.filter((e) => e.from === n.id || e.to === n.id)) {
+      const li = el("li", "wfg-edge-row");
+      li.append(el("span", "mono", `${e.from} → ${e.to}${e.branch ? " (" + e.branch.toUpperCase() + ")" : ""}`));
+      const rm = el("button", "btn sm", "Remove"); rm.type = "button";
+      rm.onclick = () => { wf.edges = wf.edges.filter((x) => x !== e); markDirty(); side(); };
+      li.append(rm); ul.append(li);
+    }
+    out.push(ul);
+    if (n.type !== "trigger") {
+      const del = el("button", "btn sm st-danger-solid", "Delete node"); del.type = "button";
+      del.onclick = () => { wf.nodes = wf.nodes.filter((x) => x !== n); wf.edges = wf.edges.filter((e) => e.from !== n.id && e.to !== n.id); selected = null; markDirty(); side(); };
+      out.push(el("div", "", ""), del);
+    }
+    return out;
+  }
+  function addPanel() {
+    selected = null; draw();
+    const box = $("wf-side");
+    const out = [el("h2", "panel-title", "Add a node"), el("p", "cap-12", "The node is placed on the map; connect it and save as a new version. The next case runs it.")];
+    const groups = { analyser: "Analysers", intel: "Lookups and enrichment", condition: "Conditions", verdict: "Verdict", parse: "Parse" };
+    for (const [k, title] of Object.entries(groups)) {
+      const types = Object.values(TYPES).filter((t) => t.kind === k);
+      if (!types.length) continue;
+      out.push(el("h3", "wfg-h3", title));
+      for (const t of types) {
+        const b = el("button", "wfg-type"); b.type = "button"; b.disabled = !t.available;
+        b.append(el("b", "", t.label + (t.available ? "" : " (not installed)")), el("span", "cap-12", t.description));
+        b.onclick = () => addNode(t.type);
+        out.push(b);
+      }
+    }
+    box.replaceChildren(...out);
+  }
+  function addNode(type) {
+    let i = 1;
+    while (nodeById(`${type}_${i}`)) i++;
+    const id = `${type}_${i}`;
+    const ref = nodeById(selected) || wf.nodes[wf.nodes.length - 1];
+    const maxY = Math.max(...wf.nodes.map((n) => n.position.y));
+    const n = { id, type, config: type === "virustotal" ? { lookup: "domain" } : type === "if" ? { left: "message.url_count", op: ">", right: 0 } : {},
+                position: { x: ref ? ref.position.x : 0, y: maxY + 100 } };
+    wf.nodes.push(n); selected = id; markDirty(); side();
+    say(`Added ${id}. Connect it with “Connect to…”, then save as a new version.`);
+  }
+
+  // ---------------------------------------------------------------- pointer: select, drag, connect
+  let drag = null;
+  $("wf-map").addEventListener("pointerdown", (ev) => {
+    const g = ev.target.closest(".wfg-node");
+    if (!g) return;
+    const n = nodeById(g.dataset.id);
+    drag = { n, x: ev.clientX, y: ev.clientY, ox: n.position.x, oy: n.position.y, moved: false };
+    if (editing) { try { g.setPointerCapture(ev.pointerId); } catch { /* synthetic or ended pointer */ } }
+  });
+  $("wf-map").addEventListener("pointermove", (ev) => {
+    if (!drag || !editing) return;
+    const dx = (ev.clientX - drag.x) / zoom, dy = (ev.clientY - drag.y) / zoom;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    drag.n.position = { x: Math.round((drag.ox + dx) / 10) * 10, y: Math.round((drag.oy + dy) / 10) * 10 };
+    dirty = true; draw();
+  });
+  $("wf-map").addEventListener("pointerup", () => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (!d.moved) pick(d.n.id);
+  });
+  $("wf-map").addEventListener("keydown", (ev) => {
+    const g = ev.target.closest && ev.target.closest(".wfg-node");
+    if (g && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); pick(g.dataset.id); }
+  });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && connectFrom) { connectFrom = null; $("wf-hint").textContent = "Connection cancelled."; draw(); } });
+  function pick(id) {
+    if (connectFrom) {
+      const from = connectFrom; connectFrom = null;
+      if (from.id === id) { say("A node cannot connect to itself.", true); draw(); return; }
+      if (wf.edges.some((e) => e.from === from.id && e.to === id && (e.branch || null) === from.branch)) { say("That connection already exists.", true); draw(); return; }
+      const e = { from: from.id, to: id }; if (from.branch) e.branch = from.branch;
+      wf.edges.push(e); $("wf-hint").textContent = `Connected ${from.id} → ${id}.`; selected = from.id; markDirty(); side(); return;
+    }
+    selected = selected === id ? null : id; draw(); side();
+  }
+
+  // ---------------------------------------------------------------- runs: case (live) and test runs
+  function applyRun(steps, extra) {
+    run = { steps: Object.fromEntries(steps.map((s) => [s.node_id, s])), ...extra };
+    draw(); side();
+  }
+  async function showVersion(v) {
+    if (!v) { wf = structuredClone(active); return; }
+    try { wf = (await api("GET", `/api/automation/workflow?version=${encodeURIComponent(v)}`)).workflow; }
+    catch (e) { say(e.message, true); wf = structuredClone(active); }
+  }
+  async function loadCase() {
+    let runs = [];
+    try { runs = (await api("GET", `/api/automation/cases/${caseId}/runs`)).runs || []; }
+    catch (e) { say(e.message, true); return; }
     const sel = $("wf-runs");
     if (runs.length > 1) {
       sel.classList.remove("hidden");
-      sel.replaceChildren(...runs.map((r) => { const o = el("option", "", `run ${r.id} · v${r.playbook_version} · ${r.trigger} · ${r.started_at}`); o.value = r.id; return o; }));
+      sel.replaceChildren(...runs.map((r) => { const o = el("option", "", `run ${r.id} · v${r.run.workflow_version || r.run.playbook_version} · ${r.trigger} · ${(r.started_at || "").slice(0, 16)}`); o.value = r.id; return o; }));
       if (wantRun) sel.value = wantRun;
       sel.onchange = () => { location.search = `?case=${caseId}&run=${sel.value}`; };
     }
     const r = runs.find((x) => String(x.id) === wantRun) || runs[0];
-    node($("wf-intake"), { title: "Intake", status: "ok", href: `/automation/cases?case=${caseId}`,
-      lines: [`source: ${c.source}`, `SPF ${c.spf} · DKIM ${c.dkim} · DMARC ${c.dmarc}`, c.from_domain] });
-    if (!r) {
-      $("wf-mode").className = "badge neutral"; $("wf-mode").textContent = "Not triaged yet";
-      node($("wf-parse"), { title: "Parse", status: "skipped", lines: ["no run yet"] });
-      $("wf-analysers").replaceChildren(...playbook.steps[1].analysers.map((a) => analyserNode(a, null)));
-      for (const id of ["wf-score", "wf-decide", "wf-act"]) node($(id), { title: id.slice(3), status: "skipped", lines: ["—"] });
+    if (!r) { $("wf-mode").className = "badge neutral"; $("wf-mode").textContent = `Case #${caseId} · not triaged yet`; return; }
+    const doc = r.run;
+    if (doc.workflow_version) await showVersion(String(doc.workflow_version));
+    $("wf-title").textContent = `${wf.id} · v${wf.version}`;
+    $("wf-mode").className = "badge " + (r.shadow ? "sblue" : "mustard");
+    $("wf-mode").textContent = `${r.shadow ? "Shadow mode" : "Live"} · case #${caseId} · run ${r.id}`;
+    if (!doc.graph_steps) {
+      applyRun([], { label: `Case #${caseId}`, note: "This run was made before the workflow engine, so it has no node steps. Run the case again to see it here.", triage: doc.triage, breakdown: doc.breakdown });
       return;
     }
-    const run = r.run, t = run.triage, b = run.breakdown;
-    $("wf-mode").className = "badge " + (r.shadow ? "sblue" : "mustard");
-    $("wf-mode").textContent = `${r.shadow ? "Shadow mode" : "Live"} · run ${r.id} · ${run.duration_ms} ms`;
-    const parse = (run.steps || []).find((s) => s.id === "parse") || {};
-    node($("wf-parse"), { title: "Parse", status: parse.status || "ok", lines: [parse.detail || "headers, bodies, links, attachment hashes"] });
-    $("wf-analysers").replaceChildren(...run.nodes.map((n) => analyserNode(n.analyser, n)));
-    node($("wf-score"), { title: "Score", status: "ok", badge: el("span", "badge " + (VERDICT[t.verdict] || "neutral"), String(t.score)),
-      lines: [`rule ${b.rule}`, `without AI: ${b.non_ai_score}`, `block ≥ ${b.thresholds.block} · review ≥ ${b.thresholds.review}`] });
-    node($("wf-decide"), { title: "Decide", status: "ok", badge: el("span", "badge " + (VERDICT[t.verdict] || "neutral"), t.verdict.replace("_", " ")),
-      lines: [`recommended: ${t.recommended_action}`] });
-    const act = (run.steps || []).find((s) => s.id === "act") || { status: r.shadow ? "shadow" : "done", detail: r.action_result };
-    node($("wf-act"), { title: "Act", status: act.status, lines: [act.detail, c.final_decision ? `final: ${c.final_decision} by ${c.decided_by_email}` : `case status: ${c.status}`],
-      href: `/automation/cases?case=${caseId}` });
-    $("wf-explain").classList.remove("hidden");
-    $("wf-why").textContent = t.explanation;
+    applyRun(doc.graph_steps, { label: `Case #${caseId} · run ${r.id}`, outcome: doc.outcome, triage: doc.triage, breakdown: doc.breakdown,
+                                action: r.action_result });
   }
-  if (caseId) renderCase(); else renderPlaybookOnly();
+  async function pollLive(token) {
+    try {
+      const res = await api("GET", `/api/automation/cases/${caseId}/steps` + (token ? `?run=${token}` : ""));
+      if (!res.steps.length) { $("wf-mode").className = "badge neutral"; $("wf-mode").textContent = `Case #${caseId} · not triaged yet`; side(); return; }
+      $("wf-mode").className = "badge sblue"; $("wf-mode").textContent = res.running ? `Case #${caseId} · running` : `Case #${caseId}`;
+      applyRun(res.steps, { label: `Case #${caseId}`, running: res.running });
+      clearTimeout(pollTimer);
+      if (res.running) pollTimer = setTimeout(() => pollLive(res.run_token), 2000);
+      else loadCase();
+    } catch (e) { say(e.message, true); }
+  }
+
+  // ---------------------------------------------------------------- toolbar
+  function setEditing(on) {
+    editing = on; connectFrom = null;
+    $("wf-editbar").classList.toggle("hidden", !on);
+    $("wf-edit").textContent = on ? "Stop editing" : "Edit workflow";
+    $("wf-version").disabled = on;
+    if (on) { wf = structuredClone(active); dirty = false; run = null; $("wf-version").value = ""; $("wf-clear").classList.add("hidden"); }
+    draw(); side();
+  }
+  $("wf-version").onchange = async () => { await showVersion($("wf-version").value); run = null; selected = null; $("wf-title").textContent = `${wf.id} · v${wf.version}`; draw(); side(); };
+  $("wf-zoom-in").onclick = () => { zoom = Math.min(1.6, zoom + 0.15); draw(); };
+  $("wf-zoom-out").onclick = () => { zoom = Math.max(0.4, zoom - 0.15); draw(); };
+  if (canEdit) {
+    $("wf-edit").onclick = async () => {
+      if (editing && dirty && !(await confirmDialog("Stop editing?", ["Your unsaved changes are discarded."], "Discard changes", true))) return;
+      setEditing(!editing);
+    };
+    $("wf-add").onclick = addPanel;
+    $("wf-discard").onclick = () => { wf = structuredClone(active); dirty = false; selected = null; draw(); side(); say("Changes discarded."); };
+    $("wf-save").onclick = async () => {
+      try {
+        const res = await api("PUT", "/api/automation/workflow", { workflow: wf });
+        active = res.workflow; wf = structuredClone(active); dirty = false;
+        $("wf-title").textContent = `${wf.id} · v${wf.version}`;
+        const o = el("option", "", `v${wf.version} · just now`); o.value = wf.version; $("wf-version").insertBefore(o, $("wf-version").options[1] || null);
+        $("wf-version").options[0].textContent = `Active (v${wf.version})`;
+        say(`Saved as version ${wf.version}. The next case runs this workflow.`); draw(); side();
+      } catch (e) { say("Not saved: " + e.message, true); }
+    };
+    $("wf-reset").onclick = async () => {
+      if (!(await confirmDialog("Go back to the default workflow?", ["The default is saved as a new version; older versions stay in the list."], "Reset", true))) return;
+      try {
+        const res = await api("DELETE", "/api/automation/workflow");
+        active = res.workflow; wf = structuredClone(active); dirty = false; selected = null;
+        $("wf-title").textContent = `${wf.id} · v${wf.version}`;
+        say(`The default workflow is active again as version ${wf.version}.`); draw(); side();
+      } catch (e) { say(e.message, true); }
+    };
+    $("wf-test").onclick = async () => {
+      $("wf-test").disabled = true;
+      try {
+        const body = { fixture: $("wf-fixture").value };
+        if (editing) body.workflow = wf;
+        const res = await api("POST", "/api/automation/workflow/test-run", body);
+        clearTimeout(pollTimer);
+        selected = null;                         // show the run result in the side panel
+        $("wf-mode").className = "badge sblue"; $("wf-mode").textContent = `Test run · ${res.fixture}`;
+        applyRun(res.run.graph_steps, { label: `Test run on ${res.fixture}` + (res.draft ? " (unsaved draft)" : ""), outcome: res.run.outcome,
+          triage: res.run.triage, breakdown: res.run.breakdown, note: "Offline test: no external lookup, no AI call and no sandbox submission; no case was opened." });
+        $("wf-clear").classList.remove("hidden");
+      } catch (e) { say(e.message, true); }
+      $("wf-test").disabled = false;
+    };
+    $("wf-clear").onclick = () => { run = null; $("wf-clear").classList.add("hidden"); $("wf-mode").className = "badge"; $("wf-mode").textContent = ""; draw(); side(); };
+  }
+
+  // start zoomed to fit the panel width (never below 70 %, so the text stays readable; scroll for the rest)
+  {
+    const xs = wf.nodes.map((n) => n.position.x);
+    const width = Math.max(...xs) - Math.min(...xs) + W + 2 * PAD;
+    zoom = Math.max(0.7, Math.min(1, ($("wf-scroll").clientWidth - 4) / width));
+  }
+  draw(); side();
+  if (caseId) { if (wantRun) loadCase(); else pollLive(null); }      // live first: the latest run may still be going
 })();
 </script>
 </body>
