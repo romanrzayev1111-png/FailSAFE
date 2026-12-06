@@ -2,7 +2,7 @@
 
 TASK: C3 — Move periodic posture reports and integrations.
 
-BRANCH: `selcan/C3-move-integrations-reports` branches from the verified monitor baseline fix `9541677`. It is independent of C1 and C2. If reviewed before the baseline lands, stack the C3 PR on the baseline branch.
+BRANCH: `selcan/C3-move-integrations-reports` targets `main` and includes monitor isolation commit `9541677`. Review the monitor isolation draft first. C3 is independent of C1 and C2. The current remote base `dc9b40e` includes Pair A PR #40.
 
 DONE: Moved the posture PDF list and schedule controls to Reports. Moved Telegram and webhook controls to Team & access. Added guarded redirects for the legacy page URLs. Preserved the existing integration PUT, channel test, and periodic PDF download URLs.
 
@@ -20,7 +20,7 @@ DEMO: Offline Edge at 1440 px verified the Reports and Team & access entry point
 
 VERIFIED: Full and focused tests, dependency checks, offline smoke, staged paths, whitespace and secrets review passed.
 
-ISSUES / RISKS: Shared sidebar updates and the final menu require Pair A/B coordination. Breach alert removal requires Pair B B3 coordination. The existing sidebar destinations continue through the guarded redirects.
+ISSUES / RISKS: Pair C links belong under Brand protection pending final Pair A/B sidebar coordination. This branch leaves the shared sidebar and Pair A's Automation group untouched. The existing sidebar links continue through guarded redirects. Breach alert removal awaits Raul and Nuray's agreement under B3.
 
 NEXT: Coordinate final navigation and breach alert ownership with Pairs A and B.
 
