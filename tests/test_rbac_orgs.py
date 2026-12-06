@@ -428,6 +428,7 @@ def test_domain_verification_lifecycle_monitor_recheck_quickcheck_and_rua_gate(m
             # 2. Verify before publishing TXT -> 422 (status = failed)
             r_fail = await c.post("/api/org/domains/brandnew.example/verify")
             assert r_fail.status_code == 422
+            assert r_fail.json()["domain"]["last_checked_at"]
             assert db.get_org_domain(oid, "brandnew.example")["status"] == "failed"
 
             # 3. Publish matching TXT -> Verify succeeds (200), baseline scan saved
@@ -468,6 +469,11 @@ def test_domain_verification_lifecycle_monitor_recheck_quickcheck_and_rua_gate(m
             assert db.get_watch("brandnew.example", org_id=oid)["enabled"] is False
             assert any(e["type"] == "domain_verification_lost" for e in db.list_events("brandnew.example", org_id=oid))
             assert any(a["action"] == "domain.verification_lost" for a in db.list_audit_log(oid))
+            assert not db.is_verified("brandnew.example", oid)
+            txt_zone["_failsafe-verify.brandnew.example"] = ([tok], "ok")
+            async with _client_for_user(users["org_owner"]["id"])[0] as c:
+                assert (await c.post("/api/org/domains/brandnew.example/verify")).status_code == 200
+            assert db.is_verified("brandnew.example", oid)
         finally:
             await m.stop()
 
