@@ -476,10 +476,11 @@ def test_domain_verification_lifecycle_monitor_recheck_quickcheck_and_rua_gate(m
 
 # ---------------------------------------------------------------- 5. Disabled Session Death, Email Domain Rules, Invites & Audit Triggers
 
-def test_disabled_session_death_email_domain_rules_invite_single_use_and_append_only_audit_log():
+def test_disabled_session_death_email_domain_rules_invite_single_use_and_append_only_audit_log(monkeypatch):
     org, users = _seed_org_with_six_roles("Security Org", "sec-org", "sec.example")
     oid = org["id"]
     db.add_org_domain(oid, "pending-sec.example", smtp_demo.make_domain_verify_token(), status="pending")
+    monkeypatch.setenv("FAILSAFE_DEMO_MODE", "1")
     db.upsert_verified_domain(oid, "seeded-thirdparty.example", seeded_demo=True)
 
     async def go():
@@ -671,3 +672,17 @@ def test_ownership_txt_queries_resolver_in_offline_mode(monkeypatch):
     monkeypatch.setattr(smtp_demo, "get_live_txt", collector.get_live_txt)
     assert smtp_demo.verify_domain_txt("owned.example", value)["verified"]
     assert queries == [("_failsafe-verify.owned.example", "TXT")]
+
+
+def test_demo_verification_is_revoked_when_demo_mode_is_disabled(monkeypatch):
+    db.init_db()
+    domain = "seeded.example"
+    monkeypatch.setenv("FAILSAFE_DEMO_MODE", "1")
+    assert db.upsert_verified_domain(1, domain, seeded_demo=True)
+    assert db.is_verified(domain, 1)
+
+    monkeypatch.delenv("FAILSAFE_DEMO_MODE")
+    assert db.init_db()
+    assert not db.is_verified(domain, 1)
+    assert db.get_org_domain(1, domain)["status"] == "pending"
+    assert db.upsert_verified_domain(1, domain, seeded_demo=True) is None

@@ -45,7 +45,7 @@ def ensure_test_user(*, must_change_password: bool = False) -> dict:
     return user
 
 
-def verify_test_domains(*domains: str, org_id: int = 1, seeded_demo: bool = True) -> None:
+def verify_test_domains(*domains: str, org_id: int = 1, seeded_demo: bool = False) -> None:
     """Register fixture domains as verified in `org_id` for HTTP route tests gated by domain ownership."""
     db.init_db()
     for d in domains:

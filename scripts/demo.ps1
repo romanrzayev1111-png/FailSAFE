@@ -23,6 +23,7 @@ Set-Location $Root
 if (-not (Test-Path $Py)) { Write-Host "missing $Py - create the .venv first" -ForegroundColor Red; exit 1 }
 
 # 1. Environment for the stage run (this process and the server it starts)
+$env:FAILSAFE_DEMO_MODE = "1"
 $env:FAILSAFE_OFFLINE = "1"              # cached DNS + cached lookalikes, no live lookups
 $env:FAILSAFE_MONITOR_INTERVAL = "10"    # watches re-run every 10 s (from the cache)
 $env:FAILSAFE_DB_PATH = $DemoDb          # stage data stays out of failsafe.db
