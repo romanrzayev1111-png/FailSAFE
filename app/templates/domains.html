@@ -71,7 +71,7 @@
   <section id="pending-doms-panel" class="panel panel-pad hidden" style="border-left:3px solid var(--mustard);display:flex;flex-direction:column;gap:10px">
     <div class="panel-head" style="margin-bottom:0">
       <h2 class="panel-title">Domains awaiting DNS ownership verification</h2>
-      <span class="cap-12">Publish the TXT record below, then click Verify DNS</span>
+      <span class="cap-12">Publish the TXT record below, then click Verify now</span>
     </div>
     <div id="pending-doms-list" style="display:flex;flex-direction:column;gap:8px"></div>
   </section>
@@ -862,7 +862,7 @@
       } else {
         $("add-dom-input").value = "";
         $("add-dom-drawer").classList.add("hidden");
-        flash(`Added ${j.domain.name}. Publish the _failsafe-verify TXT record below and click Verify DNS.`, false);
+        flash(`Added ${j.domain.name}. Publish the _failsafe-verify TXT record below and click Verify now.`, false);
         await loadDomains();
       }
     } finally {
