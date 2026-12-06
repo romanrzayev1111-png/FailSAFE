@@ -2825,7 +2825,109 @@ CREATE TABLE IF NOT EXISTS automation_sandbox_pending (
     UNIQUE (org_id, case_id, task_id)
 );
 CREATE INDEX IF NOT EXISTS automation_sandbox_pending_state ON automation_sandbox_pending (state, id);
+CREATE TABLE IF NOT EXISTS automation_workflows (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    org_id      INTEGER NOT NULL,
+    version     INTEGER NOT NULL,
+    doc_json    TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    created_by  TEXT,
+    UNIQUE (org_id, version)
+);
+CREATE TABLE IF NOT EXISTS automation_run_steps (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    org_id       INTEGER NOT NULL,
+    case_id      INTEGER NOT NULL,
+    run_token    TEXT NOT NULL,
+    node_id      TEXT NOT NULL,
+    node_type    TEXT NOT NULL,
+    status       TEXT NOT NULL,
+    started_at   TEXT,
+    ended_at     TEXT,
+    duration_ms  INTEGER NOT NULL DEFAULT 0,
+    step_json    TEXT NOT NULL,
+    UNIQUE (org_id, run_token, node_id)
+);
+CREATE INDEX IF NOT EXISTS automation_run_steps_case ON automation_run_steps (org_id, case_id, id);
 """
+
+
+def save_workflow_version(org_id: int, doc: dict, actor_email: str | None) -> int | None:
+    """Store a validated workflow as the organisation's next version. Returns the version number."""
+    _ensure_automation_schema()
+    try:
+        with closing(_connect()) as conn:
+            row = conn.execute("SELECT MAX(version) FROM automation_workflows WHERE org_id = ?", (org_id,)).fetchone()
+            version = int(row[0] or 1) + 1 if row and row[0] else 2
+            doc = {**doc, "version": version}
+            conn.execute("INSERT INTO automation_workflows (org_id, version, doc_json, created_at, created_by) "
+                         "VALUES (?, ?, ?, ?, ?)", (org_id, version, json.dumps(doc), _now(), actor_email))
+            conn.commit()
+            return version
+    except sqlite3.Error as exc:
+        log.error("db error: %s", exc)
+        return None
+
+
+def get_workflow(org_id: int, version: int | None = None) -> dict | None:
+    """The organisation's latest saved workflow (or one version), or None when it uses the default."""
+    _ensure_automation_schema()
+    if version is None:
+        r = _execute("SELECT doc_json FROM automation_workflows WHERE org_id = ? ORDER BY version DESC LIMIT 1",
+                     (org_id,), fetch="one")
+    else:
+        r = _execute("SELECT doc_json FROM automation_workflows WHERE org_id = ? AND version = ?",
+                     (org_id, version), fetch="one")
+    if not r:
+        return None
+    try:
+        return json.loads(r["doc_json"])
+    except ValueError:
+        return None
+
+
+def list_workflow_versions(org_id: int, limit: int = 50) -> list[dict]:
+    _ensure_automation_schema()
+    rows = _execute("SELECT version, created_at, created_by FROM automation_workflows WHERE org_id = ? "
+                    "ORDER BY version DESC LIMIT ?", (org_id, limit), fetch="all") or []
+    return [dict(r) for r in rows]
+
+
+def save_run_step(org_id: int, case_id: int, run_token: str, step: dict) -> None:
+    """Insert or update one workflow step (called when a node starts and again when it ends)."""
+    _ensure_automation_schema()
+    try:
+        with closing(_connect()) as conn:
+            conn.execute(
+                "INSERT INTO automation_run_steps (org_id, case_id, run_token, node_id, node_type, status, started_at, "
+                "ended_at, duration_ms, step_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (org_id, run_token, node_id) DO UPDATE SET status = excluded.status, "
+                "ended_at = excluded.ended_at, duration_ms = excluded.duration_ms, step_json = excluded.step_json",
+                (org_id, case_id, run_token, step["node_id"], step["type"], step["status"], step.get("started_at"),
+                 step.get("ended_at"), int(step.get("duration_ms") or 0), json.dumps(step)))
+            conn.commit()
+    except sqlite3.Error as exc:
+        log.error("db error: %s", exc)
+
+
+def list_run_steps(org_id: int, case_id: int, run_token: str | None = None) -> tuple[str | None, list[dict]]:
+    """Steps of one run of a case (the latest when run_token is None): (run_token, [step dicts])."""
+    _ensure_automation_schema()
+    if run_token is None:
+        r = _execute("SELECT run_token FROM automation_run_steps WHERE org_id = ? AND case_id = ? "
+                     "ORDER BY id DESC LIMIT 1", (org_id, case_id), fetch="one")
+        if not r:
+            return None, []
+        run_token = r["run_token"]
+    rows = _execute("SELECT step_json FROM automation_run_steps WHERE org_id = ? AND case_id = ? AND run_token = ? "
+                    "ORDER BY id", (org_id, case_id, run_token), fetch="all") or []
+    out = []
+    for row in rows:
+        try:
+            out.append(json.loads(row["step_json"]))
+        except ValueError:
+            continue
+    return (run_token if out else None), out
 
 SANDBOX_PENDING_STATES = ("waiting", "done", "failed", "expired", "closed")
 

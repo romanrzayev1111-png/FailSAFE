@@ -1,0 +1,37 @@
+{
+  "id": "default-workflow",
+  "name": "Default triage workflow",
+  "version": 1,
+  "trigger": "case.created",
+  "description": "New case -> Parse -> header, content, URL and sender-domain checks in parallel; IF the mail has attachments, the static attachment check (and the sandbox when configured) -> AI analyst -> Verdict (TP / FP / REVIEW). Shadow mode: no mailbox action, a person confirms.",
+  "settings": {"timeout_seconds": 20, "retries": 1, "thresholds": {"block": 70, "review": 35}},
+  "nodes": [
+    {"id": "start", "type": "trigger", "config": {}, "position": {"x": 0, "y": 200}},
+    {"id": "parse", "type": "parse", "config": {}, "position": {"x": 180, "y": 200}},
+    {"id": "header", "type": "header", "config": {}, "position": {"x": 400, "y": 20}},
+    {"id": "content", "type": "content", "config": {}, "position": {"x": 400, "y": 110}},
+    {"id": "url", "type": "url", "config": {}, "position": {"x": 400, "y": 200}},
+    {"id": "sender_domain", "type": "sender_domain", "config": {}, "position": {"x": 400, "y": 290}},
+    {"id": "has_attachment", "type": "if", "config": {"left": "message.attachment_count", "op": ">", "right": 0},
+     "position": {"x": 400, "y": 380}},
+    {"id": "attachment", "type": "attachment", "config": {"timeout_seconds": 20}, "position": {"x": 620, "y": 380}},
+    {"id": "ai", "type": "ai", "config": {}, "position": {"x": 840, "y": 200}},
+    {"id": "verdict", "type": "verdict", "config": {}, "position": {"x": 1040, "y": 200}}
+  ],
+  "edges": [
+    {"from": "start", "to": "parse"},
+    {"from": "parse", "to": "header"},
+    {"from": "parse", "to": "content"},
+    {"from": "parse", "to": "url"},
+    {"from": "parse", "to": "sender_domain"},
+    {"from": "parse", "to": "has_attachment"},
+    {"from": "has_attachment", "to": "attachment", "branch": "yes"},
+    {"from": "has_attachment", "to": "ai", "branch": "no"},
+    {"from": "header", "to": "ai"},
+    {"from": "content", "to": "ai"},
+    {"from": "url", "to": "ai"},
+    {"from": "sender_domain", "to": "ai"},
+    {"from": "attachment", "to": "ai"},
+    {"from": "ai", "to": "verdict"}
+  ]
+}
