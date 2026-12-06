@@ -2024,6 +2024,13 @@ async def settings_page(request: Request, first_login: str = "", saved: str = ""
 @app.get("/team", response_class=HTMLResponse)
 async def team_page(request: Request, tab: str = ""):
     """Team & access: organisation, users, roles and activity log (the admin half of the old Settings page)."""
+    if tab == "integrations":
+        denied = await _require_perm(request, "integration.manage")
+        if denied:
+            return denied
+        org_id, _, _ = _actor(request)
+        options = await run_in_threadpool(db.integration_options, org_id)
+        return _page(request, "integrations.html", {"options": options})
     _, _, perms = _actor(request)
     if tab not in {"org", "users", "roles", "audit"}:
         tab = next((t for t, p in (("users", "user.manage"), ("roles", "role.manage"), ("audit", "audit.view"))
@@ -2625,11 +2632,17 @@ async def monitoring_page(request: Request):
 
 
 @app.get("/reports", response_class=HTMLResponse)
-async def reports_hub(request: Request, domain: str = "", inventory: str = "any"):
+async def reports_hub(request: Request, domain: str = "", inventory: str = "any", tab: str = ""):
     denied = await _require_perm(request, "report.view")
     if denied:
         return denied
     org_id, _, _ = _actor(request)
+    if tab == "periodic":
+        _, _, permissions = _actor(request)
+        reports = await run_in_threadpool(db.list_posture_pdfs, org_id)
+        options = (await run_in_threadpool(db.integration_options, org_id)
+                   if "integration.manage" in permissions else None)
+        return _page(request, "periodic_reports.html", {"reports": reports, "options": options})
     chosen = (domain or "").strip()
     if not chosen:
         doms = await run_in_threadpool(lambda: db.portfolio(200, org_id=org_id, verified_only=True))
@@ -2664,12 +2677,11 @@ async def integrations_page(request: Request):
     denied = await _require_perm(request, "integration.manage")
     if denied:
         return denied
-    org_id, _, _ = _actor(request)
-    options = await run_in_threadpool(db.integration_options, org_id)
-    return _page(request, "integrations.html", {"options": options})
+    return RedirectResponse("/team?tab=integrations", status_code=307)
 
 
 @app.put("/api/integrations")
+@app.patch("/api/integrations")
 async def save_integrations(request: Request):
     denied = await _require_perm(request, "integration.manage")
     if denied:
@@ -2679,12 +2691,15 @@ async def save_integrations(request: Request):
         options = await request.json()
     except (ValueError, UnicodeError):
         options = None
-    keys = {*posture_schedule.CHANNELS, *posture_schedule.CADENCES}
-    if not isinstance(options, dict) or not keys <= options.keys() <= keys | {"report_delivery"} or any(
-        type(value) is not bool for value in options.values()
-    ):
+    required = {*posture_schedule.CHANNELS, *posture_schedule.CADENCES}
+    allowed = required | {"report_delivery"}
+    partial = request.method == "PATCH"
+    if (not isinstance(options, dict) or not options or not options.keys() <= allowed
+            or (not partial and not required <= options.keys())
+            or any(type(value) is not bool for value in options.values())):
         return JSONResponse({"error": "send valid integration options as booleans"}, status_code=400)
-    if not await run_in_threadpool(db.save_integration_options, org_id, options):
+    save = db.patch_integration_options if partial else db.save_integration_options
+    if not await run_in_threadpool(save, org_id, options):
         return JSONResponse({"error": "settings could not be saved"}, status_code=500)
     await _audit(request, "integration.configure", target_type="integration", detail=options)
     return options
@@ -2712,9 +2727,7 @@ async def periodic_reports_page(request: Request):
     denied = await _require_perm(request, "report.view")
     if denied:
         return denied
-    org_id, _, _ = _actor(request)
-    reports = await run_in_threadpool(db.list_posture_pdfs, org_id)
-    return _page(request, "periodic_reports.html", {"reports": reports})
+    return RedirectResponse("/reports?tab=periodic", status_code=307)
 
 
 @app.get("/reports/periodic/{report_id}.pdf")

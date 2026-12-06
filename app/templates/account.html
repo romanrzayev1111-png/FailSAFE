@@ -51,6 +51,9 @@
         {% if can_view_audit %}
         <button type="button" class="subtab{{ ' active' if st_tab == 'audit' }}" data-stab="audit" role="tab">Activity log</button>
         {% endif %}
+        {% if 'integration.manage' in user_permissions %}
+        <a class="subtab" href="/team?tab=integrations">Integrations</a>
+        {% endif %}
       </nav>
       {% endif %}
 
