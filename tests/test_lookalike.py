@@ -655,3 +655,56 @@ def test_passive_dkim_evidence_does_not_assert_a_website():
     assert row["dkim_key_seen"] and row["sending_dns_evidence"]
     assert row["can_receive_email"] is False and row["web_available"] is None
     assert not row["locked_down"] and "mail-signing setup" in row["why"]
+
+
+def test_one_nxdomain_answer_means_the_name_does_not_exist_even_if_another_lookup_timed_out():
+    """C1 live acceptance: public resolvers often time out on NS while A/AAAA/MX already answer NXDOMAIN."""
+    answers = {"NS": "timeout", "A": "nxdomain", "AAAA": "nxdomain", "MX": "timeout"}
+    r = lookalike._phase1({"ascii": "akm-invoice.example", "domain": "akm-invoice.example"},
+                          lambda name, rtype: ([], answers[rtype]))
+    assert r["status"] == "does not resolve" and r["error"] is None
+    every_lookup_failed = lookalike._phase1({"ascii": "slow.example", "domain": "slow.example"},
+                                            lambda name, rtype: ([], "timeout"))
+    assert every_lookup_failed["status"] == "check_failed" and "NS timeout" in every_lookup_failed["error"]
+    exists_without_records = lookalike._phase1({"ascii": "empty.example", "domain": "empty.example"},
+                                               lambda name, rtype: ([], "nodata" if rtype != "MX" else "timeout"))
+    assert exists_without_records["status"] == "check_failed"     # no proof either way: never reported as safe
+
+
+def test_dns_timeout_leaves_room_for_slow_public_resolvers():
+    assert lookalike.DEFAULT_TIMEOUT >= 5
+
+
+def test_failed_mail_lookups_are_never_reported_as_no_mail():
+    """C1 live acceptance: a timed-out MX/TXT lookup must not lower the risk or claim 'no mail records'."""
+    def resolver(answers):
+        return lambda name, rtype: answers.get(rtype, ([], "nodata"))
+
+    org = {"ascii": "northwind.example", "domain": "northwind.example", "ns": ["ns1.northwind.example"], "mx": []}
+    cand = {"ascii": "northwlnd.example", "domain": "northwlnd.example", "technique": "replacement",
+            "detail": "'l' for 'i'", "rank": 1}
+    unknown = check([cand], resolver({"NS": (["ns1.other.example."], "ok"), "MX": ([], "timeout"),
+                                      "TXT": ([], "timeout")}), 1, 1)["checked"]
+    r = assess(org, unknown)["results"][0]
+    assert r["mail_checked"] is False and r["risk"] == "MEDIUM"
+    assert "could not be checked" in r["why"] and "no address or usable mail" not in r["why"]
+    assert not FORBIDDEN.search(r["why"])
+    known = check([cand], resolver({"NS": (["ns1.other.example."], "ok")}), 1, 1)["checked"]
+    r = assess(org, known)["results"][0]
+    assert r["mail_checked"] is True and r["risk"] == "LOW"          # checked and really empty
+
+
+def test_a_timed_out_lookup_is_retried_once(monkeypatch):
+    monkeypatch.delenv("FAILSAFE_OFFLINE", raising=False)
+    monkeypatch.setattr(lookalike, "_next_dns_query", 0.0)
+    calls = []
+
+    def flaky(name, rtype, lifetime):
+        calls.append(rtype)
+        if len(calls) == 1:
+            raise lookalike.dns.exception.Timeout()
+        raise lookalike.dns.resolver.NXDOMAIN()
+
+    monkeypatch.setattr(lookalike.collector._resolver, "resolve", flaky)
+    assert lookalike.dns_resolver(timeout=1)("gone.example", "A") == ([], "nxdomain")
+    assert calls == ["A", "A"]
