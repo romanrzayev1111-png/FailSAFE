@@ -4643,9 +4643,14 @@ async def api_org_domains_verify(domain: str, request: Request):
         # Run initial baseline posture scan once ownership is proven
         await _scan_and_save(norm, org_id=org_id)
         return {"verified": True, "domain": _format_org_domain(updated, show_token=True), "error": None}
+    status = dom_row["status"]
+    if res.get("definitive_missing"):
+        status = "verification_lost" if status in {"verified", "verification_lost"} else "failed"
     updated = await run_in_threadpool(
-        lambda: db.set_domain_verification(org_id, norm, status="failed", error=res.get("error"))
+        lambda: db.set_domain_verification(org_id, norm, status=status, error=res.get("error"))
     )
+    if status == "verification_lost":
+        await run_in_threadpool(lambda: db.update_watch(norm, org_id=org_id, enabled=False))
     await _audit(
         request, "domain.verify.failure", target_type="domain", target_id=norm,
         detail={"reason": res.get("error")},

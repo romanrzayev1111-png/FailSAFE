@@ -97,6 +97,11 @@ def get_txt(name: str) -> tuple[list[str], str]:
     """TXT lookup. Returns (records, status); never raises."""
     if offline_mode():
         return [], "error: offline mode (no DNS)"
+    return get_live_txt(name)
+
+
+def get_live_txt(name: str) -> tuple[list[str], str]:
+    """Query DNS directly for domain ownership verification."""
     try:
         answer = _resolver.resolve(name, "TXT")
         return [b"".join(r.strings).decode("utf-8", "replace") for r in answer], "ok"
