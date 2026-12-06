@@ -18,8 +18,9 @@ CHANGED TEST EXPECTATIONS: none
 TESTS: python -m pytest -q -> 850 passed, 1 skipped (baseline on main 843 passed, 1 skipped; 7 new); existing hold queue, cases and RUA upload tests pass unchanged; ruff check . -> all checks passed; bandit -q -r app -x app/static -> Low 5 / Medium 8 / High 0, same as main; pip-audit -r requirements.txt -> no known vulnerabilities; tests/test_appsettings.py -> passed; node --check app/static/fs-upload.js -> OK
 TESTS: new tests: macro structure and accessibility attributes, defaults and auto mode, escaping of macro arguments, script served to signed-in users only and contains no remote URL, component CSS present, guard that no template other than _upload.html contains type="file", page test over all 6 default roles (control shown exactly with holdqueue.manage / automation.run / rua.upload)
 SECURITY: no route or permission changed; macro output auto-escaped (tested with script and img payloads); the upload control is only shown to roles the server would accept; static assets still require a session
-DEMO: not run by the agent (see RISKS)
-RISKS: screenshots at 1280 and 1440 px and the in-browser click-through (drag and drop, Remove, keyboard, console) were not done by the agent: launching a headless browser was not permitted in this session; to be done by hand on /hold-queue, /automation/cases and /senders before the PR
-RISKS: the drag-and-drop, file-list and Remove behaviour has no automated test (no JavaScript test runner by project rule); covered by node --check and code review only
+DEMO: isolated test DB (FAILSAFE_OFFLINE=1, FAILSAFE_MONITOR=0, port 8799, one org with northwind.example verified, org_owner user); manual browser check by Nuray (see RISKS)
+RISKS: manual browser check done by Nuray on /hold-queue, /automation/cases and /senders at 1280 and 1440 px: click, drag and drop, Remove, keyboard (Tab + Enter) and upload work; a drop outside the zone does nothing; console clean; the server still refuses a wrong file type on Senders. The agent did not run a browser (a headless browser was not permitted in this session)
+RISKS: the drag-and-drop, file-list and Remove behaviour has no automated test (no JavaScript test runner by project rule); covered by node --check, code review and the manual browser check
+RISKS: out of scope (Pair A page, not changed in B2): on /automation/cases the AI analyst checkbox labels overflow the right edge of the panel at 1280 and 1440 px
 NEXT: B4 sidebar and naming cleanup (Nuray), after B1 lands; screenshots of each upload area for the PR
 === END ===
