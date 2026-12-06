@@ -11,7 +11,7 @@ to an enforcing policy. It keeps watching the domain afterwards and flags lookal
 are set up to send or receive email. Each organisation sees only its own verified domains, and every
 user gets a role that decides which pages and actions they can use.
 
-## What's new: Automation and Brand protection
+## What's new: Automation and Lookalike domains
 
 Mail that failed SPF, DKIM or DMARC is no longer just refused or sent to spam: FailSafe opens a **case**, analyses it,
 and recommends **block**, **release** or **review**. A person can always overrule the engine until the case is closed.
@@ -87,7 +87,7 @@ at monitoring-only and the domain stays spoofable.
 | 4. **Sender inventory** | Upload DMARC aggregate (RUA) reports; every sending source is classified into one of four buckets and attributed to a known vendor where the evidence supports it. |
 | 5. **Roadmap** | Ordered fix steps from the current state to `p=reject`, naming the unknown senders that block enforcement. Exportable as PDF. |
 | 6. **Continuous monitoring** | Watched domains are re-scanned on a schedule; any posture change becomes a drift event with evidence, shown on the portfolio dashboard and in the posture report. |
-| 7. **Lookalike exposure** | Typo, homoglyph, TLD-swap and keyword variants of the domain are checked in DNS; names that can send or receive email are listed first. *Brand protection* keeps a watch list per verified domain and a risk history per candidate (MX, SPF, DMARC and web changes over time). |
+| 7. **Lookalike exposure** | Typo, homoglyph, TLD-swap and keyword variants of the domain are checked in DNS; names that can send or receive email are listed first. *Lookalike domains* keeps a watch list per verified domain and a risk history per candidate (MX, SPF, DMARC and web changes over time). |
 | 8. **Sender reputation** | Domain age (RDAP), DNS hygiene, optional DNSBL and TLD-risk signals, shown next to the verdict and never changing it. |
 | 9. **Organisations and roles** | Local login, verified domains per organisation, six default roles (org owner, SOC admin, security engineer, SOC analyst, system admin, read-only auditor) and custom roles; every sensitive action lands in an append-only audit log. *My account* (own username and password) is separate from *Team & access* (organisation, users, roles, activity log), and every destructive change asks for confirmation. The SOC analyst is the entry-level role: no administration, integrations or automation. |
 | 10. **Reject hold queue** | Inbound mail that failed DMARC can be held for review instead of refused: per-organisation on/off switch, retention limit, header and authentication view, discard or approve-for-release, each decision in the audit log. Release delivery is disabled (FailSafe never sends mail). |
@@ -131,17 +131,17 @@ at monitoring-only and the domain stays spoofable.
 
 ![Lookalike domains](docs/screenshots/lookalike.png)
 
-**Brand protection** (`/lookalike`): watch list of verified domains and stored lookalike checks
+**Lookalike domains** (`/lookalike`): watch list of verified domains and stored lookalike checks
 
-![Brand protection](docs/screenshots/brand-protection.png)
+![Lookalike domains watch list](docs/screenshots/brand-protection.png)
 
 
 
-**Integrations** (`/integrations`): alert channels and periodic report settings
+**Integrations** (Team & access → Integrations, `/team?tab=integrations`): alert channels and periodic report settings
 
 ![Integrations](docs/screenshots/integrations.png)
 
-**Periodic posture reports** (`/reports/periodic`): scheduled weekly or monthly PDFs
+**Periodic posture reports** (Reports → Periodic posture reports, `/reports?tab=periodic`): scheduled weekly or monthly PDFs
 
 ![Periodic posture reports](docs/screenshots/periodic-reports.png)
 

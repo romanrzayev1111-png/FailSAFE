@@ -34,7 +34,7 @@
       {% if 'domain.view' in uperms %}
       <a href="/lookalike" class="fs-nav-item{{ ' on' if active == 'brand-protection' }}">
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 3 4 6v5c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
-        <span class="fs-nav-lbl">Brand protection</span>
+        <span class="fs-nav-lbl">Lookalike domains</span>
       </a>
       {% endif %}
       {% if 'quickcheck.run' in uperms %}
@@ -109,24 +109,6 @@
         <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
         <span class="fs-nav-lbl">Reports</span>
       </a>
-    </nav>
-    {% endif %}
-
-    {% if 'integration.manage' in uperms or 'report.view' in uperms %}
-    <nav class="fs-sb-group" aria-label="Brand protection">
-      <div class="fs-sb-head">Brand protection</div>
-      {% if 'integration.manage' in uperms %}
-      <a href="/integrations" class="fs-nav-item{{ ' on' if active == 'integrations' }}">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/></svg>
-        <span class="fs-nav-lbl">Integrations</span>
-      </a>
-      {% endif %}
-      {% if 'report.view' in uperms %}
-      <a href="/reports/periodic" class="fs-nav-item{{ ' on' if active == 'periodic-reports' }}">
-        <svg class="fs-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        <span class="fs-nav-lbl">Periodic posture reports</span>
-      </a>
-      {% endif %}
     </nav>
     {% endif %}
 

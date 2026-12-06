@@ -1,4 +1,4 @@
-# Automation (SOAR) analyser contract — T10
+# Automation analyser contract — T10
 
 Version `1.0` (`app.automation.contract.CONTRACT_VERSION`). Every analyser in the Automation section
 (header, content, AI, attachment, URL, sender domain) is built against these types **only**. If you
