@@ -1,0 +1,10 @@
+=== REPORT ===
+DONE: Microsoft 365 intake through Microsoft Graph (app registration, client credentials): unread mail from a quarantine folder becomes a case, processed mail is marked read, release moves the original message to the inbox (app/automation/cloud_intake.py)
+DONE: Gmail intake through the Gmail API (OAuth refresh token, gmail.modify): same flow with a quarantine label; release adds INBOX and removes the label
+DONE: one mailbox source at a time (IMAP, then Graph, then Gmail) through intake.intake_config() / mailbox_for(); the background poller, "Check quarantine mailbox now", live release and the Cases page use whichever source is configured; the case source is imap, graph or gmail
+DONE: safety: fixed Microsoft / Google endpoints only, ids checked before they go into a URL, answers size-capped, 20 s timeout per call, cached access token, secrets only from the environment (never stored, logged or shown), nothing sends mail
+FILES: app/automation/cloud_intake.py, app/automation/intake.py, app/main.py, app/templates/automation_cases.html, tests/test_automation_cloud_intake.py, .env.example, docs/AUTOMATION.md, reports/T28-aslan.md
+VERIFIED: python -m pytest -q -> all passed (7 new tests with fake Graph and Gmail APIs: off unless fully configured, secrets never shown, source priority, fetch / mark read / release by move or relabel, malformed and path-like ids skipped, refused credentials reported without the secret, only the fixed hosts are called, never a send; app flow: poll opens a graph case, a second poll takes nothing, live release moves the message, read-only 403, another organisation 403, audit records the source, Cases page names the source); ruff check . -> all checks passed; bandit -> 13 findings, all pre-existing; pip-audit -> no known vulnerabilities; tests/test_appsettings.py -> passed (all test secrets from the settings file)
+ISSUES: not tried against a real Microsoft 365 tenant or Gmail account (none available here); the Graph app needs an application access policy so it can only read the quarantine mailbox, which the tenant admin sets up
+NEXT: none
+=== END ===

@@ -40,11 +40,22 @@ The shared types are specified in [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT
      `FAILSAFE_INTAKE_IMAP_*` in the environment configures it (never the database or UI). A background task
      polls every `FAILSAFE_INTAKE_POLL_SECONDS` while the org has intake on. *Check quarantine mailbox now*
      polls on demand. Processed messages are flagged `\Seen`.
-  2. `.eml` upload and *Load demo messages* (`fixtures/automation/*.eml`) for the demo.
-  3. A hold-queue message (`POST /api/automation/cases/from-held/{id}`).
-- **Later options** behind the same `Mailbox` protocol (`fetch_new`, `mark_processed`, `release`):
-  Microsoft Graph (Exchange Online quarantine / a shared mailbox), the Gmail API, and an SMTP relay or Postfix
-  milter that accepts DMARC-fail mail with `250` and hands it to FailSafe.
+  2. **Microsoft 365** (T28, `app/automation/cloud_intake.py`): a quarantine folder in an Exchange Online mailbox,
+     read through Microsoft Graph with an app registration (client credentials, application permission
+     `Mail.ReadWrite`, limited to that mailbox with an application access policy). `FAILSAFE_INTAKE_GRAPH_*`.
+     Processed mail is marked read; release **moves** the original message to the inbox.
+  3. **Gmail** (T28): a quarantine label read through the Gmail API with an OAuth refresh token (scope
+     `gmail.modify`). `FAILSAFE_INTAKE_GMAIL_*`. Processed mail is marked read; release puts the original message
+     back in the inbox (adds `INBOX`, removes the quarantine label).
+  4. `.eml` upload and *Load demo messages* (`fixtures/automation/*.eml`) for the demo.
+  5. A hold-queue message (`POST /api/automation/cases/from-held/{id}`).
+
+  One mailbox source at a time: IMAP, then Microsoft 365, then Gmail (the first one fully configured wins). The
+  case's `source` is `imap`, `graph` or `gmail`. Only fixed Microsoft / Google endpoints are called, ids are
+  checked before they go into a URL, answers are size-capped, every call has a 20 s timeout, and secrets come only
+  from the environment (never stored, logged or shown). Nothing sends mail.
+- **Later option** behind the same `Mailbox` protocol (`fetch_new`, `mark_processed`, `release`): an SMTP relay or
+  Postfix milter that accepts DMARC-fail mail with `250` and hands it to FailSafe.
 - **Per-organisation switch**, off by default: *Take in mail that failed SPF, DKIM or DMARC*
   (`automation.manage`).
 
