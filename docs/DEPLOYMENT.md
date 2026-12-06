@@ -133,7 +133,10 @@ its SQLite claim lock already prevents two processes from running the same watch
 proxy (nginx, Caddy) with TLS in front if anyone other than you should reach it. Session cookies get
 the `Secure` flag only when the request scheme is `https`, so uvicorn must trust the proxy's
 `X-Forwarded-Proto`: it does this by default for a proxy on `127.0.0.1` (the systemd path above); for
-a proxy on another address (Docker, a separate host) set `FORWARDED_ALLOW_IPS=<proxy IP>`. Set
+a proxy on another address (Docker, a separate host) set `FORWARDED_ALLOW_IPS=<proxy IP>`. FailSafe refuses
+write requests from another site: the browser's `Origin` must match the host the request was sent to, so the proxy
+must pass the original host on (nginx: `proxy_set_header Host $host;` or `X-Forwarded-Host`; Caddy does it by
+default). Otherwise saving anything fails with "cross-site request refused". Set
 `FAILSAFE_SECRET_KEY` to a random 32+ character value kept outside the repository.
 
 ## Updating the offline caches

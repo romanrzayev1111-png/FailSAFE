@@ -4103,6 +4103,9 @@ async def api_automation_tool(request: Request, slug: str):
             org_id, user["id"], user.get("email"), "sandbox.submit", target_type="attachment",
             target_id=sub.sha256[:16], detail={"sha256": sub.sha256})
     runs = [await run_in_threadpool(lambda a=a: auto_contract.run_analyzer(a, pm, ctx)) for a in analysers]
+    for r in runs:               # an analyser that finished with only "not checked" findings did not check anything
+        if r.status == "ok" and r.signals and all(s.not_checked for s in r.signals):
+            r.status = "not_checked"
     for a in analysers:          # files sent to an external sandbox (T22): one audit entry each, hash only
         for sub in getattr(a, "submissions", None) or []:
             await _audit(request, "sandbox.submit", target_type="attachment", target_id=sub.sha256[:16],

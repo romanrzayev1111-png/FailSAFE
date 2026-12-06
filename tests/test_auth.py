@@ -343,6 +343,39 @@ def test_csrf_rejection_on_forms_and_apis():
     asyncio.run(go())
 
 
+@pytest.mark.parametrize("hdrs,ok", [
+    ({}, True),                                                              # scripts without Origin: CSRF token decides
+    ({"origin": "http://127.0.0.1:8765", "host": "127.0.0.1:8765"}, True),
+    ({"origin": "https://failsafe.corp.example", "host": "127.0.0.1:8765",
+      "x-forwarded-host": "failsafe.corp.example"}, True),                    # behind a TLS proxy
+    ({"origin": "https://failsafe.corp.example", "host": "failsafe.corp.example"}, True),
+    ({"origin": "http://evil.example", "host": "127.0.0.1:8765"}, False),
+    ({"origin": "http://127.0.0.1:9999", "host": "127.0.0.1:8765"}, False),   # another local service
+    ({"origin": "null", "host": "127.0.0.1:8765"}, False),
+    ({"origin": "file://x", "host": "127.0.0.1:8765"}, False),
+    ({"sec-fetch-site": "cross-site", "host": "127.0.0.1:8765"}, False),
+    ({"sec-fetch-site": "same-origin", "origin": "http://127.0.0.1:8765", "host": "127.0.0.1:8765"}, True),
+])
+def test_same_origin_rule(hdrs, ok):
+    assert auth.is_same_origin_request(hdrs) is ok
+
+
+def test_cross_site_writes_are_refused_even_with_a_valid_csrf_token():
+    async def go():
+        async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://127.0.0.1:8765") as c:
+            authenticate_client(c)
+            for extra in ({"Origin": "http://evil.example"}, {"Sec-Fetch-Site": "cross-site"}, {"Origin": "null"}):
+                r = await c.post("/api/watches", json={"domain": "a.test"}, headers=extra)
+                assert r.status_code == 403 and r.json()["error"] == "cross-site request refused", extra
+                r = await c.put("/api/automation/settings", json={}, headers=extra)
+                assert r.status_code == 403, extra
+            r = await c.put("/api/automation/settings", json={}, headers={"Origin": "http://127.0.0.1:8765"})
+            assert r.status_code != 403                                       # the app's own pages still work
+            assert (await c.get("/api/automation/settings", headers={"Origin": "http://evil.example"})).status_code == 200
+
+    asyncio.run(go())
+
+
 def test_account_username_password_change_and_session_invalidation():
     other_hash = auth.hash_password(password("other_user"))
     db.create_user("existing_op", other_hash, must_change_password=False)

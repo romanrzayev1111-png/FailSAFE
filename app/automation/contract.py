@@ -42,7 +42,7 @@ MAX_MIME_PARTS = 100                  # leaf + container parts walked per messag
 SEVERITIES = ("info", "low", "medium", "high", "critical")
 VERDICTS = ("phishing", "suspicious", "false_positive", "clean")
 ACTIONS = ("block", "release", "review")
-RUN_STATUSES = ("ok", "failed", "timeout", "not_installed", "skipped")
+RUN_STATUSES = ("ok", "failed", "timeout", "not_installed", "skipped", "not_checked")   # not_checked: analysis tabs only
 NOT_ANALYSED = "not_analysed"         # the check failed or timed out: never safe, forces review
 NOT_CHECKED = "not_checked"           # an optional check is switched off or unavailable: informational only
 

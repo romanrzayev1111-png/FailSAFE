@@ -584,6 +584,41 @@ def is_valid_ws_origin(origin: str | None, host_header: str, scope_server, schem
     return expected_port > 0 and origin_port == expected_port
 
 
+def is_same_origin_request(headers: dict) -> bool:
+    """False for a state-changing request a browser sent from another site.
+
+    Sec-Fetch-Site "cross-site" is refused. An Origin header must name this server's host (the Host header, or
+    X-Forwarded-Host behind a proxy; a port, when the Host header has one, must match too). "null" is refused.
+    Requests without Origin (scripts, curl) pass here and still need the CSRF token.
+    """
+    if (headers.get("sec-fetch-site") or "").strip().lower() == "cross-site":
+        return False
+    origin = (headers.get("origin") or "").strip()
+    if not origin:
+        return True
+    if origin.lower() == "null":
+        return False
+    parsed = urlparse(origin)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    try:
+        origin_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    except ValueError:
+        return False
+    for raw in (headers.get("host"), (headers.get("x-forwarded-host") or "").split(",")[0]):
+        raw = (raw or "").strip()
+        if not raw:
+            continue
+        cand = urlparse("//" + raw)
+        try:
+            cand_port = cand.port
+        except ValueError:
+            continue
+        if (cand.hostname or "").lower() == parsed.hostname.lower() and cand_port in (None, origin_port):
+            return True
+    return False
+
+
 # ---------------------------------------------------------------- security headers
 
 def build_csp(*, embed_lookalike: bool = False) -> str:
@@ -831,6 +866,12 @@ class AuthMiddleware:
                 await _send_json(send, 403, {"error": "password change required"}, sec_headers)
             else:
                 await _send_redirect(send, "/account?first_login=1", sec_headers)
+            return
+
+        # 5a. Cross-site writes are refused on every route (defence in depth next to the CSRF token): a browser that
+        #     marks the request cross-site, or an Origin whose host is not this server's host.
+        if method in STATE_CHANGING_METHODS and not is_same_origin_request(headers):
+            await _send_json(send, 403, {"error": "cross-site request refused"}, sec_headers)
             return
 
         # 5. CSRF enforcement for all non-HTML-form state-changing routes (API, upload, lookalike fragment)
