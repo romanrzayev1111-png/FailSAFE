@@ -11,7 +11,7 @@ to an enforcing policy. It keeps watching the domain afterwards and flags lookal
 are set up to send or receive email. Each organisation sees only its own verified domains, and every
 user gets a role that decides which pages and actions they can use.
 
-## What's new: Automation (SOAR) and Brand protection
+## What's new: Automation and Brand protection
 
 Mail that failed SPF, DKIM or DMARC is no longer just refused or sent to spam: FailSafe opens a **case**, analyses it,
 and recommends **block**, **release** or **review**. A person can always overrule the engine until the case is closed.
@@ -19,16 +19,16 @@ and recommends **block**, **release** or **review**. A person can always overrul
 | Task | What it adds | Where |
 |---|---|---|
 | T10 | Shared analyser contract: one safe `.eml` parser, findings with evidence, "not analysed" / "not checked" instead of a silent pass | `app/automation/contract.py`, [`docs/AUTOMATION_CONTRACT.md`](docs/AUTOMATION_CONTRACT.md) |
-| T11 | Intake (IMAP quarantine mailbox, `.eml` upload, hold-queue link) and the **Cases** tab: assignment, history, decisions, statistics API | *Automation (SOAR) → Cases* |
-| T12 | **Header analysis**: authentication and alignment, Reply-To / Return-Path, display-name impersonation, Received chain, lookalike sender | *Header analysis* |
-| T13 | **Content analysis + AI**: urgency, payment changes, password requests, hidden text, prompt injection; an optional AI analyst (local Ollama or Claude) with capped weight that never decides alone | *Content analysis + AI* |
-| T14 | **Playbook engine**: versioned JSON playbooks, analysers in parallel with timeout and retry, transparent scoring rules R1–R8, shadow mode, live actions | *Playbooks* |
-| T15 | **Workflow map**: every run as intake → parse → analysers → score → decide → act | *Workflow map* |
-| T21 | **Attachment analysis** (Pair B): real file type from magic bytes, programs, scripts and risky file types, double extensions, ZIP archives unpacked in memory with zip-bomb limits, password-protected archives, Office macros, PDF JavaScript, YARA rules, optional hash-only MalwareBazaar lookup; hands each file to the sandbox (T22) when one is configured. Never opens or runs a file | *Attachment analysis* |
-| T22 | **Attachment sandbox** (Pair B): sends attachments to the organisation's isolated CAPE sandbox (its own VM, never this host) and shows the score, behaviour, processes, defanged network contacts and dropped files; separate `sandbox.submit` permission, hash-only audit, off until configured | *Attachment sandbox*, [`docs/SANDBOX_SETUP.md`](docs/SANDBOX_SETUP.md) |
-| T23 | **URL analysis** (Pair B): every link judged without being opened: displayed text vs real destination, lookalikes of your domains, punycode and mixed-script names, IP-address links, URL shorteners, young domains, optional URLhaus lookup; links shown defanged (`example[.]com`) | *URL analysis* |
-| T24 | **Sender domain analysis** (Pair B): the sender domain's own DMARC posture, age, reputation, resemblance to your domains, first-time senders | *Sender domain analysis* |
-| T25 | **AI summaries**: the AI analyst explains the attachment, sandbox, URL and sender-domain findings of a case in plain language, with up to three next steps. It explains only: it never changes a score or a decision. Off with the AI analyst; findings are fenced as untrusted data; every call audited by hash | *AI summary* in a case and on the analyser tabs |
+| T11 | Intake (IMAP quarantine mailbox, `.eml` upload, hold-queue link) and the **Cases** tab: assignment, history, decisions, statistics API | *Automation → Cases* |
+| T12 | **Header analysis**: authentication and alignment, Reply-To / Return-Path, display-name impersonation, Received chain, lookalike sender | workflow node *Header analysis* |
+| T13 | **Content analysis + AI**: urgency, payment changes, password requests, hidden text, prompt injection; an optional AI analyst (local Ollama or Claude) with capped weight that never decides alone | workflow node *Content analysis, AI analyst* |
+| T14 | **Playbook engine**: versioned JSON playbooks, analysers in parallel with timeout and retry, transparent scoring rules R1–R8, shadow mode, live actions | workflow node *Verdict* |
+| T15 | **Workflow map**: every run as intake → parse → analysers → score → decide → act | *Automation → Workflow map* |
+| T21 | **Attachment analysis** (Pair B): real file type from magic bytes, programs, scripts and risky file types, double extensions, ZIP archives unpacked in memory with zip-bomb limits, password-protected archives, Office macros, PDF JavaScript, YARA rules, optional hash-only MalwareBazaar lookup; hands each file to the sandbox (T22) when one is configured. Never opens or runs a file | workflow node *Attachment static* |
+| T22 | **Attachment sandbox** (Pair B): sends attachments to the organisation's isolated CAPE sandbox (its own VM, never this host) and shows the score, behaviour, processes, defanged network contacts and dropped files; separate `sandbox.submit` permission, hash-only audit, off until configured | workflow node *Attachment static*, [`docs/SANDBOX_SETUP.md`](docs/SANDBOX_SETUP.md) |
+| T23 | **URL analysis** (Pair B): every link judged without being opened: displayed text vs real destination, lookalikes of your domains, punycode and mixed-script names, IP-address links, URL shorteners, young domains, optional URLhaus lookup; links shown defanged (`example[.]com`) | workflow node *URL check* |
+| T24 | **Sender domain analysis** (Pair B): the sender domain's own DMARC posture, age, reputation, resemblance to your domains, first-time senders | workflow node *Sender domain* |
+| T25 | **AI summaries**: the AI analyst explains the attachment, sandbox, URL and sender-domain findings of a case in plain language, with up to three next steps. It explains only: it never changes a score or a decision. Off with the AI analyst; findings are fenced as untrusted data; every call audited by hash | *AI summary* in a case |
 | T26 | **YARA with `yara-x`**: the attachment rules also run with VirusTotal's `yara-x`, which installs on current Python versions where `yara-python` does not | `requirements-optional.txt` |
 | T27 | **Slow sandbox reports**: a sandbox report that is not ready during a case run is checked in the background; when it arrives the case is analysed again (given up after 6 hours, case stays in review) | case history, `FAILSAFE_SANDBOX_CHECK_SECONDS` |
 | T28 | **Microsoft 365 and Gmail intake**: quarantine mail from an Exchange Online folder (Microsoft Graph) or a Gmail label (Gmail API) besides IMAP; release moves the original message back to the inbox, nothing is ever sent | `FAILSAFE_INTAKE_GRAPH_*`, `FAILSAFE_INTAKE_GMAIL_*` |
@@ -36,9 +36,13 @@ and recommends **block**, **release** or **review**. A person can always overrul
 | T32 | **Credential leaks** (Pair C): breach notification summaries for verified domains only (notice, date, data types, number of affected accounts; never leaked records), 90-day retention, reset-and-MFA advice; off unless `FAILSAFE_LEAK_MONITOR=1` | *Credential leaks*, [`docs/LEAK_MONITORING.md`](docs/LEAK_MONITORING.md) |
 | A2 | **Workflow engine** (v14): every case now runs through an editable n8n-style workflow: a versioned JSON graph of nodes with **IF** branches (YES / NO), nodes in parallel with timeout and retry, every step stored as it runs, verdict **TP / FP / REVIEW**; fail-closed (a failed step or a broken IF can never give FP); shadow mode stays | `app/automation/workflow.py`, `GET/PUT /api/automation/workflow` |
 | A3 | **Node pack** (v14): **VirusTotal** (hash / URL / domain lookups only, never an upload), **dynamic analysis** (existing Hybrid Analysis sandbox reports by hash, never a submission), **IOC extract** (addresses, domains, links, IPs, hashes; defanged, deduplicated) and **DeepSeek** as an AI provider. Each is off until its key is set, has a timeout and a call limit, says *not checked* when off, and every external call is audited | workflow nodes, `FAILSAFE_VIRUSTOTAL_API_KEY`, `FAILSAFE_HYBRID_ANALYSIS_API_KEY`, `FAILSAFE_DEEPSEEK_API_KEY` |
+| A1 | **Read-only mailbox intake** (v14): IMAP, Microsoft 365 and Gmail are read **read-only** by default: FailSafe never marks, moves or deletes mail, looks back `FAILSAFE_INTAKE_LOOKBACK_DAYS` days, remembers every message it took (one case per message, Message-ID dedupe), and a *Test connection* button checks the mailbox without reading mail | *Automation → Cases*, `FAILSAFE_INTAKE_READ_ONLY` |
+| A4 | **Live workflow map** (v14): the workflow drawn as a graph; a case's run lights up node by node (ran, failed, not checked, skipped branch); click a node for its settings, input, findings and output; engineers edit in place (add, connect, configure, remove nodes), save versions, view old ones and **test-run** a draft on a bundled sample message (offline, no case is opened) | *Automation → Workflow map* |
+| A5 | **Case reports** (v14): one report per case: verdict TP / FP / REVIEW and why, recommended actions, IOC table (defanged, with VirusTotal / sandbox reputation), timeline of the run, findings per step, the analyst's decision; **PDF and JSON export** (`report.export`, audited); list with filters for verdict, date and sender domain | *Automation → Reports* |
+| A6 | **One Automation section** (v14): the sidebar group is *Automation* with Workflow map, Cases and Reports only; the separate analyser tabs and the Playbooks page became workflow nodes (old addresses open the map), the *Planned* group is gone, AI settings live on Cases and the shadow-mode evaluation on Reports | sidebar |
 | T33 | **Alerts and periodic reports** (Pair C): Telegram and webhook alerts for verdict regressions, new active lookalikes, breach notices and case spikes, each sent at most once; weekly or monthly posture PDFs built from stored data only | *Integrations*, *Periodic posture reports*, [`docs/ALERTS_AND_REPORTS.md`](docs/ALERTS_AND_REPORTS.md) |
 
-Safe by default: intake is off, shadow mode is on (decisions are logged, no action is taken), the AI is off, leak
+Safe by default: intake is off, mailboxes are read read-only, shadow mode is on (decisions are logged, no action is taken), the AI is off, leak
 monitoring and live alert delivery are off, and FailSafe never sends mail. Every page has its own permission, organisation scoping and audit log entries.
 Every case runs through the default workflow: parse, then the header, content, URL and sender-domain checks in
 parallel; IF the mail has links, a VirusTotal link lookup; IF it has attachments, the attachment check, a VirusTotal
@@ -90,7 +94,7 @@ at monitoring-only and the domain stays spoofable.
 | 9. **Organisations and roles** | Local login, verified domains per organisation, six default roles (org owner, SOC admin, security engineer, SOC analyst, system admin, read-only auditor) and custom roles; every sensitive action lands in an append-only audit log. *My account* (own username and password) is separate from *Team & access* (organisation, users, roles, activity log), and every destructive change asks for confirmation. The SOC analyst is the entry-level role: no administration, integrations or automation. |
 | 10. **Reject hold queue** | Inbound mail that failed DMARC can be held for review instead of refused: per-organisation on/off switch, retention limit, header and authentication view, discard or approve-for-release, each decision in the audit log. Release delivery is disabled (FailSafe never sends mail). |
 | 11. **Supplier and partner check** | Saved supplier domains are rated for invoice-spoofing risk and re-checked daily; each row shows when the next check runs. |
-| 12. **Automation (SOAR)** | Inbound mail that failed SPF, DKIM or DMARC becomes a **case**. A versioned, editable workflow (a graph with YES/NO branches) runs the header, content, attachment, URL, sender-domain and (optional) AI analysers in parallel, plus optional VirusTotal, sandbox-report and IOC steps, scores every finding transparently, and decides TP / FP / REVIEW: **block** and keep as evidence, **release** to the inbox, or **review**. Shadow mode (the default) only logs decisions until the false-positive and false-negative rates are measured. A person can always override. Standalone *Header analysis*, *Content analysis + AI*, *Attachment analysis*, *URL analysis*, *Sender domain analysis* and *Attachment sandbox* tabs, and a *Workflow map* of every run. See [`docs/AUTOMATION.md`](docs/AUTOMATION.md). |
+| 12. **Automation** | Inbound mail that failed SPF, DKIM or DMARC becomes a **case**. A versioned, editable workflow (a graph with YES/NO branches) runs the header, content, attachment, URL, sender-domain and (optional) AI analysers in parallel, plus optional VirusTotal, sandbox-report and IOC steps, scores every finding transparently, and decides TP / FP / REVIEW: **block** and keep as evidence, **release** to the inbox, or **review**. Shadow mode (the default) only logs decisions until the false-positive and false-negative rates are measured. A person can always override. Three pages: a live, editable *Workflow map*, *Cases* and *Reports* (one per case, PDF and JSON export). See [`docs/AUTOMATION.md`](docs/AUTOMATION.md). |
 | 13. **Credential leaks** | Breach notification summaries for the organisation's verified domains: which notice, when, which data types and how many accounts. Leaked records are never stored. Kept 90 days; the advice is a password reset and MFA. |
 | 14. **Alerts and periodic reports** | Telegram and webhook alerts (verdict regression, new active lookalike, breach notice, spike in automation cases), each sent at most once and audit-logged. Weekly or monthly posture PDFs (verdict history, drift, sender inventory changes, automation statistics, lookalikes, breach notices) from stored data only. |
 
@@ -174,48 +178,38 @@ at monitoring-only and the domain stays spoofable.
 
 ![Automation case](docs/screenshots/automation-case.png)
 
-**Automation: Workflow map** (`/automation/workflow?case=N`): intake → parse → analysers in parallel → score → decide → act for one run. Click a node to open its findings
+**Automation: Workflow map** (`/automation/workflow?case=N`): the workflow as a graph with one case's run drawn on it:
+green steps ran, dashed grey steps were not checked (no API key offline), the bold line is the path the run took through
+the YES / NO branches. The side panel shows the outcome, score, rule and what the engine did
 
 ![Workflow map](docs/screenshots/automation-workflow.png)
 
-**Automation: Playbooks** (`/automation/playbooks`): the pipeline, the decision rules R1–R8, shadow-mode evaluation, the JSON playbook and the AI analyst settings
+**Automation: a step of the run**: click a node for its settings, its input, its result and every finding with points
+and a plain-language explanation
 
-![Playbooks](docs/screenshots/automation-playbooks.png)
+![Workflow node](docs/screenshots/automation-workflow-node.png)
 
-**Automation: Header analysis** and **Content analysis + AI** (`/automation/analyse/header`, `/automation/analyse/content`): standalone tools, nothing is stored
+**Automation: edit mode** (security engineers): add a node from the list (analysers, VirusTotal, dynamic analysis, IOC
+extract, IF, AI), connect it, set its timeout and retries, then test-run the draft on a bundled sample message before
+saving it as a new version
 
-![Header analysis](docs/screenshots/automation-header.png)
+![Workflow edit mode](docs/screenshots/automation-workflow-edit.png)
 
-![Content analysis](docs/screenshots/automation-content.png)
+**Automation: Reports** (`/automation/reports`): one report per case, filtered by verdict, date and sender domain,
+with PDF and JSON download; the shadow-mode evaluation (false positives and false negatives) is at the bottom
 
-**Automation: Sender domain analysis** (`/automation/analyse/sender_domain`): a domain that resembles yours is a
-**high** finding (red badge) even at 0 points, because header analysis already counts its points; parts that could not
-be checked offline are listed as *not checked*, never as safe
+![Case reports](docs/screenshots/automation-reports.png)
 
-![Sender domain analysis](docs/screenshots/automation-sender-domain.png)
+**Automation: one case report** (`/automation/reports/N`): summary, recommended actions, the IOC table (defanged, so
+nothing can be clicked), the timeline of the run and the findings of every step
 
-**Automation: Attachment analysis** (`/automation/analyse/attachment`): the real file type, archives, macros, scripts
-and active PDF content of each attachment, found without opening or running anything (here: a ZIP whose contents are
-password-protected)
+![Case report](docs/screenshots/automation-report.png)
 
-![Attachment analysis](docs/screenshots/automation-attachment.png)
-
-**Automation: URL analysis** (`/automation/analyse/url`): each link is judged without being opened; here the text shows
-your own portal but the link goes to a look-alike domain. Links are shown defanged so they cannot be clicked
-
-![URL analysis](docs/screenshots/automation-url.png)
-
-**Automation: AI summary** (T25): with the AI analyst switched on, the analyser tabs and each case get a short
-plain-language summary and next steps. It only explains; the points stay the same. (Screenshot: the answer comes
-from a local stand-in model on this PC, not a real model.)
+**Automation: AI summary** (T25): with the AI analyst switched on, each case gets a short plain-language summary and
+next steps. It only explains; the points stay the same. (Screenshot: the answer comes from a local stand-in model on
+this PC, not a real model.)
 
 ![AI summary](docs/screenshots/automation-ai-summary.png)
-
-**Automation: Attachment sandbox** (`/automation/analyse/sandbox`, needs `sandbox.submit`): each attachment runs in the
-organisation's isolated CAPE sandbox and its observed behaviour becomes findings; a quiet file is never called safe.
-(Screenshot: a recorded CAPE report served by a loopback stand-in, not a real sandbox.)
-
-![Attachment sandbox](docs/screenshots/automation-sandbox.png)
 </details>
 
 ## The differentiator: the sender inventory
@@ -316,12 +310,13 @@ flowchart LR
         L[Lookalike engine<br/>lookalike.py]:::warn --> M
     end
 
-    subgraph Automation["Automation (SOAR)"]
+    subgraph Automation["Automation"]
         IN[Intake: IMAP quarantine · .eml · hold queue<br/>automation/intake.py]:::src --> CA[Case<br/>automation_cases]:::info
         CA --> PB[Workflow engine<br/>automation/workflow.py]:::core
         PB --> AN[Nodes in parallel, IF branches<br/>analysers · VirusTotal · sandbox reports · IOC · AI]:::core
         AN --> SC[Score R1–R8 → TP / FP / REVIEW]:::warn
         SC --> CA
+        CA --> RP[Case report · PDF / JSON<br/>automation/report.py]:::info
     end
 ```
 
@@ -399,7 +394,7 @@ flowchart LR
 ## Documentation
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): flows, modules, data model, request path, security design, limitations
-- [`docs/AUTOMATION.md`](docs/AUTOMATION.md): Automation (SOAR): intake, analysers, AI analyst, playbooks, scoring rules, workflow map, API, permissions
+- [`docs/AUTOMATION.md`](docs/AUTOMATION.md): Automation: intake, analysers, AI analyst, scoring rules, workflow map, case reports, API, permissions
 - [`docs/AUTOMATION_CONTRACT.md`](docs/AUTOMATION_CONTRACT.md): the shared analyser contract and synthetic mail fixtures
 - [`docs/LEAK_MONITORING.md`](docs/LEAK_MONITORING.md): credential leak monitoring: data handled, retention, what to confirm before enabling it
 - [`docs/ALERTS_AND_REPORTS.md`](docs/ALERTS_AND_REPORTS.md): alert rules, channels, periodic posture reports
@@ -599,7 +594,7 @@ python -m pytest -q                             # full suite
 
 ```
 app/                 FastAPI app, NiceGUI dashboard, engines (see the module tour)
-app/automation/      Automation (SOAR): contract, intake, analysers, AI, playbook and workflow engines, workflow nodes, playbooks/ and workflows/*.json
+app/automation/      Automation: contract, intake, analysers, AI, playbook and workflow engines, workflow nodes, case reports, playbooks/ and workflows/*.json
 app/static/          failsafe.css design system, brand/ (logo, favicons), vendor/ (Chart.js)
 app/templates/       Jinja pages and partials
 docs/ARCHITECTURE.md architecture overview
@@ -619,8 +614,7 @@ FAILSAFE_TEAM_WORKFLOW.md  team process: setup, branches, testing standard, repo
 
 ## Future plans
 
-Items with a **Status** line are built (fully or in part); the rest are not built yet. The *Planned*
-pages in the sidebar (`/planned/<module>`) are placeholders for some of these items. Each item says
+Items with a **Status** line are built (fully or in part); the rest are not built yet. Each item says
 what is possible, what is not, and what it needs.
 
 ### 1. Reject hold queue: nothing silently disappears
@@ -695,12 +689,12 @@ Every held message (item 1) and every message an employee reports goes through o
 The verdict thresholds start strict (more messages to the analyst queue) and loosen only as analyst
 decisions show the automatic verdicts are right.
 
-**Status: built (T10–T15, T21–T28), merged into `main`.** *Automation (SOAR)* in the sidebar: intake from an IMAPS
+**Status: built (T10–T15, T21–T28, v14 A1–A6), merged into `main`.** *Automation* in the sidebar (Workflow map, Cases, Reports): read-only intake from an IMAPS
 quarantine mailbox, a Microsoft 365 folder, a Gmail label, `.eml` upload or the hold queue; header, content, attachment
 (static, plus the sandbox when configured, with slow reports picked up in the background),
 URL and sender-domain analysers; the optional AI analyst
 (local Ollama or Claude, off by default, capped weight); the playbook engine with scoring rules R1–R8,
-shadow mode, live block/release/review and human override; the workflow map; FP/FN statistics. Details:
+shadow mode, live block/release/review and human override; the live, editable workflow map; case reports with PDF/JSON export; FP/FN statistics. Details:
 [`docs/AUTOMATION.md`](docs/AUTOMATION.md). AI summaries of the findings (T25) are built. Still open: an SMTP relay /
 Postfix milter as a further intake source, and agreeing the weight of DMARC failures counted by both the header and
 the sender-domain analyser during shadow-mode evaluation.
@@ -720,7 +714,7 @@ timeouts, and nothing sent when `FAILSAFE_OFFLINE=1`.
 
 **Status: in part.** FailSafe now has its own workflow engine (v14 A2): a versioned, editable graph per
 organisation with IF branches, parallel nodes and every step recorded per run, plus VirusTotal, sandbox-report,
-IOC and DeepSeek nodes (A3). Alert channels (Telegram, allow-listed webhooks) and
+IOC and DeepSeek nodes (A3), drawn and edited on a live map (A4). Alert channels (Telegram, allow-listed webhooks) and
 weekly/monthly posture reports are built (T33, *Integrations* and *Periodic posture reports*). Not built yet:
 SIEM and ticketing connectors, signed webhooks.
 
