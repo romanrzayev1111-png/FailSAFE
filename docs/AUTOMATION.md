@@ -154,6 +154,38 @@ always does (R5).
   is mail the engine would block that a person released. A false negative is mail the engine would
   release that a person blocked. Switch shadow mode off only when both rates are acceptable.
 
+## Workflow engine (v14 A2), `app/automation/workflow.py`
+
+Cases now run through a **workflow**: an n8n-style graph stored as versioned JSON
+(`app/automation/workflows/default.json`, or the organisation's own saved version).
+
+```
+nodes  [{id, type, config, position}]      edges  [{from, to, branch?}]   branch = "yes" | "no" (only out of an IF node)
+```
+
+- **Node types** are a registry: `trigger` (New case), `parse`, the analysers `header`, `content`, `url`, `attachment`,
+  `sender_domain`, `ai`, `if` and `verdict`. A3 adds VirusTotal, dynamic analysis, IOC extraction and DeepSeek with
+  `register_node_type()`.
+- **IF** compares one value with `==, !=, >, >=, <, <=, contains, exists, not_exists`. The value is `message.<key>`
+  (`attachment_count`, `url_count`, `auth_failed`, `from_domain`, `has_reply_to`, `size`, `parse_error`) or an earlier
+  node's output, e.g. `header.points`, `url.signals` (list of finding names), `<node>.status`.
+- **Executor:** topological order; nodes whose inputs are ready run in parallel; each analyser node has a timeout and
+  retries (node `config`, else `settings`). A node runs when at least one incoming edge is active, otherwise it is
+  *skipped* (the path not taken). Every step is stored when it starts and when it ends (`automation_run_steps`), so the
+  map can show a run live: `GET /api/automation/cases/{id}/steps`.
+- **Verdict:** the verdict node scores the findings with the rules R1-R8 and maps them to **TP** (phishing), **FP**
+  (false positive / clean) or **REVIEW** (suspicious), with score, rule and explanation. **Fail-closed:** a failed or
+  timed-out node, or an IF that cannot be evaluated (it then follows its NO side), adds a "not analysed" finding, so the
+  case cannot become FP (R5); a run that never reaches a verdict is REVIEW (rule W1). The AI can never decide alone.
+- **Shadow mode stays:** the engine decides and logs; no mailbox action; a person confirms.
+- **Validation** before a save: one trigger, at least one verdict, known node types, IF nodes with one YES and one NO
+  edge, no loops, every node reachable, every path ends in a verdict.
+- **Versions:** `PUT /api/automation/workflow` (`automation.manage`) saves a new version; `DELETE` goes back to the default
+  as a new version; `GET` (`automation.view`) returns the active workflow, the versions and the node types. Audited as
+  `automation.workflow_saved` / `automation.workflow_reset`. Until an organisation saves a workflow, the default
+  workflow uses the thresholds, timeout and retries of its playbook (the Playbooks page is retired in A6).
+- The default workflow gives the same verdict and score as the playbook engine on all shared fixtures (tested).
+
 ## Workflow map (T15)
 
 `/automation/workflow` shows the playbook. `/automation/workflow?case=N[&run=M]` shows one run: intake →
