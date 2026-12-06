@@ -333,6 +333,7 @@ class SandboxAnalyzer:
         self._client = CapeClient(self.cfg, transport)
         self._sleep, self._clock = sleep, clock
         self.submissions: list[Submission] = []     # read by the caller for the audit log
+        self.pending: list[Submission] = []         # tasks whose report was not ready in time (T27 background check)
         self.on_submission: Callable[[Submission], None] | None = None
 
     def analyze(self, msg: ParsedMessage, ctx: AnalysisContext) -> list[Signal]:
@@ -378,6 +379,7 @@ class SandboxAnalyzer:
                 if state in FAILED_STATUSES:
                     raise SandboxError(f"the sandbox could not finish the analysis ({state}, task {task_id})")
                 if self._clock() + POLL_SECONDS > deadline:
+                    self.pending.append(Submission(att.sha256, att.size, task_id))   # T27: checked again in the background
                     return [not_analysed(NAME, f"the sandbox report for {att.filename} is not ready yet (task {task_id}, "
                                                f"{state}); run the analysis again later")]
                 self._sleep(POLL_SECONDS)
