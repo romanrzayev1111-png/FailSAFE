@@ -63,6 +63,7 @@ from app.automation import sandbox as auto_sandbox
 from app.automation import sender_domain as auto_sender
 from app.automation import summary as auto_summary
 from app.automation import url as auto_url
+from app.automation import workflow as auto_workflow
 from app.collector import collect, get_addresses, get_mx_addresses, get_ptr, normalize_domain, offline_info, offline_mode
 from app.dmarc import organizational_domain
 from app.lookalike import MARKS as LOOKALIKE_MARKS
@@ -3266,6 +3267,33 @@ def _org_playbook(org_id: int) -> dict:
     return auto_playbook.load_default()
 
 
+def _org_workflow(org_id: int, pb: dict | None = None) -> dict:
+    """The organisation's latest saved workflow (v14 A2), else the default workflow carrying the thresholds, timeout and
+    retries of its playbook (so Playbooks-page edits keep working until A6); the version then mirrors the playbook."""
+    saved = db.get_workflow(org_id)
+    if saved:
+        wf, err = auto_workflow.validate_workflow(saved)
+        if not err:
+            return wf
+    pb = pb or _org_playbook(org_id)
+    wf = auto_workflow.from_playbook(pb)
+    wf["version"] = int(pb.get("version") or 1)
+    return wf
+
+
+def _legacy_steps(run, act_status: str, action_result: str) -> list[dict]:
+    """parse -> analyse -> score -> decide -> act, the step list the current workflow-map page draws."""
+    parse = next((s for s in run.steps if s.type == "parse"), None)
+    analysers = [s for s in run.steps if auto_workflow.NODE_TYPES[s.type].kind == "analyser"]
+    return [{"id": "parse", "status": "ok" if parse and parse.status == "ok" else "partial",
+             "detail": (parse.error or "") if parse else ""},
+            {"id": "analyse", "status": "ok", "duration_ms": max((s.duration_ms for s in analysers), default=0)},
+            {"id": "score", "status": "ok", "detail": f"{run.breakdown.get('score', 0)} points ({run.breakdown.get('rule')})"},
+            {"id": "decide", "status": "ok", "detail": f"{run.triage.verdict} -> {run.triage.recommended_action} "
+                                                      f"({run.outcome})"},
+            {"id": "act", "status": act_status, "detail": action_result}]
+
+
 async def _triage_case(org_id: int, case_id: int, *, trigger: str, actor_email: str | None, audit) -> dict:
     """Run the playbook on a case: analyse, score, decide; then act (live) or only record (shadow mode).
     Returns {"run": ..., "action_result": ...} or {"error": ...}. Never raises for analyser problems."""
@@ -3300,7 +3328,13 @@ async def _triage_case(org_id: int, case_id: int, *, trigger: str, actor_email: 
         return analyser
 
     factories["attachment"] = attachment_factory
-    run = await run_in_threadpool(lambda: auto_playbook.run_playbook(pb, pm, ctx, factories=factories))
+    wf = await run_in_threadpool(_org_workflow, org_id, pb)
+    run_token = secrets.token_hex(8)       # v14 A2: every step is stored as it starts and ends (live map)
+
+    def on_step(step):
+        db.save_run_step(org_id, case_id, run_token, step.to_dict())
+
+    run = await run_in_threadpool(lambda: auto_workflow.run_workflow(wf, pm, ctx, factories=factories, on_step=on_step))
     waiting = sorted({(p.task_id, p.sha256) for a in made for p in a.sandbox.pending})
     for task_id, sha in waiting:
         await run_in_threadpool(db.add_sandbox_pending, org_id, case_id, task_id, sha)
@@ -3312,7 +3346,7 @@ async def _triage_case(org_id: int, case_id: int, *, trigger: str, actor_email: 
     settings = await run_in_threadpool(_automation_settings, org_id)
     shadow = bool(settings["shadow_mode"])
     t = run.triage
-    engine = f"engine (playbook {run.playbook_id} v{run.playbook_version})"
+    engine = f"engine (workflow {run.workflow_id} v{run.workflow_version})"
     if shadow:
         status, action_result = "review", f"shadow mode: would {t.recommended_action}; no action taken"
         act_status = "shadow"
@@ -3326,10 +3360,12 @@ async def _triage_case(org_id: int, case_id: int, *, trigger: str, actor_email: 
         action_result, act_status = outcome["done"], ("failed" if outcome.get("error") else "done")
         if outcome.get("error"):
             action_result += f" ({outcome['error']})"
-    run.steps.append({"id": "act", "status": act_status, "detail": action_result})
     run_dict = run.to_dict()
-    triage = {**t.to_dict(), "breakdown": run.breakdown, "playbook_id": run.playbook_id,
-              "playbook_version": run.playbook_version}
+    # the fields the case views and the run table already read (playbook_* names = the definition that ran)
+    run_dict.update(playbook_id=run.workflow_id, playbook_version=run.workflow_version, run_token=run_token,
+                    steps=_legacy_steps(run, act_status, action_result))
+    triage = {**t.to_dict(), "breakdown": run.breakdown, "playbook_id": run.workflow_id,
+              "playbook_version": run.workflow_version, "outcome": run.outcome, "run_token": run_token}
     fields = {"verdict": t.verdict, "score": t.score, "engine_action": t.recommended_action, "shadow": shadow,
               "triage": triage}
     if shadow or t.recommended_action == "review":
@@ -3339,12 +3375,13 @@ async def _triage_case(org_id: int, case_id: int, *, trigger: str, actor_email: 
         org_id, case_id, run_dict, trigger=trigger, shadow=shadow, action=t.recommended_action, action_result=action_result))
     await run_in_threadpool(lambda: db.add_case_event(org_id, case_id, "triaged", {
         "verdict": t.verdict, "score": t.score, "action": t.recommended_action, "shadow": shadow,
-        "rule": run.breakdown["rule"], "run": run_id}, actor_email))
+        "rule": run.breakdown["rule"], "outcome": run.outcome, "run": run_id}, actor_email))
     await audit("automation.engine_decision", target_type="automation_case", target_id=str(case_id),
                 detail={"verdict": t.verdict, "score": t.score, "recommended_action": t.recommended_action,
-                        "shadow": shadow, "rule": run.breakdown["rule"], "playbook": run.playbook_id,
-                        "playbook_version": run.playbook_version, "action_result": action_result, "trigger": trigger,
-                        "nodes": {n.analyser: n.status for n in run.nodes}})
+                        "shadow": shadow, "rule": run.breakdown["rule"], "outcome": run.outcome,
+                        "workflow": run.workflow_id, "workflow_version": run.workflow_version,
+                        "action_result": action_result, "trigger": trigger,
+                        "nodes": {s.node_id: s.status for s in run.steps}})
     return {"run": run_dict, "run_id": run_id, "action_result": action_result}
 
 
@@ -4190,6 +4227,74 @@ async def api_automation_playbook_reset(request: Request):
     await run_in_threadpool(lambda: db.set_automation_settings(org_id, {"playbook_json": None}, user["id"] if user else None))
     await _audit(request, "automation.playbook_reset", target_type="automation")
     return {"playbook": auto_playbook.load_default(), "error": None}
+
+
+# ---------------------------------------------------------------- automation: workflow engine (v14 A2)
+
+@app.get("/api/automation/workflow")
+async def api_automation_workflow_get(request: Request):
+    """The organisation's active workflow, its saved versions and the node types the editor can add."""
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    wf = await run_in_threadpool(_org_workflow, org_id)
+    versions = await run_in_threadpool(db.list_workflow_versions, org_id)
+    return {"workflow": wf, "is_default": not versions, "versions": versions,
+            "node_types": auto_workflow.node_types(), "error": None}
+
+
+@app.put("/api/automation/workflow")
+async def api_automation_workflow_put(request: Request):
+    """Save a new version of the organisation's workflow (engineers: automation.manage). Every save is a new version."""
+    denied = await _require_perm(request, "automation.manage")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    body = await _json_object(request)
+    if body is None or not isinstance(body.get("workflow"), dict):
+        return JSONResponse({"error": "send {\"workflow\": {...}}"}, status_code=400)
+    wf, err = auto_workflow.validate_workflow(body["workflow"])
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    version = await run_in_threadpool(db.save_workflow_version, org_id, wf, _user_email(user))
+    if version is None:
+        return JSONResponse({"error": "could not save the workflow"}, status_code=500)
+    await _audit(request, "automation.workflow_saved", target_type="automation", target_id=wf["id"],
+                 detail={"version": version, "nodes": len(wf["nodes"]), "edges": len(wf["edges"]),
+                         "types": sorted({n["type"] for n in wf["nodes"]})})
+    return {"workflow": {**wf, "version": version}, "error": None}
+
+
+@app.delete("/api/automation/workflow")
+async def api_automation_workflow_reset(request: Request):
+    """Go back to the default workflow; it is saved as a new version so the history stays complete."""
+    denied = await _require_perm(request, "automation.manage")
+    if denied:
+        return denied
+    org_id, user, _ = _actor(request)
+    wf, _ = auto_workflow.validate_workflow(auto_workflow.load_default())
+    version = await run_in_threadpool(db.save_workflow_version, org_id, wf, _user_email(user))
+    if version is None:
+        return JSONResponse({"error": "could not reset the workflow"}, status_code=500)
+    await _audit(request, "automation.workflow_reset", target_type="automation", target_id=wf["id"],
+                 detail={"version": version})
+    return {"workflow": {**wf, "version": version}, "error": None}
+
+
+@app.get("/api/automation/cases/{case_id}/steps")
+async def api_automation_case_steps(request: Request, case_id: int, run: str = ""):
+    """The workflow steps of a case's latest run (or ?run=<token>), as they are stored while the run goes on."""
+    denied = await _require_perm(request, "automation.view")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    if not await run_in_threadpool(db.get_automation_case, org_id, case_id):
+        return JSONResponse({"error": "case not found"}, status_code=404)
+    token = run if re.fullmatch(r"[0-9a-f]{16}", run or "") else None
+    token, steps = await run_in_threadpool(lambda: db.list_run_steps(org_id, case_id, token))
+    return {"run_token": token, "steps": steps, "running": any(s.get("status") == "running" for s in steps),
+            "error": None}
 
 
 # ---------------------------------------------------------------- automation (SOAR): workflow map (T15)

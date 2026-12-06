@@ -62,7 +62,7 @@ def test_workflow_map_playbook_and_case_views(env):
             assert (await eng.get("/automation/workflow?case=999999")).status_code == 404
             runs = (await eng.get(f"/api/automation/cases/{cid}/runs")).json()["runs"]
             nodes = runs[0]["run"]["nodes"]
-            assert [n["analyser"] for n in nodes] == ["header", "content", "attachment", "url", "sender_domain", "ai"]
+            assert [n["analyser"] for n in nodes] == ["header", "content", "url", "sender_domain", "attachment", "ai"]
             for n in nodes:                                             # what each map node shows (T15 / Pair B support)
                 assert {"status", "duration_ms", "findings", "points", "attempts"} <= set(n)
             assert {s["id"] for s in runs[0]["run"]["steps"]} == {"parse", "analyse", "score", "decide", "act"}
