@@ -11,8 +11,9 @@ from pathlib import Path
 
 from httpx import ASGITransport, AsyncClient
 
-from app import main
+from app import auth, db, main
 from tests.appsettings import setting
+from tests.conftest import session_password_hash
 
 APP = Path(__file__).resolve().parent.parent / "app"
 
@@ -74,3 +75,59 @@ def test_component_styles_exist():
     for sel in (".fs-upload {", ".fs-upload-input {", ".fs-upload-zone {", ".fs-upload-input:focus-visible + .fs-upload-zone",
                 ".fs-upload-list {", ".fs-upload-item {", ".fs-upload-name {"):
         assert sel in css, sel
+
+
+# ---------------------------------------------------------------- every upload area uses the component
+
+def test_no_raw_file_input_outside_the_component():
+    """Guard: a new page must use upload_field() instead of its own <input type="file">."""
+    raw = re.compile(r"""type\s*=\s*["']?file\b""", re.I)
+    offenders = [p.name for p in (APP / "templates").glob("*.html") if p.name != "_upload.html"
+                 and raw.search(p.read_text(encoding="utf-8"))]
+    assert offenders == []
+
+
+# page -> (upload input id, permission that shows the upload)
+UPLOAD_PAGES = {
+    "/hold-queue": ("hq-file", "holdqueue.manage"),
+    "/automation/cases": ("ac-file", "automation.run"),
+    "/senders": ("rua-file-input", "rua.upload"),
+}
+
+
+def test_each_upload_page_shows_the_component_only_with_its_permission(tmp_path, monkeypatch):
+    monkeypatch.setenv("FAILSAFE_DB_PATH", str(tmp_path / "pages.db"))
+    monkeypatch.setenv("FAILSAFE_SECRET_KEY", setting("secret_key"))
+    monkeypatch.setenv("FAILSAFE_MONITOR", "0")
+    monkeypatch.setenv("FAILSAFE_OFFLINE", "1")
+    db.init_db()
+    org = db.create_org("Northwind Traders", "northwind-org")
+    db.upsert_verified_domain(org["id"], "northwind.example", seeded_demo=False)
+    users = []
+    for r in db.list_roles(org["id"]):
+        u, err = db.create_org_user(org["id"], f"{r['slug']}@northwind.example", r["name"], session_password_hash(),
+                                    role_id=r["id"], must_change_password=False)
+        assert err is None
+        users.append(u)
+
+    async def go():
+        seen_with_upload = set()
+        for u in users:
+            perms = db.user_permissions(u["id"])
+            raw, csrf, _ = auth.create_session(u["id"])
+            async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://127.0.0.1:8765") as c:
+                c.cookies.set(auth.AUTH_COOKIE_NAME, raw)
+                for path, (input_id, perm) in UPLOAD_PAGES.items():
+                    r = await c.get(path)
+                    if r.status_code != 200:
+                        continue
+                    has = f'data-fs-upload data-target="{input_id}"' in r.text
+                    assert has == (perm in perms), (path, u["email"])
+                    if has:
+                        seen_with_upload.add(path)
+                        tag = re.search(rf'<input id="{input_id}"[^>]*>', r.text).group(0)
+                        assert 'type="file"' in tag and 'class="fs-upload-input"' in tag and " multiple" in tag
+                        assert '/static/fs-upload.js' in r.text and "Drop files here or" in r.text
+        return seen_with_upload
+
+    assert asyncio.run(go()) == set(UPLOAD_PAGES)     # every upload page was checked with the control shown

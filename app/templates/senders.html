@@ -6,17 +6,16 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>Senders — {{ product }}</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
-  <link rel="stylesheet" href="/static/failsafe.css?v=6">
+  <link rel="stylesheet" href="/static/failsafe.css?v=12">
 </head>
 <body>
 {% set active = 'senders' %}
 {% set crumb = 'Senders' %}
 {% include "_shell_open.html" %}
+{% from "_upload.html" import upload_field %}
 
 {% set uperms = user_permissions or [] %}
 <main class="fs-page tpl-table">
-  <input id="rua-file-input" type="file" accept=".xml,.gz,.zip" multiple class="hidden">
-
   <div class="page-bar">
     <div class="page-bar-left">
       <h1 class="page-title">Senders</h1>
@@ -178,10 +177,11 @@
     </div>
   </div>
 
-  <div id="dropzone" class="fs-drop" role="button" tabindex="0" aria-label="Drop DMARC aggregate reports here">
-    <span>Drop DMARC aggregate reports (<span class="mono">.xml</span>, <span class="mono">.xml.gz</span>, <span class="mono">.zip</span>) here or click to browse</span>
-    <span class="cap-12">Multiple files merged · max 10 MB each</span>
-  </div>
+  {% if 'rua.upload' in uperms %}
+  <section class="panel panel-pad" aria-label="Upload DMARC aggregate reports">
+    {{ upload_field("rua-file-input", accept=".xml,.gz,.zip", types_label=".xml, .xml.gz, .zip (several files are merged)", max_label=(max_rua_mb ~ " MB each"), multiple=True, auto=True, label="DMARC aggregate (RUA) reports") }}
+  </section>
+  {% endif %}
 </main>
 
 {% include "_shell_close.html" %}
@@ -566,20 +566,13 @@
     }
   }
 
+  // Shared upload control (templates/_upload.html): clicking, keyboard and drag and drop all end in "change".
+  // It is only rendered for users with rua.upload, so every handler checks that the elements exist.
   const fileInput = $("rua-file-input");
-  $("upload-rua-btn").addEventListener("click", () => fileInput.click());
-  $("empty-upload-btn").addEventListener("click", () => fileInput.click());
-  $("dropzone").addEventListener("click", () => fileInput.click());
-  fileInput.addEventListener("change", () => { if (fileInput.files.length) uploadFiles(fileInput.files); fileInput.value = ""; });
-
-  const dz = $("dropzone");
-  dz.addEventListener("dragover", (ev) => { ev.preventDefault(); dz.classList.add("over"); });
-  dz.addEventListener("dragleave", () => dz.classList.remove("over"));
-  dz.addEventListener("drop", (ev) => {
-    ev.preventDefault();
-    dz.classList.remove("over");
-    if (ev.dataTransfer && ev.dataTransfer.files.length) uploadFiles(ev.dataTransfer.files);
-  });
+  if (fileInput) {
+    for (const id of ["upload-rua-btn", "empty-upload-btn"]) if ($(id)) $(id).addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", () => { if (fileInput.files.length) uploadFiles(fileInput.files); window.fsUpload.clear("rua-file-input"); });
+  }
 
   if ($("load-demo-rua-btn")) $("load-demo-rua-btn").addEventListener("click", async () => {
     $("load-demo-rua-btn").disabled = true;

@@ -6,7 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>Cases — Automation — {{ product }}</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
-  <link rel="stylesheet" href="/static/failsafe.css?v=11">
+  <link rel="stylesheet" href="/static/failsafe.css?v=12">
 </head>
 <body>
 {% set active = 'auto-cases' %}
@@ -17,6 +17,7 @@
 {% set crumb = 'Automation' %}
 {% set crumb_sub = 'Cases' %}
 {% include "_shell_open.html" %}
+{% from "_upload.html" import upload_field %}
 
 <main class="fs-page tpl-reading has-tables" id="ac-root"
       data-can-run="{{ 1 if can_run else 0 }}" data-can-decide="{{ 1 if can_decide else 0 }}"
@@ -141,8 +142,8 @@
       <section class="panel panel-pad">
         <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Add mail</h2></div>
         <form id="ac-upload" style="display:flex;flex-direction:column;gap:8px">
-          <span class="cap-12">Stands in for the gateway feed. Upload raw .eml files, up to {{ max_eml_mb }} MB each. Only mail that failed SPF, DKIM or DMARC and is addressed to a verified domain opens a case.</span>
-          <input id="ac-file" type="file" class="fs-in" accept=".eml,message/rfc822" multiple required>
+          <span class="cap-12">Stands in for the gateway feed. Only mail that failed SPF, DKIM or DMARC and is addressed to a verified domain opens a case.</span>
+          {{ upload_field("ac-file", accept=".eml,message/rfc822", types_label=".eml (raw message)", max_label=(max_eml_mb ~ " MB each"), multiple=True, required=True) }}
           <button type="submit" class="btn" id="ac-up-btn">Open cases</button>
           <button type="button" class="btn" id="ac-demo">Load demo messages</button>
           {% if intake.mailbox %}<button type="button" class="btn" id="ac-poll">Check quarantine mailbox now</button>{% endif %}
@@ -518,7 +519,7 @@
       const fd = new FormData();
       for (const f of $("ac-file").files) fd.append("file", f);
       $("ac-up-btn").disabled = true;
-      try { showResults(await api("POST", "/api/automation/cases/ingest", fd, true)); $("ac-file").value = ""; }
+      try { showResults(await api("POST", "/api/automation/cases/ingest", fd, true)); window.fsUpload.clear("ac-file"); }
       catch (e) { say(e.message, true); }
       $("ac-up-btn").disabled = false;
     });
