@@ -1,0 +1,19 @@
+=== REPORT ===
+TASK: A4 workflow map (v14 Pair A; Roman's card, built by Aslan on the user's request)
+BRANCH: aslan/A4-workflow-map (stacked on aslan/A1-mailbox-intake, PR #37)
+DONE: /automation/workflow is a real graph of the organisation's workflow (SVG drawn in the page, no library, no CDN): nodes at their saved positions, connections with arrows, IF branches labelled YES / NO, a legend, zoom, fit to width
+DONE: case run view (?case=N[&run=M]): node colours by step status, the path the run took drawn bold, the workflow version the run used, verdict TP / FP / REVIEW with score, rule, explanation and the engine's action (shadow: would block, no action); live: while a run is going the steps reload every 2 s
+DONE: click a node: settings, input (the nodes before it and what they did), result (status, branch, duration, attempts, points), findings with severity and explanation, output JSON
+DONE: edit mode (automation.manage): + Add node from the registry (types not installed are disabled), Connect to... / Connect YES / NO to..., drag to move, configure (IF value/operator/compare, VirusTotal hash/url/domain, analyser timeout/retries), remove connections and nodes, Save as new version (server validation), Reset to default, Discard
+DONE: versions: the version list shows every saved version; GET /api/automation/workflow?version=N returns one (404 unknown, 400 not a number, the default while none is saved)
+DONE: test run: POST /api/automation/workflow/test-run {fixture, workflow?} runs the saved workflow or the unsaved draft on a bundled synthetic fixture, offline (no external lookup, no AI, no sandbox submission), opens no case, audited as automation.workflow_test_run
+DONE: default workflow layout spaced for the new node size (positions only)
+DECISIONS: drawn with plain SVG instead of a vendored node-editor library (nothing to vendor or license, works offline); test runs are always offline so an engineer cannot send data to external services from the editor; only listed fixture names are accepted (no path from the request)
+FILES: app/main.py, app/templates/automation_workflow.html, app/static/failsafe.css, app/automation/workflows/default.json, templates (stylesheet cache version v=10), docs/AUTOMATION.md, tests/test_automation_workflow_map.py, tests/test_automation_workflow.py, reports/A4-aslan.md
+CHANGED TEST EXPECTATIONS: tests/test_automation_workflow.py looked for the playbook id "default-triage" in the map page; the map now embeds the workflow ("default-workflow"); QA script expectations for the old pipeline boxes (intake/score/act) now check the graph nodes
+TESTS: python -m pytest -q -> 838 passed (7 new: page and edit controls per role, an engineer adds a VirusTotal domain node and it runs on the next case, versions and isolation, test run offline/no case/audit/permissions/bad fixture names, test run matches the real case outcome on 3 fixtures); ruff -> all checks passed; bandit -> 13, all pre-existing; tests/test_appsettings.py -> passed
+SECURITY: edit, save, reset and test run need automation.manage (read_only, soc_admin, soc_analyst, sys_admin get 403); CSRF and same-origin checks apply; another organisation never sees a version; no external call or case from a test run; everything is drawn with textContent / SVG text (no HTML from data)
+DEMO: fresh demo (port 8777): API 124/124, browser 76/76, roles 24/24, workflow map 8/8 (graph renders, select node, case run overlay, node detail, add + connect a VirusTotal node, save as version 2, test run on 08_password_zip.eml, auditor view-only), 0 server errors
+RISKS: wide workflows need horizontal scrolling (zoom stays at least 70 % so the text is readable); dragging is mouse/touch only, everything else also works with the keyboard (Tab to a node, Enter)
+NEXT: A5 case reports, A6 Automation cleanup
+=== END ===

@@ -25,7 +25,7 @@ The shared types are specified in [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT
 | Attachment / URL | (Pair B, registered in `ANALYSER_TABS` in `app/main.py`) | `analysis.submit` | T21–T23 |
 | Attachment sandbox | `/automation/analyse/sandbox` | `analysis.submit` + `sandbox.submit` | T22 |
 | Playbooks | `/automation/playbooks` | `automation.view` (edit: `automation.manage`) | T14 |
-| Workflow map | `/automation/workflow[?case=N]` | `automation.view` | T15 |
+| Workflow map | `/automation/workflow[?case=N]` | `automation.view` (edit and test run: `automation.manage`) | T15, v14 A4 |
 
 ## Intake (T11), `app/automation/intake.py`
 
@@ -222,11 +222,28 @@ The default workflow now uses them: IF the mail has links → VirusTotal URL loo
 attachment check → VirusTotal hash lookup → IF VirusTotal flags it, straight to IOC extract, otherwise dynamic analysis
 → IOC extract; then the AI analyst and the verdict. Without keys the result is the same as before.
 
-## Workflow map (T15)
+## Workflow map (v14 A4, replaces the T15 pipeline view)
 
-`/automation/workflow` shows the playbook. `/automation/workflow?case=N[&run=M]` shows one run: intake →
-parse → each analyser (status, duration, findings, points) → score (rule, thresholds) → decide → act.
-Clicking an analyser node opens that case's findings for that analyser.
+`/automation/workflow` draws the organisation's workflow as a real graph (SVG, no library, works offline): every
+node at its saved position, every connection, IF branches labelled YES / NO. The version list shows every saved
+version (`GET /api/automation/workflow?version=N`).
+
+- **A case run** (`?case=N[&run=M]`): node colours by step status (ran, running, failed / timed out, not checked,
+  skipped), the path the run took drawn bold, the version the run used, and the verdict TP / FP / REVIEW with score,
+  rule, explanation and what the engine did (in shadow mode: "would block; no action taken"). While a run is
+  still going the map reloads its steps every 2 seconds (`/api/automation/cases/{id}/steps`). Clicking a node
+  shows its settings, its input (the nodes before it and what they did), its result, its findings and its output.
+- **Edit mode** (`automation.manage`): *+ Add node* lists the node registry (analysers, lookups and enrichment,
+  IF, verdict; types not installed on this server are disabled); *Connect to…* (IF nodes: *Connect YES / NO to…*)
+  then click the target; drag nodes to move them; configure a node (IF: value, operator, compare with;
+  VirusTotal: hash / URL / domain; analysers: timeout and retries); remove connections or nodes. *Save as new
+  version* sends the draft to `PUT /api/automation/workflow`, which validates it (one trigger, a verdict, no
+  loops, no dead ends, YES and NO on every IF) and stores it as the next version: **the next case runs it**.
+  *Reset to default* saves the default as a new version; older versions stay.
+- **Test run** (`POST /api/automation/workflow/test-run {fixture, workflow?}`, `automation.manage`): runs the saved
+  workflow, or the unsaved draft, on one bundled synthetic message from `fixtures/automation/`. Offline: no
+  external lookup, no AI call, no sandbox submission; no case is opened and nothing is stored except the audit
+  entry `automation.workflow_test_run`. Only the listed fixture names are accepted.
 
 ## Statistics for reports (Pair C)
 
@@ -245,6 +262,8 @@ agreements, false positives / negatives and their rates.
 | POST | `/api/automation/cases/{id}/decide` `{decision: block\|release\|review, note}` | triage.decide |
 | POST | `/api/automation/intake/poll` · `/api/automation/run` | automation.run |
 | POST | `/api/automation/intake/test` (connection test, reads no message) | automation.manage |
+| GET | `/api/automation/workflow[?version=N]` | automation.view |
+| PUT / DELETE | `/api/automation/workflow` · POST `/api/automation/workflow/test-run` `{fixture, workflow?}` | automation.manage |
 | POST | `/api/automation/analyse/{header\|content\|sender_domain\|url\|attachment}` (JSON `{text}` or multipart `file`) | analysis.submit |
 | POST | `/api/automation/analyse/sandbox` (multipart `file`: any file, or an .eml) | analysis.submit + sandbox.submit |
 | GET / PUT | `/api/automation/settings` | automation.view / automation.manage |

@@ -4278,16 +4278,78 @@ async def api_automation_playbook_reset(request: Request):
 # ---------------------------------------------------------------- automation: workflow engine (v14 A2)
 
 @app.get("/api/automation/workflow")
-async def api_automation_workflow_get(request: Request):
-    """The organisation's active workflow, its saved versions and the node types the editor can add."""
+async def api_automation_workflow_get(request: Request, version: str = ""):
+    """The organisation's active workflow (or ?version=N, a saved version), its saved versions and the node types the
+    editor can add."""
     denied = await _require_perm(request, "automation.view")
     if denied:
         return denied
     org_id, _, _ = _actor(request)
-    wf = await run_in_threadpool(_org_workflow, org_id)
     versions = await run_in_threadpool(db.list_workflow_versions, org_id)
+    if version:
+        if not version.isdigit() or len(version) > 9:
+            return JSONResponse({"error": "version must be a number"}, status_code=400)
+        saved = await run_in_threadpool(db.get_workflow, org_id, int(version))
+        if saved is None:
+            if versions:
+                return JSONResponse({"error": "workflow version not found"}, status_code=404)
+            saved = await run_in_threadpool(_org_workflow, org_id)        # the default the organisation still uses
+        wf, err = auto_workflow.validate_workflow(saved)
+        if err:
+            return JSONResponse({"error": "this stored version is no longer valid: " + err}, status_code=409)
+        wf["version"] = int(saved.get("version") or wf["version"])
+    else:
+        wf = await run_in_threadpool(_org_workflow, org_id)
     return {"workflow": wf, "is_default": not versions, "versions": versions,
             "node_types": auto_workflow.node_types(), "error": None}
+
+
+WORKFLOW_TEST_FIXTURES = APP_DIR.parent / "fixtures" / "automation"
+
+
+def _workflow_test_fixtures() -> list[str]:
+    return sorted(p.name for p in WORKFLOW_TEST_FIXTURES.glob("*.eml"))
+
+
+@app.post("/api/automation/workflow/test-run")
+async def api_automation_workflow_test_run(request: Request):
+    """Run the saved workflow, or an unsaved draft, on one bundled synthetic message (v14 A4). Offline: no external
+    lookup, no AI call, no sandbox submission; no case is opened and nothing is stored except the audit entry."""
+    denied = await _require_perm(request, "automation.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    body = await _json_object(request)
+    if body is None:
+        return JSONResponse({"error": "request body must be a JSON object"}, status_code=400)
+    name = body.get("fixture")
+    if not isinstance(name, str) or name not in _workflow_test_fixtures():
+        return JSONResponse({"error": "fixture must be one of: " + ", ".join(_workflow_test_fixtures())}, status_code=400)
+    draft = body.get("workflow")
+    if draft is not None:
+        wf, err = auto_workflow.validate_workflow(draft)
+        if err:
+            return JSONResponse({"error": err}, status_code=400)
+    else:
+        wf = await run_in_threadpool(_org_workflow, org_id)
+    raw = (WORKFLOW_TEST_FIXTURES / name).read_bytes()
+    pm = await run_in_threadpool(auto_contract.parse_message, raw)
+    ctx = await run_in_threadpool(_analysis_context, org_id)
+    ctx.offline, ctx.ai = True, None
+    factories = {n: auto_playbook.builtin_factory(n) for n in auto_playbook.KNOWN_ANALYSERS}
+
+    def attachment_factory():
+        analyser = auto_attachment.make_analyzer()
+        analyser.allow_sandbox = False          # a test run never submits a file
+        return analyser
+
+    factories["attachment"] = attachment_factory
+    run = await run_in_threadpool(lambda: auto_workflow.run_workflow(wf, pm, ctx, factories=factories))
+    await _audit(request, "automation.workflow_test_run", target_type="automation", target_id=wf["id"],
+                 detail={"fixture": name, "draft": draft is not None, "version": wf.get("version"),
+                         "outcome": run.outcome, "score": run.triage.score})
+    return {"run": run.to_dict(), "fixture": name, "workflow_version": wf.get("version"), "draft": draft is not None,
+            "offline": True, "error": None}
 
 
 @app.put("/api/automation/workflow")
@@ -4347,18 +4409,21 @@ async def api_automation_case_steps(request: Request, case_id: int, run: str = "
 
 @app.get("/automation/workflow", response_class=HTMLResponse)
 async def automation_workflow_page(request: Request, case: str = "", run: str = ""):
-    """Pipeline view per playbook (no case) or per case run: intake -> analysers -> score -> decide -> act."""
+    """Workflow map (v14 A4): the organisation's workflow graph; with ?case=N the case's run on it, live while it runs;
+    edit mode (automation.manage) adds, connects, configures and saves nodes as a new version, and test-runs it."""
     denied = await _require_perm(request, "automation.view")
     if denied:
         return denied
-    org_id, _, _ = _actor(request)
+    org_id, _, perms = _actor(request)
     case_id = int(case) if case.isdigit() and len(case) < 12 else None
     run_id = int(run) if run.isdigit() and len(run) < 12 else None
     if case_id and not await run_in_threadpool(db.get_automation_case, org_id, case_id):
         return JSONResponse({"error": "case not found"}, status_code=404)
+    versions = await run_in_threadpool(db.list_workflow_versions, org_id)
     return _page(request, "automation_workflow.html", {
-        "case_id": case_id, "run_id": run_id, "playbook": await run_in_threadpool(_org_playbook, org_id),
-        "analysers": auto_playbook.analyser_status()})
+        "case_id": case_id, "run_id": run_id, "workflow": await run_in_threadpool(_org_workflow, org_id),
+        "versions": versions, "node_types": auto_workflow.node_types(), "fixtures": _workflow_test_fixtures(),
+        "can_edit": "automation.manage" in perms})
 
 
 # ---------------------------------------------------------------- organisation, domain verification, users, roles & audit
