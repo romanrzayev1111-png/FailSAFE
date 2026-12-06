@@ -21,12 +21,13 @@ RAW = load("display_name_spoof")          # failed DMARC, addressed to northwind
 def graph_env():
     return {"FAILSAFE_INTAKE_GRAPH_TENANT_ID": "contoso-tenant.example", "FAILSAFE_INTAKE_GRAPH_CLIENT_ID": "app-1",
             "FAILSAFE_INTAKE_GRAPH_CLIENT_SECRET": password("graph_secret"),
-            "FAILSAFE_INTAKE_GRAPH_MAILBOX": "quarantine@northwind.example"}
+            "FAILSAFE_INTAKE_GRAPH_MAILBOX": "quarantine@northwind.example",
+            "FAILSAFE_INTAKE_READ_ONLY": "0"}       # these tests cover the managed mode; read-only: test_automation_mailbox_intake
 
 
 def gmail_env():
     return {"FAILSAFE_INTAKE_GMAIL_CLIENT_ID": "gmail-app", "FAILSAFE_INTAKE_GMAIL_CLIENT_SECRET": password("gmail_secret"),
-            "FAILSAFE_INTAKE_GMAIL_REFRESH_TOKEN": password("gmail_refresh")}
+            "FAILSAFE_INTAKE_GMAIL_REFRESH_TOKEN": password("gmail_refresh"), "FAILSAFE_INTAKE_READ_ONLY": "0"}
 
 
 class FakeGraph:
@@ -138,7 +139,8 @@ def test_graph_refused_credentials_raise_without_the_secret_and_fetch_from_repor
         box.fetch_new()
     assert password("graph_secret") not in str(err.value)
     msgs, error = intake.fetch_from(box)
-    assert msgs == [] and error == "mailbox unavailable: CloudMailboxError"
+    assert msgs == [] and error.startswith("mailbox unavailable: Microsoft") and "refused the credentials" in error
+    assert password("graph_secret") not in error
     assert box.release("AAMkMsg1").startswith("release failed")
 
 

@@ -3415,7 +3415,8 @@ async def _case_ingest(org_id: int, files: list[tuple[str, bytes, str | None]], 
             results.append(entry)
             continue
         case_id, cerr = await run_in_threadpool(lambda: db.add_automation_case(
-            org_id, pm.summary(), source=source, held_message_id=held_id, actor_email=actor_email, mailbox_ref=ref))
+            org_id, pm.summary(), source=source, held_message_id=held_id, actor_email=actor_email, mailbox_ref=ref,
+            dedupe_message_id=source in MAILBOX_SOURCES))
         if cerr == "duplicate":
             entry.update(id=case_id, status="duplicate", error="this exact message already has a case")
         elif cerr or case_id is None:
@@ -3444,16 +3445,27 @@ def _system_audit(org_id: int):
     return audit
 
 
+MAILBOX_SOURCES = ("imap", "graph", "gmail")
+
+
 async def _intake_poll(mailbox, org_id: int, audit, actor_email: str | None) -> dict:
-    """One poll of the quarantine mailbox: fetch unseen mail, open cases, flag processed messages as seen."""
-    msgs, err = await run_in_threadpool(auto_intake.fetch_from, mailbox)
+    """One poll of the quarantine mailbox: fetch new mail, open cases, remember every message taken. Read-only mode
+    (the default) never changes the mailbox; managed mode also flags processed messages as seen."""
+    def skip(ref: str) -> bool:
+        return db.is_known_mailbox_ref(org_id, mailbox.name, ref)
+
+    msgs, err = await run_in_threadpool(auto_intake.fetch_from, mailbox, skip)
     _intake_state.update(last_poll=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), last_error=err)
     if err:
         await audit("automation.intake_error", target_type="automation", detail={"error": err})
         return {"fetched": 0, "created": 0, "results": [], "error": err}
     results = await _case_ingest(org_id, [(f"{mailbox.name}:{m.ref}", m.raw, m.ref) for m in msgs], mailbox.name,
                                  actor_email=actor_email, audit=audit)
-    for m in msgs:
+    for m, r in zip(msgs, results):
+        if r["error"] not in ("could not store the message", "could not create the case"):   # those are retried
+            await run_in_threadpool(db.record_mailbox_ref, org_id, mailbox.name, m.ref, r["status"], r["id"])
+        if getattr(mailbox, "read_only", False):
+            continue
         try:
             await run_in_threadpool(mailbox.mark_processed, m.ref)
         except Exception as exc:   # the case exists; the message may be fetched again and is then a duplicate
@@ -3794,6 +3806,9 @@ async def _case_action(org_id: int, case: dict, decision: str) -> dict:
         cfg = auto_intake.intake_config()
         mailbox = auto_intake.mailbox_for(cfg)
         if case.get("mailbox_ref") and mailbox and case.get("source") == mailbox.name and cfg.org_id == org_id:
+            if mailbox.read_only:
+                return {"done": "approved for release; the quarantine mailbox is read-only, so move the message back "
+                                "to the inbox by hand", "delivered": False}
             err = await run_in_threadpool(mailbox.release, case["mailbox_ref"])
             if err:
                 return {"done": "release approved, but moving the message back to the inbox failed", "delivered": False,
@@ -3873,6 +3888,29 @@ async def api_automation_poll(request: Request):
         return JSONResponse({"error": "the configured quarantine mailbox belongs to another organisation"}, status_code=403)
     res = await _intake_poll(auto_intake.mailbox_for(cfg), org_id, _request_audit(request), _user_email(user))
     return res if not res["error"] else JSONResponse(res, status_code=502)
+
+
+@app.post("/api/automation/intake/test")
+async def api_automation_intake_test(request: Request):
+    """Connection test for the quarantine mailbox: sign in and find the folder. Reads and changes no message."""
+    denied = await _require_perm(request, "automation.manage")
+    if denied:
+        return denied
+    org_id, _, _ = _actor(request)
+    cfg = auto_intake.intake_config()
+    if not cfg:
+        return JSONResponse({"error": "no quarantine mailbox is configured (set FAILSAFE_INTAKE_IMAP_*, "
+                                      "FAILSAFE_INTAKE_GRAPH_* or FAILSAFE_INTAKE_GMAIL_* in the environment)"},
+                            status_code=409)
+    if cfg.org_id != org_id:
+        return JSONResponse({"error": "the configured quarantine mailbox belongs to another organisation"}, status_code=403)
+    info, err = await run_in_threadpool(auto_intake.check_mailbox, auto_intake.mailbox_for(cfg))
+    await _audit(request, "automation.mailbox_test", target_type="automation",
+                 detail={"source": cfg.describe()["source"], "ok": err is None, "error": err})
+    if err:
+        return JSONResponse({"ok": False, "error": err, "mailbox": cfg.describe()}, status_code=502)
+    return {"ok": True, "mailbox": cfg.describe(), "folder": info.get("folder"), "messages": info.get("messages"),
+            "error": None}
 
 
 @app.get("/api/automation/settings")

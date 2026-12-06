@@ -54,8 +54,25 @@ The shared types are specified in [`AUTOMATION_CONTRACT.md`](AUTOMATION_CONTRACT
   case's `source` is `imap`, `graph` or `gmail`. Only fixed Microsoft / Google endpoints are called, ids are
   checked before they go into a URL, answers are size-capped, every call has a 20 s timeout, and secrets come only
   from the environment (never stored, logged or shown). Nothing sends mail.
-- **Later option** behind the same `Mailbox` protocol (`fetch_new`, `mark_processed`, `release`): an SMTP relay or
-  Postfix milter that accepts DMARC-fail mail with `250` and hands it to FailSafe.
+- **Read-only access (v14 A1, the default for every source).** With `FAILSAFE_INTAKE_READ_ONLY=1` FailSafe only
+  reads the folder: it never sets `\Seen`, marks mail as read, relabels, moves or deletes anything. Each poll looks
+  at mail of the last `FAILSAFE_INTAKE_LOOKBACK_DAYS` days (default 7), downloads only messages it has not taken
+  before, and remembers every taken message id in `automation_mailbox_refs` (created, duplicate or rejected), so a
+  message becomes a case once. A release on such a case is recorded and the analyst moves the message back by hand.
+  `FAILSAFE_INTAKE_READ_ONLY=0` restores the managed behaviour described above (flag / mark read, release moves).
+- **Junk folder of our own domain (the v14 live test).** A test domain with DMARC `p=quarantine` makes receivers
+  put failing mail in Junk; point `FAILSAFE_INTAKE_IMAP_FOLDER` (or `_GRAPH_FOLDER` / `_GMAIL_LABEL`) at that
+  folder. Mail that a receiver *rejects* under `p=reject` never reaches a mailbox: catching it needs FailSafe as
+  the MX / gateway (public server, port 25, TLS), which is phase 2.
+- **Duplicates.** The same bytes (SHA-256) are always one case. For mailbox sources a message with the same
+  Message-ID, sender domain, recipient and subject is also a duplicate (a provider can rewrite headers); an
+  analyst's upload is always a new case.
+- **Connection test.** The *Mailbox connection* panel on the Cases page (`automation.manage`) shows the source,
+  account, folder, access mode and last result, and *Test connection* signs in and opens the folder read-only
+  without reading a message (`POST /api/automation/intake/test`, audited as `automation.mailbox_test`). Errors
+  show a safe reason only, never a server answer or a credential.
+- **Later option** behind the same `Mailbox` protocol (`fetch_new`, `mark_processed`, `release`, `check`): an SMTP
+  relay or Postfix milter that accepts DMARC-fail mail with `250` and hands it to FailSafe.
 - **Per-organisation switch**, off by default: *Take in mail that failed SPF, DKIM or DMARC*
   (`automation.manage`).
 
@@ -227,6 +244,7 @@ agreements, false positives / negatives and their rates.
 | POST | `/api/automation/cases/{id}/assign` `{user_id}` · `/run` · `/summary` (T25) | automation.run |
 | POST | `/api/automation/cases/{id}/decide` `{decision: block\|release\|review, note}` | triage.decide |
 | POST | `/api/automation/intake/poll` · `/api/automation/run` | automation.run |
+| POST | `/api/automation/intake/test` (connection test, reads no message) | automation.manage |
 | POST | `/api/automation/analyse/{header\|content\|sender_domain\|url\|attachment}` (JSON `{text}` or multipart `file`) | analysis.submit |
 | POST | `/api/automation/analyse/sandbox` (multipart `file`: any file, or an .eml) | analysis.submit + sandbox.submit |
 | GET / PUT | `/api/automation/settings` | automation.view / automation.manage |

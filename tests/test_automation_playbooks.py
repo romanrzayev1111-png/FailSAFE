@@ -365,6 +365,7 @@ def test_live_release_moves_the_original_message_back_through_the_mailbox(org_en
     monkeypatch.setenv("FAILSAFE_INTAKE_IMAP_USER", "quarantine@northwind.example")
     monkeypatch.setenv("FAILSAFE_INTAKE_IMAP_PASSWORD", FAKE_PW)
     monkeypatch.setenv("FAILSAFE_INTAKE_ORG_ID", str(org["id"]))
+    monkeypatch.setenv("FAILSAFE_INTAKE_READ_ONLY", "0")          # managed mode: release moves the message
     real = intake.ImapMailbox
     monkeypatch.setattr(intake, "ImapMailbox", lambda cfg: real(cfg, factory=lambda: FakeImap(store)))
 
