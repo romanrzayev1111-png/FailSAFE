@@ -245,6 +245,23 @@ version (`GET /api/automation/workflow?version=N`).
   external lookup, no AI call, no sandbox submission; no case is opened and nothing is stored except the audit
   entry `automation.workflow_test_run`. Only the listed fixture names are accepted.
 
+## Case reports (v14 A5), `app/automation/report.py`
+
+Every case has a report, built from the case, its latest workflow run and the analyst's decision:
+summary (TP / FP / REVIEW, verdict, score, rule, why, what the engine did), recommended actions for the outcome
+and the evidence, the IOC table (type, value **defanged**, where it was found, reputation from VirusTotal or sandbox
+reports, or *not checked*), the timeline of the run (every node, result, branch, start, duration, points), the findings
+of every node with evidence and explanation, and the decision with its note. When the workflow had no IOC node (or
+the run is older) the indicators are collected from the stored message.
+
+- **Case reports page** `/automation/reports` (`automation.view`): every case with its verdict, score and decision;
+  filters: verdict (TP, FP, REVIEW, not analysed), received from / until, sender domain (subdomains included).
+  `GET /api/automation/reports?outcome=&since=&until=&domain=` returns the same list.
+- **One report** `/automation/reports/{id}` (`automation.view`), or `GET /api/automation/cases/{id}/report`.
+- **Export** `GET /api/automation/cases/{id}/report?format=pdf|json` needs `automation.view` and `report.export`,
+  is audited as `automation.report_export` (format, outcome, number of IOCs). The JSON keeps the raw indicator
+  next to the defanged one for tools; the page and the PDF show only defanged values (no clickable link).
+
 ## Statistics for reports (Pair C)
 
 `GET /api/automation/stats?since=YYYY-MM-DD` (`automation.view`), or `db.automation_case_stats(org_id, since)`:
@@ -263,6 +280,8 @@ agreements, false positives / negatives and their rates.
 | POST | `/api/automation/intake/poll` · `/api/automation/run` | automation.run |
 | POST | `/api/automation/intake/test` (connection test, reads no message) | automation.manage |
 | GET | `/api/automation/workflow[?version=N]` | automation.view |
+| GET | `/api/automation/reports` · `/api/automation/cases/{id}/report` | automation.view |
+| GET | `/api/automation/cases/{id}/report?format=pdf\|json` | automation.view + report.export |
 | PUT / DELETE | `/api/automation/workflow` · POST `/api/automation/workflow/test-run` `{fixture, workflow?}` | automation.manage |
 | POST | `/api/automation/analyse/{header\|content\|sender_domain\|url\|attachment}` (JSON `{text}` or multipart `file`) | analysis.submit |
 | POST | `/api/automation/analyse/sandbox` (multipart `file`: any file, or an .eml) | analysis.submit + sandbox.submit |

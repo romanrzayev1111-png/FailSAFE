@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Case reports — Automation — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=10">
+</head>
+<body>
+{% set active = 'auto-reports' %}
+{% set crumb = 'Automation' %}
+{% set crumb_sub = 'Case reports' %}
+{% include "_shell_open.html" %}
+{% set OUT = {'TP': ('coral', 'TP · malicious'), 'FP': ('sage', 'FP · legitimate'), 'REVIEW': ('mustard', 'REVIEW')} %}
+
+<main class="fs-page">
+  <div class="page-bar">
+    <div class="page-bar-left">
+      <h1 class="page-title">Case reports</h1>
+      <span class="badge neutral">{{ rows | length }} report{{ '' if rows | length == 1 else 's' }}</span>
+    </div>
+  </div>
+  <p class="body-14 tx-2" style="margin:0 0 12px;max-width:860px">
+    One report per Automation case: the verdict (TP, FP or REVIEW) and why, the timeline of the workflow run, the
+    findings of every step and the indicators of compromise (defanged).{% if can_export %} Download any report as PDF or JSON.{% endif %}
+  </p>
+
+  <section class="panel panel-pad">
+    <form method="get" action="/automation/reports" class="rp-filters" id="rp-filters">
+      <div class="fs-field"><label for="rp-outcome">Verdict</label>
+        <select id="rp-outcome" name="outcome" class="fs-in">
+          {% for v, l in (('', 'All'), ('TP', 'TP · malicious'), ('FP', 'FP · legitimate'), ('REVIEW', 'REVIEW · needs a person'), ('none', 'Not analysed')) %}
+          <option value="{{ v }}"{{ ' selected' if f.outcome == v }}>{{ l }}</option>{% endfor %}
+        </select></div>
+      <div class="fs-field"><label for="rp-since">Received from</label><input id="rp-since" name="since" type="date" class="fs-in" value="{{ f.since }}"></div>
+      <div class="fs-field"><label for="rp-until">Received until</label><input id="rp-until" name="until" type="date" class="fs-in" value="{{ f.until }}"></div>
+      <div class="fs-field"><label for="rp-domain">Sender domain</label><input id="rp-domain" name="domain" class="fs-in mono" value="{{ f.domain }}" placeholder="example.com" maxlength="253" spellcheck="false"></div>
+      <div class="rp-filter-btns"><button class="btn primary" type="submit">Filter</button><a class="btn" href="/automation/reports">Clear</a></div>
+    </form>
+    {% if error %}<div class="fs-error" role="alert" style="margin-top:10px">{{ error }}</div>{% endif %}
+  </section>
+
+  <section class="panel" style="margin-top:var(--gap)">
+    <table class="qtbl" id="rp-table">
+      <thead><tr><th>Received</th><th>From</th><th>Subject</th><th>Verdict</th><th>Score</th><th>Decision</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td class="mono">{{ (r.created_at or '')[:16] | replace('T', ' ') }}</td>
+          <td><div>{{ r.header_from or '—' }}</div><div class="cap-12 mono">{{ r.from_domain }}</div></td>
+          <td>{{ r.subject or '(no subject)' }}</td>
+          <td>{% if r.outcome %}{% set o = OUT.get(r.outcome, ('neutral', r.outcome)) %}<span class="badge {{ o[0] }}">{{ o[1] }}</span>{% else %}<span class="badge neutral">not analysed</span>{% endif %}</td>
+          <td class="mono">{{ r.score if r.score is not none else '—' }}</td>
+          <td>{{ {'block': 'blocked', 'release': 'released', 'review': 'review'}.get(r.final_decision, '—') if r.final_decision else '—' }}</td>
+          <td style="white-space:nowrap">
+            <a class="btn sm" href="/automation/reports/{{ r.id }}">Open report</a>
+            {% if can_export %}<a class="btn sm" href="/api/automation/cases/{{ r.id }}/report?format=pdf">PDF</a>
+            <a class="btn sm" href="/api/automation/cases/{{ r.id }}/report?format=json">JSON</a>{% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="tx-2">No case reports match these filters.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</main>
+{% include "_shell_close.html" %}
+</body>
+</html>

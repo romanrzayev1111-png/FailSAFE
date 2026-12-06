@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Case #{{ r.case.id }} report — Automation — {{ product }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="stylesheet" href="/static/failsafe.css?v=10">
+</head>
+<body>
+{% set active = 'auto-reports' %}
+{% set crumb = 'Case reports' %}
+{% set crumb_sub = 'Case #' ~ r.case.id %}
+{% include "_shell_open.html" %}
+{% set c = r.case %}{% set s = r.summary %}
+{% set TONE = {'TP': 'coral', 'FP': 'sage', 'REVIEW': 'mustard'} %}
+{% set SEV = {'critical': 'coral', 'high': 'orange', 'medium': 'mustard', 'low': 'sblue', 'info': 'neutral'} %}
+{% set ST = {'ok': ('sage', 'ran'), 'failed': ('coral', 'failed'), 'timeout': ('coral', 'timed out'), 'not_checked': ('neutral', 'not checked'), 'skipped': ('neutral', 'skipped'), 'running': ('sblue', 'running')} %}
+
+<main class="fs-page" id="rp-root">
+  <div class="page-bar">
+    <div class="page-bar-left">
+      <h1 class="page-title" style="overflow-wrap:anywhere">Case #{{ c.id }}: {{ c.subject or '(no subject)' }}</h1>
+      <span class="badge {{ TONE.get(s.outcome, 'neutral') }}" id="rp-outcome">{{ s.outcome_label }}</span>
+      {% if s.shadow %}<span class="badge sblue">Shadow mode</span>{% endif %}
+    </div>
+    <div class="page-bar-right" style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn sm" href="/automation/cases?case={{ c.id }}">Open case</a>
+      <a class="btn sm" href="/automation/workflow?case={{ c.id }}">Show on workflow map</a>
+      {% if can_export %}<a class="btn sm primary" href="/api/automation/cases/{{ c.id }}/report?format=pdf" id="rp-pdf">Download PDF</a>
+      <a class="btn sm" href="/api/automation/cases/{{ c.id }}/report?format=json" id="rp-json">Download JSON</a>{% endif %}
+    </div>
+  </div>
+
+  <div class="rp-grid">
+    <section class="panel panel-pad">
+      <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Summary</h2></div>
+      <div class="kf-list">
+        <div class="kf-row"><span class="kf-k">Verdict</span><span class="kf-v">{{ s.outcome_label }}</span></div>
+        <div class="kf-row"><span class="kf-k">Score</span><span class="kf-v mono">{{ s.score if s.score is not none else '—' }}{% if s.rule %} · rule {{ s.rule }}{% endif %}</span></div>
+        <div class="kf-row"><span class="kf-k">Engine</span><span class="kf-v">{{ s.action_result or '—' }}</span></div>
+        <div class="kf-row"><span class="kf-k">Workflow</span><span class="kf-v mono">{{ s.workflow or '—' }}{% if s.workflow_version %} · v{{ s.workflow_version }}{% endif %}{% if s.run_id %} · run {{ s.run_id }}{% endif %}</span></div>
+        <div class="kf-row"><span class="kf-k">Decision</span><span class="kf-v">{% if r.decision %}{{ {'block': 'blocked', 'release': 'released', 'review': 'sent to review'}.get(r.decision.final_decision, r.decision.final_decision) }} by {{ r.decision.decided_by }}{% if r.decision.note %}: “{{ r.decision.note }}”{% endif %}{% else %}no decision yet{% endif %}</span></div>
+      </div>
+      {% if s.explanation %}<p class="body-14 tx-2" style="margin:10px 0 0">{{ s.explanation }}</p>{% endif %}
+    </section>
+    <section class="panel panel-pad">
+      <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Message</h2></div>
+      <div class="kf-list">
+        <div class="kf-row"><span class="kf-k">From</span><span class="kf-v">{{ c.from or '—' }}</span></div>
+        <div class="kf-row"><span class="kf-k">To</span><span class="kf-v">{{ c.rcpt }}</span></div>
+        <div class="kf-row"><span class="kf-k">Received</span><span class="kf-v mono">{{ (c.received_at or '')[:19] | replace('T', ' ') }} · {{ c.source }}</span></div>
+        <div class="kf-row"><span class="kf-k">Authentication</span><span class="kf-v">SPF {{ c.auth.spf }} · DKIM {{ c.auth.dkim }} · DMARC {{ c.auth.dmarc }}</span></div>
+        <div class="kf-row"><span class="kf-k">SHA-256</span><span class="kf-v mono" style="overflow-wrap:anywhere">{{ c.sha256 }}</span></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel panel-pad" style="margin-top:var(--gap)">
+    <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Recommended actions</h2></div>
+    <ul class="wfg-list" id="rp-actions">{% for a in r.recommended_actions %}<li>{{ a }}</li>{% endfor %}</ul>
+  </section>
+
+  <section class="panel" style="margin-top:var(--gap)">
+    <div class="panel-head panel-pad" style="padding-bottom:0"><h2 class="panel-title">Indicators of compromise ({{ r.iocs | length }})</h2>
+      <span class="cap-12">Defanged so they cannot be clicked: example[.]com, hxxps://</span></div>
+    <table class="qtbl" id="rp-iocs">
+      <thead><tr><th>Type</th><th>Value</th><th>Found in</th><th>Reputation</th></tr></thead>
+      <tbody>
+      {% for i in r.iocs %}
+        <tr><td><span class="badge neutral">{{ i.type }}</span></td>
+          <td class="mono" style="overflow-wrap:anywhere">{{ i.defanged }}{% if i.note %} <span class="cap-12">({{ i.note }})</span>{% endif %}</td>
+          <td>{{ i.found_in }}</td>
+          <td>{{ i.reputation }}</td></tr>
+      {% else %}
+        <tr><td colspan="4" class="tx-2">No indicators were collected.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel" style="margin-top:var(--gap)">
+    <div class="panel-head panel-pad" style="padding-bottom:0"><h2 class="panel-title">Timeline of the run</h2></div>
+    <table class="qtbl" id="rp-timeline">
+      <thead><tr><th>Step</th><th>Node</th><th>Result</th><th>Started</th><th>Duration</th><th>Points</th></tr></thead>
+      <tbody>
+      {% for t in r.timeline %}{% set st = ST.get(t.status, ('neutral', t.status)) %}
+        <tr><td>{{ t.label }}</td><td class="mono">{{ t.node_id }}</td>
+          <td><span class="badge {{ st[0] }}">{{ st[1] }}</span>{% if t.branch %} → {{ t.branch | upper }}{% endif %}{% if t.error %} <span class="cap-12">{{ t.error }}</span>{% endif %}</td>
+          <td class="mono">{{ (t.started_at or '')[11:23] }}</td><td class="mono">{{ t.duration_ms }} ms</td>
+          <td class="mono">{{ ('+' if t.points >= 0 else '') ~ t.points if t.findings else '' }}</td></tr>
+      {% else %}
+        <tr><td colspan="6" class="tx-2">The case has no workflow run yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel panel-pad" style="margin-top:var(--gap)" id="rp-findings">
+    <div class="panel-head" style="margin-bottom:8px"><h2 class="panel-title">Findings per step</h2></div>
+    {% for f in r.findings %}
+      <h3 class="wfg-h3">{{ f.label }} <span class="mono">({{ f.node_id }})</span></h3>
+      <ul class="wfg-list" style="margin-bottom:10px">
+      {% for g in f.signals %}
+        <li><span class="badge {{ SEV.get(g.severity, 'neutral') }}">{{ g.severity }}</span> <b>{{ g.name }}</b> <span class="mono">({{ '+' if (g.score_delta or 0) >= 0 }}{{ g.score_delta }})</span>{% if g.evidence %} · <span class="tx-2">{{ g.evidence }}</span>{% endif %}
+          {% if g.explanation %}<div class="cap-12">{{ g.explanation }}</div>{% endif %}</li>
+      {% endfor %}
+      </ul>
+    {% else %}
+      <p class="tx-2" style="margin:0">No findings.</p>
+    {% endfor %}
+  </section>
+  <p class="cap-12" style="margin-top:10px">Generated {{ r.generated_at }}. Shadow mode: the verdict never changes the mailbox; a person confirms every case.</p>
+</main>
+{% include "_shell_close.html" %}
+</body>
+</html>

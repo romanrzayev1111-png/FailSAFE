@@ -3115,6 +3115,35 @@ _CASE_LIST_COLS = ("id, org_id, held_message_id, created_at, updated_at, source,
                    "spf, dkim, dmarc, final_decision, decided_by_email, decided_at, decision_note")
 
 
+def list_case_reports(org_id: int, *, outcome: str | None = None, since: str | None = None, until: str | None = None,
+                      domain: str | None = None, limit: int = 500) -> list[dict]:
+    """Cases for the Reports page (v14 A5) with the outcome of their latest run, newest first. Filters: outcome TP / FP /
+    REVIEW (or "none": not analysed), received from `since` to `until` (ISO dates, inclusive), sender domain or its
+    subdomains."""
+    _ensure_automation_schema()
+    sql = ("SELECT id, created_at, status, header_from, from_domain, rcpt, subject, score, verdict, final_decision, "
+           "decided_by_email, json_extract(triage_json, '$.outcome') AS outcome FROM automation_cases WHERE org_id = ?")
+    args: list = [org_id]
+    if outcome == "none":
+        sql += " AND json_extract(triage_json, '$.outcome') IS NULL"
+    elif outcome:
+        sql += " AND json_extract(triage_json, '$.outcome') = ?"
+        args.append(outcome)
+    if since:
+        sql += " AND created_at >= ?"
+        args.append(since)
+    if until:
+        sql += " AND created_at < ?"
+        args.append(until + "T99")          # inclusive: every time on that day sorts below "T99"
+    if domain:
+        sql += " AND (from_domain = ? OR from_domain LIKE ? ESCAPE '!')"
+        esc = domain.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        args += [domain, "%." + esc]
+    sql += " ORDER BY created_at DESC, id DESC LIMIT ?"
+    args.append(limit)
+    return [dict(r) for r in _execute(sql, tuple(args), fetch="all") or []]
+
+
 def list_automation_cases(org_id: int, *, status: str | None = None, limit: int = 200) -> list[dict]:
     _ensure_automation_schema()
     if status:
