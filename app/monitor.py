@@ -502,17 +502,18 @@ class Monitor:
 
     async def _scan_domain(self, domain: str, org_id: int) -> dict:
         loop = asyncio.get_running_loop()
-        # A timed-out executor job can keep running. Only submit writes after accepting its result.
+        # A timed-out executor job can keep running, so the timeout covers only the network scan (which writes
+        # nothing). The write starts after the scan was accepted and is awaited to the end: it is never reported
+        # as "timed out" while it may still land in the database.
         try:
             async with asyncio.timeout(self.scan_timeout):
-                try:
-                    scan = await loop.run_in_executor(self.pool, self.collect_fn, domain)
-                except Exception as exc:
-                    return _failed_rescan(domain, exc)
-                return await loop.run_in_executor(self.pool, lambda: _store_domain_scan(domain, scan, org_id=org_id))
+                scan = await loop.run_in_executor(self.pool, self.collect_fn, domain)
         except asyncio.TimeoutError:
             log.warning("monitor: %s timed out after %ss", domain, self.scan_timeout)
             return {"domain": domain, "events": [], "error": "timed out"}
+        except Exception as exc:
+            return _failed_rescan(domain, exc)
+        return await loop.run_in_executor(self.pool, lambda: _store_domain_scan(domain, scan, org_id=org_id))
 
     async def _one(self, domain: str, sem: asyncio.Semaphore, org_id: int = 1) -> dict:
         async with sem:
