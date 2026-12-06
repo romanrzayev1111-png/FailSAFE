@@ -269,7 +269,7 @@ def test_live_mode_blocks_releases_and_humans_can_override(org_env):
             cases = _by_subject(org["id"])
             spoof, benign = cases["Urgent wire transfer today"], cases["Fabrikam partner newsletter - November"]
             reply = cases["Invoice FAB-7731 payment details"]
-            assert spoof["status"] == "blocked" and spoof["decided_by_email"].startswith("engine (playbook default-triage v1)")
+            assert spoof["status"] == "blocked" and spoof["decided_by_email"].startswith("engine (workflow default-workflow v1)")
             assert benign["status"] == "released" and reply["status"] == "review"
             held = db.get_held_message(org["id"], benign["held_message_id"])
             assert held["status"] == "release_approved"
