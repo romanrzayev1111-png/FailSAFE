@@ -4,6 +4,7 @@
  *   scripts that read input.files or listen for "change" work the same for clicking, keyboard and drag and drop.
  * - Shows the chosen files with their size and a Remove button (not for auto controls, which upload at once).
  * - window.fsUpload.clear(id) empties a control after a successful upload.
+ * - A file dropped outside an upload zone does nothing (the browser would otherwise try to open it).
  * Server-side checks (type, size, count) are unchanged; this script only improves how files are chosen.
  */
 (() => {
@@ -87,6 +88,21 @@
   function initAll(root) {
     (root || document).querySelectorAll("[data-fs-upload]").forEach(init);
   }
+
+  // A file dropped anywhere else on the page must do nothing. Without this the browser tries to open the file
+  // (Firefox logs "Security Error: ... may not load or link to file:///"). Only file drags are stopped, so dragging
+  // text into a field still works; drops on an upload zone are left to the zone's own handlers above.
+  const isFileDrag = (ev) => !!ev.dataTransfer && Array.from(ev.dataTransfer.types || []).includes("Files");
+  const inZone = (ev) => !!(ev.target && ev.target.closest && ev.target.closest(".fs-upload-zone"));
+  document.addEventListener("dragover", (ev) => {
+    if (!isFileDrag(ev) || inZone(ev)) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "none";
+  });
+  document.addEventListener("drop", (ev) => {
+    if (!isFileDrag(ev) || inZone(ev)) return;
+    ev.preventDefault();
+  });
 
   window.fsUpload = {
     init: initAll,
