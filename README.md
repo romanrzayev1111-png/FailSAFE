@@ -32,14 +32,21 @@ and recommends **block**, **release** or **review**. A person can always overrul
 | T26 | **YARA with `yara-x`**: the attachment rules also run with VirusTotal's `yara-x`, which installs on current Python versions where `yara-python` does not | `requirements-optional.txt` |
 | T27 | **Slow sandbox reports**: a sandbox report that is not ready during a case run is checked in the background; when it arrives the case is analysed again (given up after 6 hours, case stays in review) | case history, `FAILSAFE_SANDBOX_CHECK_SECONDS` |
 | T28 | **Microsoft 365 and Gmail intake**: quarantine mail from an Exchange Online folder (Microsoft Graph) or a Gmail label (Gmail API) besides IMAP; release moves the original message back to the inbox, nothing is ever sent | `FAILSAFE_INTAKE_GRAPH_*`, `FAILSAFE_INTAKE_GMAIL_*` |
-| T31 | **Brand protection: deep lookalikes** (Pair C): candidates from recorded Certificate Transparency and activity snapshots, MX / SPF / DMARC / web changes tracked per candidate as a risk history, watch list per verified domain, `lookalike_score()` for the analysers | *Brand protection* |
+| T31 | **Brand protection: deep lookalikes** (Pair C): candidates from recorded Certificate Transparency and activity snapshots, MX / SPF / DMARC / web changes tracked per candidate as a risk history, watch list per verified domain, `lookalike_score()` for the analysers | *Lookalike domains* |
 | A2 | **Workflow engine** (v14): every case now runs through an editable n8n-style workflow: a versioned JSON graph of nodes with **IF** branches (YES / NO), nodes in parallel with timeout and retry, every step stored as it runs, verdict **TP / FP / REVIEW**; fail-closed (a failed step or a broken IF can never give FP); shadow mode stays | `app/automation/workflow.py`, `GET/PUT /api/automation/workflow` |
 | A3 | **Node pack** (v14): **VirusTotal** (hash / URL / domain lookups only, never an upload), **dynamic analysis** (existing Hybrid Analysis sandbox reports by hash, never a submission), **IOC extract** (addresses, domains, links, IPs, hashes; defanged, deduplicated) and **DeepSeek** as an AI provider. Each is off until its key is set, has a timeout and a call limit, says *not checked* when off, and every external call is audited | workflow nodes, `FAILSAFE_VIRUSTOTAL_API_KEY`, `FAILSAFE_HYBRID_ANALYSIS_API_KEY`, `FAILSAFE_DEEPSEEK_API_KEY` |
 | A1 | **Read-only mailbox intake** (v14): IMAP, Microsoft 365 and Gmail are read **read-only** by default: FailSafe never marks, moves or deletes mail, looks back `FAILSAFE_INTAKE_LOOKBACK_DAYS` days, remembers every message it took (one case per message, Message-ID dedupe), and a *Test connection* button checks the mailbox without reading mail | *Automation → Cases*, `FAILSAFE_INTAKE_READ_ONLY` |
 | A4 | **Live workflow map** (v14): the workflow drawn as a graph; a case's run lights up node by node (ran, failed, not checked, skipped branch); click a node for its settings, input, findings and output; engineers edit in place (add, connect, configure, remove nodes), save versions, view old ones and **test-run** a draft on a bundled sample message (offline, no case is opened) | *Automation → Workflow map* |
 | A5 | **Case reports** (v14): one report per case: verdict TP / FP / REVIEW and why, recommended actions, IOC table (defanged, with VirusTotal / sandbox reputation), timeline of the run, findings per step, the analyst's decision; **PDF and JSON export** (`report.export`, audited); list with filters for verdict, date and sender domain | *Automation → Reports* |
 | A6 | **One Automation section** (v14): the sidebar group is *Automation* with Workflow map, Cases and Reports only; the separate analyser tabs and the Playbooks page became workflow nodes (old addresses open the map), the *Planned* group is gone, AI settings live on Cases and the shadow-mode evaluation on Reports | sidebar |
-| T33 | **Alerts and periodic reports** (Pair C): Telegram and webhook alerts for verdict regressions, new active lookalikes and case spikes, each sent at most once; weekly or monthly posture PDFs built from stored data only | *Integrations*, *Periodic posture reports*, [`docs/ALERTS_AND_REPORTS.md`](docs/ALERTS_AND_REPORTS.md) |
+| B1 | **Real verified domains** (v14): a domain is used for scans, monitoring, mailbox intake, reports and lookalike checks only after a live DNS TXT check of `_failsafe-verify.<domain>` (live even with `FAILSAFE_OFFLINE=1`); *Verify now* / *Retry verification* with the last-checked time, periodic re-verification, and *Verification lost* pauses monitoring and intake. *Demo-verified (seeded)* domains exist only with `FAILSAFE_DEMO_MODE=1` | *Domains* |
+| B2 | **One upload control** (v14): every file upload (hold queue, cases, senders) uses the same drop zone with accepted types, size limit, file list and remove button; server-side checks unchanged | `_upload.html`, `static/fs-upload.js` |
+| B3 | **Credential leaks removed** (v14): the cancelled feature is gone (pages, API, `leak.view`, breach-notice alerts); old addresses return 404 and existing databases drop the table | — |
+| B4 | **Sidebar cleanup** (v14): Overview · Domains · Senders · Monitoring · Automation (Workflow map, Cases, Reports) · Lookalike domains · Reports · How verdicts work · Team & access · My account; every item has an icon in the collapsed sidebar and every link is tested for every role | sidebar |
+| C1 | **Real lookalike discovery** (v14): typo, homoglyph/IDN, hyphen, subdomain and TLD candidates for each verified domain, live DNS (A/AAAA, MX, SPF, DMARC, NS) with timeouts, retry and rate limits, optional Certificate Transparency from crt.sh (`FAILSAFE_LOOKALIKE_CT_PROVIDER=crtsh`, approved domains in `FAILSAFE_LOOKALIKE_CT_DOMAINS`), first seen / last change and change events in Monitoring | *Lookalike domains* |
+| C2 | **Lookalike domains page** (v14): verified-domain selector, *Scan now*, off / daily / weekly schedule, sortable and filterable results, a detail drawer (DNS, certificates, history), *ours / known / ignore*, CSV and PDF export of the current view | *Lookalike domains* |
+| C3 | **Moved settings** (v14): alert channels to *Team & access → Integrations*, periodic posture PDFs to *Reports → Periodic posture reports*; old addresses redirect | *Team & access*, *Reports* |
+| T33 | **Alerts and periodic reports** (Pair C): Telegram and webhook alerts for verdict regressions, new active lookalikes and case spikes, each sent at most once; weekly or monthly posture PDFs built from stored data only | *Team & access → Integrations*, *Reports → Periodic posture reports*, [`docs/ALERTS_AND_REPORTS.md`](docs/ALERTS_AND_REPORTS.md) |
 
 Safe by default: intake is off, mailboxes are read read-only, shadow mode is on (decisions are logged, no action is taken), the AI is off, and live alert delivery is off. FailSafe never sends mail. Every page has its own permission, organisation scoping and audit log entries.
 Every case runs through the default workflow: parse, then the header, content, URL and sender-domain checks in
@@ -488,6 +495,18 @@ Run every command from the repository root.
    offline cache, and starts the server.
    `render_report.ps1` prints the executive report to `demo-out\` without browser headers.
 
+   **Live run for a real domain** (real DNS, live TXT verification, live lookalike checks):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\live.ps1                       # port 8000, live.db
+   powershell -ExecutionPolicy Bypass -File scripts\live.ps1 -CtDomains "akm.az"   # crt.sh only for these
+   ```
+
+   Unlike `demo.ps1`, `live.ps1` never resets its database, so a domain's TXT verification value stays the
+   same between runs. The first start prints a one-time `admin` password that must be changed at first login.
+   Then: *Domains* → add the domain → publish the `_failsafe-verify` TXT record it shows → *Verify now* →
+   *Lookalike domains* → *Scan now*.
+
 7. **Or run it in Docker**
 
    ```bash
@@ -580,6 +599,10 @@ python -m pytest -q                             # full suite
   full Public Suffix List.
 - **MTA-STS** checks only the `_mta-sts` TXT record, not the HTTPS policy file.
 - **Offline mode** can only answer for domains in the cache files; any other domain returns an error.
+- **Live mailbox intake and the external lookups** (IMAP, Microsoft 365, Gmail, VirusTotal, Hybrid Analysis,
+  DeepSeek) are tested with recorded responses and mocked servers only; they have not yet been run against a
+  real mailbox or a real API key. Mail refused under `p=reject` never reaches a mailbox: catching it needs
+  FailSafe as the mail gateway (MX), which is phase 2.
 
 <details>
 <summary><b>Project structure</b></summary>
@@ -707,7 +730,7 @@ timeouts, and nothing sent when `FAILSAFE_OFFLINE=1`.
 **Status: in part.** FailSafe now has its own workflow engine (v14 A2): a versioned, editable graph per
 organisation with IF branches, parallel nodes and every step recorded per run, plus VirusTotal, sandbox-report,
 IOC and DeepSeek nodes (A3), drawn and edited on a live map (A4). Alert channels (Telegram, allow-listed webhooks) and
-weekly/monthly posture reports are built (T33, *Integrations* and *Periodic posture reports*). Not built yet:
+weekly/monthly posture reports are built (T33; *Team & access → Integrations* and *Reports → Periodic posture reports*). Not built yet:
 SIEM and ticketing connectors, signed webhooks.
 
 **Hard-to-read reports.** Aggregate reports that are malformed or come from unusual providers can be
@@ -729,8 +752,10 @@ Today candidates are generated from the domain and checked in DNS. More sources:
 Every new source feeds the existing DNS check and wording rules: a name *resembles* the domain and
 *can send or receive email*.
 
-**Status: in part (T31).** Candidates from recorded Certificate Transparency and activity snapshots, a risk
-history per candidate and a watch list are built. Live CT and passive DNS providers are not connected yet.
+**Status: in part (T31, v14 C1/C2).** Live DNS checks of every candidate, live Certificate Transparency from crt.sh
+(opt-in per domain), a risk history per candidate, change events, schedules and exports are built. crt.sh may refuse
+a very broad search (a three-letter brand); FailSafe then says *certificate transparency unavailable* and the DNS check
+still runs. Passive DNS, newly-registered-domain feeds and URL scanners are not connected yet.
 
 ### 6. Accounts and access
 
@@ -744,10 +769,9 @@ history per candidate and a watch list are built. Live CT and passive DNS provid
   an external identity.
 
 **Status: role split built.** The default *SOC analyst* role is now the entry-level role: it sees
-Overview, Domains, Senders, Monitoring, Reports, the Hold queue (read-only) and the analysis planned
-pages, and has no administration, integration or automation permission. *Team & access* (users,
+Overview, Domains, Senders, Monitoring, Lookalike domains, Reports and the Hold queue (read-only), and has no administration, integration or automation permission. *Team & access* (users,
 roles, activity log) appears only with `user.manage`, `role.manage`, `audit.view` or `settings.manage`;
-the *Integrations* planned page only with `settings.manage`; *Automation* only with `automation.view`.
+*Team & access → Integrations* only with `integration.manage`; *Automation* only with `automation.view`.
 Existing organisations lose `automation.view` from their SOC analyst role once on upgrade; an admin can
 grant it back in Team & access. Not built yet: the first-start setup token and SSO (OIDC/SAML).
 

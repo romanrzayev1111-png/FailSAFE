@@ -128,9 +128,11 @@ class SenderDomainAnalyzer:
                            f"{domain} only monitors forged mail (DMARC p=none) and does not ask receivers to block it, "
                            "so the From address is weak proof of who sent this.")]
         if dmarc_failed:
-            return [Signal(NAME, "enforced_domain_failed", "high", 15, 0.8, ev,
+            # Context only: the DMARC failure itself is scored once, by the header analyser (auth_dmarc).
+            return [Signal(NAME, "enforced_domain_failed", "high", 0, 0.8, ev,
                            f"The owner of {domain} asks receivers to block or quarantine mail that fails DMARC, and this "
-                           "message failed DMARC. Real mail from this domain normally passes.")]
+                           "message failed DMARC. Real mail from this domain normally passes. The failure is counted "
+                           "once, in the header analysis.")]
         if code == verdict.WEAK_ENFORCEMENT:
             return [Signal(NAME, "posture_weak", "low", 3, 0.5, ev,
                            f"{domain} enforces DMARC, but gaps in its setup let some forged mail through.")]

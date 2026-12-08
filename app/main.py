@@ -2738,6 +2738,8 @@ async def planned_module_page(request: Request, slug: str):
     denied = await _require_perm(request, req_perm)
     if denied:
         return denied
+    if key == "integrations":                  # v14 C3: built, lives in Team & access -> Integrations
+        return RedirectResponse("/team?tab=integrations", status_code=302)
     spec = PLANNED_PAGES.get(key)
     if not spec:
         return JSONResponse({"error": "planned module not found"}, status_code=404)
