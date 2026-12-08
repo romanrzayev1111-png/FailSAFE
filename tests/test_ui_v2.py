@@ -251,13 +251,11 @@ def test_planned_pages_how_verdicts_work_reports_settings_and_first_login():
             # Integrations is configuration: only users with settings.manage see it (admins); the rest need domain.view.
             me = db.get_user_by_username("testadmin")
             can_settings = "settings.manage" in db.user_permissions(me["id"])
-            assert (await c2.get("/planned/integrations")).status_code == (200 if can_settings else 403)
-            for slug in (("integrations",) if can_settings else ()):
-                rp = await c2.get(f"/planned/{slug}")
-                assert rp.status_code == 200, slug
-                assert "Planned" in rp.text and "Scheduled for a future milestone" in rp.text
-                assert "<canvas" not in rp.text
-                assert not FORBIDDEN.search(rp.text), slug
+            # v14 C3: the old placeholder now opens the real page in Team & access
+            rp = await c2.get("/planned/integrations")
+            assert rp.status_code == (302 if can_settings else 403)
+            if can_settings:
+                assert rp.headers["location"] == "/team?tab=integrations"
 
             for gone in ("phishing", "email-analysis", "inbox-triage", "attachments", "automation"):   # v14 A6
                 assert (await c2.get(f"/planned/{gone}")).headers["location"] == "/automation/workflow", gone

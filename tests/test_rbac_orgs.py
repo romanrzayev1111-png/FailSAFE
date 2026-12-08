@@ -636,7 +636,8 @@ def test_entry_level_analyst_sees_only_working_pages():
             page = (await owner_c.get("/")).text
             # v14 B4: Integrations moved from the sidebar to Team & access -> Integrations
             assert 'href="/team"' in page and 'href="/integrations"' not in page and 'href="/automation/cases"' in page
-            assert (await owner_c.get("/planned/integrations")).status_code == 200
+            old = await owner_c.get("/planned/integrations")
+            assert old.status_code == 302 and old.headers["location"] == "/team?tab=integrations"
             redirect = await owner_c.get("/integrations")
             assert redirect.status_code == 307 and redirect.headers["location"] == "/team?tab=integrations"
             assert (await owner_c.get("/team?tab=integrations")).status_code == 200
