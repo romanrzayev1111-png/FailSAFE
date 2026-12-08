@@ -133,6 +133,8 @@ def test_blocklisted_domain_is_high_but_not_critical():
 def test_enforcing_domain_whose_mail_failed_dmarc():
     sigs = _run(_analyzer(verdict.PROTECTED_REJECT), _msg("ceo@partner.example", dmarc="fail"))
     assert sigs["enforced_domain_failed"].severity == "high" and "posture_protected" not in sigs
+    # The DMARC failure is scored once, by the header analyser; here it is context only.
+    assert sigs["enforced_domain_failed"].score_delta == 0
     assert _run(_analyzer(verdict.MONITORING), _msg("a@partner.example"))["posture_monitoring"].score_delta == 5
     assert _run(_analyzer(verdict.WEAK_ENFORCEMENT), _msg("a@partner.example"))["posture_weak"].score_delta == 3
 
