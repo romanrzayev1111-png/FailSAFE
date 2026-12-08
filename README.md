@@ -32,7 +32,7 @@ and recommends **block**, **release** or **review**. A person can always overrul
 | T26 | **YARA with `yara-x`**: the attachment rules also run with VirusTotal's `yara-x`, which installs on current Python versions where `yara-python` does not | `requirements-optional.txt` |
 | T27 | **Slow sandbox reports**: a sandbox report that is not ready during a case run is checked in the background; when it arrives the case is analysed again (given up after 6 hours, case stays in review) | case history, `FAILSAFE_SANDBOX_CHECK_SECONDS` |
 | T28 | **Microsoft 365 and Gmail intake**: quarantine mail from an Exchange Online folder (Microsoft Graph) or a Gmail label (Gmail API) besides IMAP; release moves the original message back to the inbox, nothing is ever sent | `FAILSAFE_INTAKE_GRAPH_*`, `FAILSAFE_INTAKE_GMAIL_*` |
-| T31 | **Brand protection: deep lookalikes** (Pair C): candidates from recorded Certificate Transparency and activity snapshots, MX / SPF / DMARC / web changes tracked per candidate as a risk history, watch list per verified domain, `lookalike_score()` for the analysers | *Lookalike domains* |
+| T31 | **Deep lookalikes** (Pair C): candidates from recorded Certificate Transparency and activity snapshots, MX / SPF / DMARC / web changes tracked per candidate as a risk history, watch list per verified domain, `lookalike_score()` for the analysers | *Lookalike domains* |
 | A2 | **Workflow engine** (v14): every case now runs through an editable n8n-style workflow: a versioned JSON graph of nodes with **IF** branches (YES / NO), nodes in parallel with timeout and retry, every step stored as it runs, verdict **TP / FP / REVIEW**; fail-closed (a failed step or a broken IF can never give FP); shadow mode stays | `app/automation/workflow.py`, `GET/PUT /api/automation/workflow` |
 | A3 | **Node pack** (v14): **VirusTotal** (hash / URL / domain lookups only, never an upload), **dynamic analysis** (existing Hybrid Analysis sandbox reports by hash, never a submission), **IOC extract** (addresses, domains, links, IPs, hashes; defanged, deduplicated) and **DeepSeek** as an AI provider. Each is off until its key is set, has a timeout and a call limit, says *not checked* when off, and every external call is audited | workflow nodes, `FAILSAFE_VIRUSTOTAL_API_KEY`, `FAILSAFE_HYBRID_ANALYSIS_API_KEY`, `FAILSAFE_DEEPSEEK_API_KEY` |
 | A1 | **Read-only mailbox intake** (v14): IMAP, Microsoft 365 and Gmail are read **read-only** by default: FailSafe never marks, moves or deletes mail, looks back `FAILSAFE_INTAKE_LOOKBACK_DAYS` days, remembers every message it took (one case per message, Message-ID dedupe), and a *Test connection* button checks the mailbox without reading mail | *Automation → Cases*, `FAILSAFE_INTAKE_READ_ONLY` |
@@ -118,6 +118,11 @@ at monitoring-only and the domain stays spoofable.
 
 ![Domains](docs/screenshots/domains.png)
 
+**Domain ownership** (`/domains` → *Add domain*): the exact `_failsafe-verify` TXT record to publish, *Verify now* /
+*Retry verification* against live DNS, the last-checked time and the reason when the record is not found yet
+
+![Domain verification](docs/screenshots/domain-verify.png)
+
 **Domain detail: posture** (`/domains/<domain>`): verdict, next DNS change, *Ready for p=reject?*, sender reputation
 
 ![Domain posture](docs/screenshots/audit.png)
@@ -134,15 +139,20 @@ at monitoring-only and the domain stays spoofable.
 
 ![Sender inventory](docs/screenshots/senders.png)
 
-**Lookalikes**: names that resemble the domain and can send or receive email
+**Domain detail: Lookalikes**: names that resemble the domain and can send or receive email
 
 ![Lookalike domains](docs/screenshots/lookalike.png)
 
-**Lookalike domains** (`/lookalike`): watch list of verified domains and stored lookalike checks
+**Lookalike domains** (`/lookalike`): pick a verified domain, *Scan now* or schedule daily / weekly, filter and sort the
+candidates (technique, resolves, MX, mail capability, website, certificate, risk, first seen, last change), export CSV
+or PDF. Candidate names are blurred in the screenshot
 
-![Lookalike domains watch list](docs/screenshots/brand-protection.png)
+![Lookalike domains](docs/screenshots/lookalike-domains.png)
 
+**Lookalike domains: candidate evidence**: why the name resembles the domain, its DNS records, certificates and history,
+and *Mark as ours* / *Known* / *Ignore*
 
+![Lookalike candidate evidence](docs/screenshots/lookalike-detail.png)
 
 **Integrations** (Team & access → Integrations, `/team?tab=integrations`): alert channels and periodic report settings
 
