@@ -118,6 +118,11 @@ at monitoring-only and the domain stays spoofable.
 
 ![Domains](docs/screenshots/domains.png)
 
+**Domain ownership** (`/domains` → *Add domain*): the exact `_failsafe-verify` TXT record to publish, *Verify now* /
+*Retry verification* against live DNS, the last-checked time and the reason when the record is not found yet
+
+![Domain verification](docs/screenshots/domain-verify.png)
+
 **Domain detail: posture** (`/domains/<domain>`): verdict, next DNS change, *Ready for p=reject?*, sender reputation
 
 ![Domain posture](docs/screenshots/audit.png)
@@ -134,15 +139,20 @@ at monitoring-only and the domain stays spoofable.
 
 ![Sender inventory](docs/screenshots/senders.png)
 
-**Lookalikes**: names that resemble the domain and can send or receive email
+**Domain detail: Lookalikes**: names that resemble the domain and can send or receive email
 
 ![Lookalike domains](docs/screenshots/lookalike.png)
 
-**Lookalike domains** (`/lookalike`): watch list of verified domains and stored lookalike checks
+**Lookalike domains** (`/lookalike`): pick a verified domain, *Scan now* or schedule daily / weekly, filter and sort the
+candidates (technique, resolves, MX, mail capability, website, certificate, risk, first seen, last change), export CSV
+or PDF. Candidate names are blurred in the screenshot
 
-![Lookalike domains watch list](docs/screenshots/brand-protection.png)
+![Lookalike domains](docs/screenshots/lookalike-domains.png)
 
+**Lookalike domains: candidate evidence**: why the name resembles the domain, its DNS records, certificates and history,
+and *Mark as ours* / *Known* / *Ignore*
 
+![Lookalike candidate evidence](docs/screenshots/lookalike-detail.png)
 
 **Integrations** (Team & access → Integrations, `/team?tab=integrations`): alert channels and periodic report settings
 
