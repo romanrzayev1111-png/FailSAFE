@@ -1,7 +1,3473 @@
 {
- "captured_at": "2026-11-21T00:58:00Z",
+ "captured_at": "2026-12-09T06:33:17Z",
  "note": "Cached live lookalike scans for FailSafe offline demo mode (FAILSAFE_OFFLINE=1). Regenerate with scripts/cache_lookalike.py.",
  "scans": {
+  "bakcell.com": {
+   "cached_at": "2026-12-09T06:33:12Z",
+   "checked": 160,
+   "counts": {
+    "check_failed": 2,
+    "defensive": 0,
+    "high": 5,
+    "low": 7,
+    "marked": 0,
+    "medium": 4,
+    "unresolved": 142
+   },
+   "discovery": {
+    "ct_error": "certificate transparency not checked",
+    "error": null,
+    "results": []
+   },
+   "domain": "bakcell.com",
+   "error": null,
+   "generated": 160,
+   "input": "bakcell.com",
+   "not_resolving": [
+    {
+     "ascii": "xn--bkcell-3nf.com",
+     "certificates": null,
+     "detail": "Cyrillic а for a",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bаkcell.com",
+     "error": null,
+     "rank": 0,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "xn--bkcell-wyc.com",
+     "certificates": null,
+     "detail": "Azerbaijani ə for a",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bəkcell.com",
+     "error": null,
+     "rank": 1,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "xn--bakell-krf.com",
+     "certificates": null,
+     "detail": "Cyrillic с for c",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakсell.com",
+     "error": null,
+     "rank": 2,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "xn--bakell-yua.com",
+     "certificates": null,
+     "detail": "Azerbaijani ç for c",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakçell.com",
+     "error": null,
+     "rank": 3,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "xn--bakcll-6of.com",
+     "certificates": null,
+     "detail": "Cyrillic е for e",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcеll.com",
+     "error": null,
+     "rank": 4,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "xn--bakcll-zyc.com",
+     "certificates": null,
+     "detail": "Azerbaijani ə for e",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcəll.com",
+     "error": null,
+     "rank": 5,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "bakce1l.com",
+     "certificates": null,
+     "detail": "1 for l",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakce1l.com",
+     "error": null,
+     "rank": 6,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "ascii_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcel1.com",
+     "certificates": null,
+     "detail": "1 for l",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcel1.com",
+     "error": null,
+     "rank": 7,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "ascii_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "bakceil.com",
+     "certificates": null,
+     "detail": "i for l",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakceil.com",
+     "error": null,
+     "rank": 8,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "ascii_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "bakceli.com",
+     "certificates": null,
+     "detail": "i for l",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakceli.com",
+     "error": null,
+     "rank": 9,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "ascii_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell.org",
+     "certificates": null,
+     "detail": ".org instead of .com",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell.org",
+     "error": null,
+     "rank": 11,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell.co",
+     "certificates": null,
+     "detail": ".co instead of .com",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell.co",
+     "error": null,
+     "rank": 12,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell.io",
+     "certificates": null,
+     "detail": ".io instead of .com",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell.io",
+     "error": null,
+     "rank": 13,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell.info",
+     "certificates": null,
+     "detail": ".info instead of .com",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell.info",
+     "error": null,
+     "rank": 14,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell.biz",
+     "certificates": null,
+     "detail": ".biz instead of .com",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell.biz",
+     "error": null,
+     "rank": 15,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell.site",
+     "certificates": null,
+     "detail": ".site instead of .com",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell.site",
+     "error": null,
+     "rank": 17,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell.xyz",
+     "certificates": null,
+     "detail": ".xyz instead of .com",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell.xyz",
+     "error": null,
+     "rank": 18,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcellcom.com",
+     "certificates": null,
+     "detail": ".com folded into the name on .com",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcellcom.com",
+     "error": null,
+     "rank": 23,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell-com.com",
+     "certificates": null,
+     "detail": ".com hyphenated into the name on .com",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell-com.com",
+     "error": null,
+     "rank": 24,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bak.cell.com",
+     "certificates": null,
+     "detail": "brand split across DNS labels",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bak.cell.com",
+     "error": null,
+     "rank": 26,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "subdomain",
+     "web_available": null
+    },
+    {
+     "ascii": "bakc.ell.com",
+     "certificates": null,
+     "detail": "brand split across DNS labels",
+     "dns_observed": [],
+     "domain": "bakc.ell.com",
+     "error": "NS servfail; A servfail; AAAA servfail; MX servfail",
+     "rank": 27,
+     "sources": null,
+     "status": "check_failed",
+     "technique": "subdomain",
+     "web_available": null
+    },
+    {
+     "ascii": "bakce.ll.com",
+     "certificates": null,
+     "detail": "brand split across DNS labels",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakce.ll.com",
+     "error": null,
+     "rank": 28,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "subdomain",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcll.com",
+     "certificates": null,
+     "detail": "missing 'e'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcll.com",
+     "error": null,
+     "rank": 33,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "omission",
+     "web_available": null
+    },
+    {
+     "ascii": "abkcell.com",
+     "certificates": null,
+     "detail": "'b' and 'a' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "abkcell.com",
+     "error": null,
+     "rank": 35,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "bkacell.com",
+     "certificates": null,
+     "detail": "'a' and 'k' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bkacell.com",
+     "error": null,
+     "rank": 36,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "backell.com",
+     "certificates": null,
+     "detail": "'k' and 'c' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "backell.com",
+     "error": null,
+     "rank": 37,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "bakecll.com",
+     "certificates": null,
+     "detail": "'c' and 'e' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakecll.com",
+     "error": null,
+     "rank": 38,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "bakclel.com",
+     "certificates": null,
+     "detail": "'e' and 'l' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakclel.com",
+     "error": null,
+     "rank": 39,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "bbakcell.com",
+     "certificates": null,
+     "detail": "doubled 'b'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bbakcell.com",
+     "error": null,
+     "rank": 40,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "baakcell.com",
+     "certificates": null,
+     "detail": "doubled 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "baakcell.com",
+     "error": null,
+     "rank": 41,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "bakkcell.com",
+     "certificates": null,
+     "detail": "doubled 'k'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakkcell.com",
+     "error": null,
+     "rank": 42,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "bakccell.com",
+     "certificates": null,
+     "detail": "doubled 'c'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakccell.com",
+     "error": null,
+     "rank": 43,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "bakceell.com",
+     "certificates": null,
+     "detail": "doubled 'e'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakceell.com",
+     "error": null,
+     "rank": 44,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcelll.com",
+     "certificates": null,
+     "detail": "doubled 'l'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcelll.com",
+     "error": null,
+     "rank": 45,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "bikcell.com",
+     "certificates": null,
+     "detail": "'i' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bikcell.com",
+     "error": null,
+     "rank": 47,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bokcell.com",
+     "certificates": null,
+     "detail": "'o' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bokcell.com",
+     "error": null,
+     "rank": 48,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bukcell.com",
+     "certificates": null,
+     "detail": "'u' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bukcell.com",
+     "error": null,
+     "rank": 49,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcall.com",
+     "certificates": null,
+     "detail": "'a' for 'e'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcall.com",
+     "error": null,
+     "rank": 50,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcill.com",
+     "certificates": null,
+     "detail": "'i' for 'e'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcill.com",
+     "error": null,
+     "rank": 51,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcoll.com",
+     "certificates": null,
+     "detail": "'o' for 'e'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcoll.com",
+     "error": null,
+     "rank": 52,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcull.com",
+     "certificates": null,
+     "detail": "'u' for 'e'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcull.com",
+     "error": null,
+     "rank": 53,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "vakcell.com",
+     "certificates": null,
+     "detail": "'v' for 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "vakcell.com",
+     "error": null,
+     "rank": 54,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "gakcell.com",
+     "certificates": null,
+     "detail": "'g' for 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "gakcell.com",
+     "error": null,
+     "rank": 55,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "hakcell.com",
+     "certificates": null,
+     "detail": "'h' for 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "hakcell.com",
+     "error": null,
+     "rank": 56,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bqkcell.com",
+     "certificates": null,
+     "detail": "'q' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bqkcell.com",
+     "error": null,
+     "rank": 58,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bwkcell.com",
+     "certificates": null,
+     "detail": "'w' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bwkcell.com",
+     "error": null,
+     "rank": 59,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bskcell.com",
+     "certificates": null,
+     "detail": "'s' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bskcell.com",
+     "error": null,
+     "rank": 60,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bzkcell.com",
+     "certificates": null,
+     "detail": "'z' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bzkcell.com",
+     "error": null,
+     "rank": 61,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "balcell.com",
+     "certificates": null,
+     "detail": "'l' for 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "balcell.com",
+     "error": null,
+     "rank": 64,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bamcell.com",
+     "certificates": null,
+     "detail": "'m' for 'k' (adjacent key)",
+     "dns_observed": [],
+     "domain": "bamcell.com",
+     "error": "NS servfail; A servfail; AAAA servfail; MX servfail",
+     "rank": 65,
+     "sources": null,
+     "status": "check_failed",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bajcell.com",
+     "certificates": null,
+     "detail": "'j' for 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bajcell.com",
+     "error": null,
+     "rank": 66,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakxell.com",
+     "certificates": null,
+     "detail": "'x' for 'c' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakxell.com",
+     "error": null,
+     "rank": 67,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakdell.com",
+     "certificates": null,
+     "detail": "'d' for 'c' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakdell.com",
+     "error": null,
+     "rank": 68,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakfell.com",
+     "certificates": null,
+     "detail": "'f' for 'c' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakfell.com",
+     "error": null,
+     "rank": 69,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakvell.com",
+     "certificates": null,
+     "detail": "'v' for 'c' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakvell.com",
+     "error": null,
+     "rank": 70,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcwll.com",
+     "certificates": null,
+     "detail": "'w' for 'e' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcwll.com",
+     "error": null,
+     "rank": 71,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcrll.com",
+     "certificates": null,
+     "detail": "'r' for 'e' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcrll.com",
+     "error": null,
+     "rank": 72,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcsll.com",
+     "certificates": null,
+     "detail": "'s' for 'e' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcsll.com",
+     "error": null,
+     "rank": 73,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcdll.com",
+     "certificates": null,
+     "detail": "'d' for 'e' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcdll.com",
+     "error": null,
+     "rank": 74,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakceol.com",
+     "certificates": null,
+     "detail": "'o' for 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakceol.com",
+     "error": null,
+     "rank": 75,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcepl.com",
+     "certificates": null,
+     "detail": "'p' for 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcepl.com",
+     "error": null,
+     "rank": 76,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcekl.com",
+     "certificates": null,
+     "detail": "'k' for 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcekl.com",
+     "error": null,
+     "rank": 77,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcelo.com",
+     "certificates": null,
+     "detail": "'o' for 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcelo.com",
+     "error": null,
+     "rank": 78,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcelp.com",
+     "certificates": null,
+     "detail": "'p' for 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcelp.com",
+     "error": null,
+     "rank": 79,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcelk.com",
+     "certificates": null,
+     "detail": "'k' for 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcelk.com",
+     "error": null,
+     "rank": 80,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcells.com",
+     "certificates": null,
+     "detail": "plural 's' added",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcells.com",
+     "error": null,
+     "rank": 81,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "plural",
+     "web_available": null
+    },
+    {
+     "ascii": "b-akcell.com",
+     "certificates": null,
+     "detail": "hyphen added: b-akcell",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "b-akcell.com",
+     "error": null,
+     "rank": 82,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "ba-kcell.com",
+     "certificates": null,
+     "detail": "hyphen added: ba-kcell",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "ba-kcell.com",
+     "error": null,
+     "rank": 83,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "bak-cell.com",
+     "certificates": null,
+     "detail": "hyphen added: bak-cell",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bak-cell.com",
+     "error": null,
+     "rank": 84,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "bakc-ell.com",
+     "certificates": null,
+     "detail": "hyphen added: bakc-ell",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakc-ell.com",
+     "error": null,
+     "rank": 85,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "bakce-ll.com",
+     "certificates": null,
+     "detail": "hyphen added: bakce-ll",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakce-ll.com",
+     "error": null,
+     "rank": 86,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcel-l.com",
+     "certificates": null,
+     "detail": "hyphen added: bakcel-l",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcel-l.com",
+     "error": null,
+     "rank": 87,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "vbakcell.com",
+     "certificates": null,
+     "detail": "extra 'v' before 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "vbakcell.com",
+     "error": null,
+     "rank": 88,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bvakcell.com",
+     "certificates": null,
+     "detail": "extra 'v' after 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bvakcell.com",
+     "error": null,
+     "rank": 89,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "gbakcell.com",
+     "certificates": null,
+     "detail": "extra 'g' before 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "gbakcell.com",
+     "error": null,
+     "rank": 90,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bgakcell.com",
+     "certificates": null,
+     "detail": "extra 'g' after 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bgakcell.com",
+     "error": null,
+     "rank": 91,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "hbakcell.com",
+     "certificates": null,
+     "detail": "extra 'h' before 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "hbakcell.com",
+     "error": null,
+     "rank": 92,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bhakcell.com",
+     "certificates": null,
+     "detail": "extra 'h' after 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bhakcell.com",
+     "error": null,
+     "rank": 93,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "nbakcell.com",
+     "certificates": null,
+     "detail": "extra 'n' before 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "nbakcell.com",
+     "error": null,
+     "rank": 94,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bnakcell.com",
+     "certificates": null,
+     "detail": "extra 'n' after 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bnakcell.com",
+     "error": null,
+     "rank": 95,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bqakcell.com",
+     "certificates": null,
+     "detail": "extra 'q' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bqakcell.com",
+     "error": null,
+     "rank": 96,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "baqkcell.com",
+     "certificates": null,
+     "detail": "extra 'q' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "baqkcell.com",
+     "error": null,
+     "rank": 97,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bwakcell.com",
+     "certificates": null,
+     "detail": "extra 'w' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bwakcell.com",
+     "error": null,
+     "rank": 98,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bawkcell.com",
+     "certificates": null,
+     "detail": "extra 'w' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bawkcell.com",
+     "error": null,
+     "rank": 99,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bsakcell.com",
+     "certificates": null,
+     "detail": "extra 's' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bsakcell.com",
+     "error": null,
+     "rank": 100,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "baskcell.com",
+     "certificates": null,
+     "detail": "extra 's' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "baskcell.com",
+     "error": null,
+     "rank": 101,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bzakcell.com",
+     "certificates": null,
+     "detail": "extra 'z' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bzakcell.com",
+     "error": null,
+     "rank": 102,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bazkcell.com",
+     "certificates": null,
+     "detail": "extra 'z' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bazkcell.com",
+     "error": null,
+     "rank": 103,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "baikcell.com",
+     "certificates": null,
+     "detail": "extra 'i' before 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "baikcell.com",
+     "error": null,
+     "rank": 104,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakicell.com",
+     "certificates": null,
+     "detail": "extra 'i' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakicell.com",
+     "error": null,
+     "rank": 105,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "baokcell.com",
+     "certificates": null,
+     "detail": "extra 'o' before 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "baokcell.com",
+     "error": null,
+     "rank": 106,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakocell.com",
+     "certificates": null,
+     "detail": "extra 'o' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakocell.com",
+     "error": null,
+     "rank": 107,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "balkcell.com",
+     "certificates": null,
+     "detail": "extra 'l' before 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "balkcell.com",
+     "error": null,
+     "rank": 108,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "baklcell.com",
+     "certificates": null,
+     "detail": "extra 'l' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "baklcell.com",
+     "error": null,
+     "rank": 109,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bamkcell.com",
+     "certificates": null,
+     "detail": "extra 'm' before 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bamkcell.com",
+     "error": null,
+     "rank": 110,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakmcell.com",
+     "certificates": null,
+     "detail": "extra 'm' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakmcell.com",
+     "error": null,
+     "rank": 111,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bajkcell.com",
+     "certificates": null,
+     "detail": "extra 'j' before 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bajkcell.com",
+     "error": null,
+     "rank": 112,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakjcell.com",
+     "certificates": null,
+     "detail": "extra 'j' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakjcell.com",
+     "error": null,
+     "rank": 113,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakxcell.com",
+     "certificates": null,
+     "detail": "extra 'x' before 'c' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakxcell.com",
+     "error": null,
+     "rank": 114,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcxell.com",
+     "certificates": null,
+     "detail": "extra 'x' after 'c' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcxell.com",
+     "error": null,
+     "rank": 115,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakdcell.com",
+     "certificates": null,
+     "detail": "extra 'd' before 'c' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakdcell.com",
+     "error": null,
+     "rank": 116,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcdell.com",
+     "certificates": null,
+     "detail": "extra 'd' after 'c' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcdell.com",
+     "error": null,
+     "rank": 117,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakfcell.com",
+     "certificates": null,
+     "detail": "extra 'f' before 'c' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakfcell.com",
+     "error": null,
+     "rank": 118,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcfell.com",
+     "certificates": null,
+     "detail": "extra 'f' after 'c' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcfell.com",
+     "error": null,
+     "rank": 119,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakvcell.com",
+     "certificates": null,
+     "detail": "extra 'v' before 'c' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakvcell.com",
+     "error": null,
+     "rank": 120,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcvell.com",
+     "certificates": null,
+     "detail": "extra 'v' after 'c' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcvell.com",
+     "error": null,
+     "rank": 121,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcwell.com",
+     "certificates": null,
+     "detail": "extra 'w' before 'e' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcwell.com",
+     "error": null,
+     "rank": 122,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcewll.com",
+     "certificates": null,
+     "detail": "extra 'w' after 'e' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcewll.com",
+     "error": null,
+     "rank": 123,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcrell.com",
+     "certificates": null,
+     "detail": "extra 'r' before 'e' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcrell.com",
+     "error": null,
+     "rank": 124,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcerll.com",
+     "certificates": null,
+     "detail": "extra 'r' after 'e' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcerll.com",
+     "error": null,
+     "rank": 125,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcsell.com",
+     "certificates": null,
+     "detail": "extra 's' before 'e' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcsell.com",
+     "error": null,
+     "rank": 126,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcesll.com",
+     "certificates": null,
+     "detail": "extra 's' after 'e' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcesll.com",
+     "error": null,
+     "rank": 127,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcedll.com",
+     "certificates": null,
+     "detail": "extra 'd' after 'e' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcedll.com",
+     "error": null,
+     "rank": 128,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakceoll.com",
+     "certificates": null,
+     "detail": "extra 'o' before 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakceoll.com",
+     "error": null,
+     "rank": 129,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcelol.com",
+     "certificates": null,
+     "detail": "extra 'o' after 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcelol.com",
+     "error": null,
+     "rank": 130,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcepll.com",
+     "certificates": null,
+     "detail": "extra 'p' before 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcepll.com",
+     "error": null,
+     "rank": 131,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcelpl.com",
+     "certificates": null,
+     "detail": "extra 'p' after 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcelpl.com",
+     "error": null,
+     "rank": 132,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcekll.com",
+     "certificates": null,
+     "detail": "extra 'k' before 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcekll.com",
+     "error": null,
+     "rank": 133,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcelkl.com",
+     "certificates": null,
+     "detail": "extra 'k' after 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcelkl.com",
+     "error": null,
+     "rank": 134,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcello.com",
+     "certificates": null,
+     "detail": "extra 'o' after 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcello.com",
+     "error": null,
+     "rank": 135,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcellp.com",
+     "certificates": null,
+     "detail": "extra 'p' after 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcellp.com",
+     "error": null,
+     "rank": 136,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcellk.com",
+     "certificates": null,
+     "detail": "extra 'k' after 'l' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcellk.com",
+     "error": null,
+     "rank": 137,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell-login.com",
+     "certificates": null,
+     "detail": "'login' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell-login.com",
+     "error": null,
+     "rank": 138,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "login-bakcell.com",
+     "certificates": null,
+     "detail": "'login' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "login-bakcell.com",
+     "error": null,
+     "rank": 139,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell-secure.com",
+     "certificates": null,
+     "detail": "'secure' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell-secure.com",
+     "error": null,
+     "rank": 140,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "secure-bakcell.com",
+     "certificates": null,
+     "detail": "'secure' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "secure-bakcell.com",
+     "error": null,
+     "rank": 141,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell-support.com",
+     "certificates": null,
+     "detail": "'support' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell-support.com",
+     "error": null,
+     "rank": 142,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "support-bakcell.com",
+     "certificates": null,
+     "detail": "'support' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "support-bakcell.com",
+     "error": null,
+     "rank": 143,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell-pay.com",
+     "certificates": null,
+     "detail": "'pay' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell-pay.com",
+     "error": null,
+     "rank": 144,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pay-bakcell.com",
+     "certificates": null,
+     "detail": "'pay' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pay-bakcell.com",
+     "error": null,
+     "rank": 145,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell-billing.com",
+     "certificates": null,
+     "detail": "'billing' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell-billing.com",
+     "error": null,
+     "rank": 146,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "billing-bakcell.com",
+     "certificates": null,
+     "detail": "'billing' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "billing-bakcell.com",
+     "error": null,
+     "rank": 147,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell-invoice.com",
+     "certificates": null,
+     "detail": "'invoice' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell-invoice.com",
+     "error": null,
+     "rank": 148,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "invoice-bakcell.com",
+     "certificates": null,
+     "detail": "'invoice' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "invoice-bakcell.com",
+     "error": null,
+     "rank": 149,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell-mail.com",
+     "certificates": null,
+     "detail": "'mail' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell-mail.com",
+     "error": null,
+     "rank": 150,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "mail-bakcell.com",
+     "certificates": null,
+     "detail": "'mail' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "mail-bakcell.com",
+     "error": null,
+     "rank": 151,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell-account.com",
+     "certificates": null,
+     "detail": "'account' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell-account.com",
+     "error": null,
+     "rank": 152,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "account-bakcell.com",
+     "certificates": null,
+     "detail": "'account' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "account-bakcell.com",
+     "error": null,
+     "rank": 153,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell-verify.com",
+     "certificates": null,
+     "detail": "'verify' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell-verify.com",
+     "error": null,
+     "rank": 154,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "verify-bakcell.com",
+     "certificates": null,
+     "detail": "'verify' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "verify-bakcell.com",
+     "error": null,
+     "rank": 155,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell-portal.com",
+     "certificates": null,
+     "detail": "'portal' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell-portal.com",
+     "error": null,
+     "rank": 156,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "portal-bakcell.com",
+     "certificates": null,
+     "detail": "'portal' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "portal-bakcell.com",
+     "error": null,
+     "rank": 157,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "bakcell-online.com",
+     "certificates": null,
+     "detail": "'online' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "bakcell-online.com",
+     "error": null,
+     "rank": 158,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "online-bakcell.com",
+     "certificates": null,
+     "detail": "'online' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "online-bakcell.com",
+     "error": null,
+     "rank": 159,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    }
+   ],
+   "offline": false,
+   "original": {
+    "mx": [
+     {
+      "exchange": "mailgw01.azerconnect.az",
+      "note": null,
+      "preference": 10,
+      "unusable_reason": null,
+      "usable": true
+     },
+     {
+      "exchange": "mailgw02.azerconnect.az",
+      "note": null,
+      "preference": 20,
+      "unusable_reason": null,
+      "usable": true
+     }
+    ],
+    "ns": [
+     "fred.ns.cloudflare.com",
+     "teagan.ns.cloudflare.com"
+    ],
+    "status": "resolves"
+   },
+   "results": [
+    {
+     "a": [
+      "103.224.182.253"
+     ],
+     "aaaa": [],
+     "ascii": "ba.kcell.com",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "brand split across DNS labels",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "ba.kcell.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "ba.kcell.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "park-mx.above.com",
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns1.abovedomains.com",
+      "ns2.abovedomains.com"
+     ],
+     "null_mx": false,
+     "rank": 25,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "subdomain",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles bakcell.com (brand split across DNS labels) and has MX park-mx.above.com: it can receive mail and reply inside a conversation."
+    },
+    {
+     "a": [
+      "217.160.0.49"
+     ],
+     "aaaa": [
+      "2001:8d8:100f:f000::200"
+     ],
+     "ascii": "akcell.com",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "missing 'b'",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "akcell.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1;p=reject;"
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "akcell.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "smtpin.rzone.de",
+       "note": null,
+       "preference": 5,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "docks05.rzone.de",
+      "shades01.rzone.de"
+     ],
+     "null_mx": false,
+     "rank": 29,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "omission",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles bakcell.com (missing 'b') and has MX smtpin.rzone.de: it can receive mail and reply inside a conversation."
+    },
+    {
+     "a": [
+      "23.227.38.68"
+     ],
+     "aaaa": [],
+     "ascii": "bakell.com",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "missing 'c'",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "bakell.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "none",
+      "record": "v=DMARC1; p=none"
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "bakell.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "bakell-com.mail.protection.outlook.com",
+       "note": null,
+       "preference": 0,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns49.domaincontrol.com",
+      "ns50.domaincontrol.com"
+     ],
+     "null_mx": false,
+     "rank": 32,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": true,
+     "spf": "v=spf1 include:shops.shopify.com include:mailgun.org include:zcsend.net include:spf.protection.outlook.com include:spf.zoho.com include:transmail.net ~all",
+     "spf_authorizes": true,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "omission",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles bakcell.com (missing 'c'), has MX bakell-com.mail.protection.outlook.com and an SPF record that authorizes senders: it can send email and receive replies."
+    },
+    {
+     "a": [
+      "103.224.182.242"
+     ],
+     "aaaa": [],
+     "ascii": "bakcel.com",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "missing 'l'",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "bakcel.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "bakcel.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "park-mx.above.com",
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns1.abovedomains.com",
+      "ns2.abovedomains.com"
+     ],
+     "null_mx": false,
+     "rank": 34,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": true,
+     "spf": "v=spf1 ip6:fdcf:abda:4154::/48 -all",
+     "spf_authorizes": true,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "omission",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles bakcell.com (missing 'l'), has MX park-mx.above.com and an SPF record that authorizes senders: it can send email and receive replies."
+    },
+    {
+     "a": [
+      "77.245.149.33"
+     ],
+     "aaaa": [],
+     "ascii": "nakcell.com",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'n' for 'b' (adjacent key)",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "nakcell.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "nakcell.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "cyber.mail.trdns.com",
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns1.trdns.com",
+      "ns2.trdns.com"
+     ],
+     "null_mx": false,
+     "rank": 57,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": true,
+     "spf": "v=spf1 a ip4:77.245.144.0/20 ~all",
+     "spf_authorizes": true,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "replacement",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles bakcell.com ('n' for 'b' (adjacent key)), has MX cyber.mail.trdns.com and an SPF record that authorizes senders: it can send email and receive replies."
+    },
+    {
+     "a": [
+      "89.110.83.95"
+     ],
+     "aaaa": [],
+     "ascii": "bakcell.online",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".online instead of .com",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "bakcell.online",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "bakcell.online",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [],
+     "mx_observed": true,
+     "ns": [
+      "lamar.ns.cloudflare.com",
+      "nadia.ns.cloudflare.com"
+     ],
+     "null_mx": false,
+     "rank": 16,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles bakcell.com (.online instead of .com) and has DNS address 89.110.83.95. Sending or receiving capability was not established. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "13.223.25.84",
+      "54.243.117.197"
+     ],
+     "aaaa": [
+      "2600:1f18:4ae:c605:dd5d:b838:5816:d7fb",
+      "2600:1f18:4ae:c606:78d4:4260:db4e:aeee"
+     ],
+     "ascii": "bkcell.com",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "missing 'a'",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "bkcell.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "bkcell.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [],
+     "mx_observed": true,
+     "ns": [
+      "domain-for-sale.hugedomainsdns.com",
+      "forsale.hugedomainsdns.com"
+     ],
+     "null_mx": false,
+     "rank": 30,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "sending_dns_evidence": false,
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "omission",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles bakcell.com (missing 'a') and has DNS address 13.223.25.84. Sending or receiving capability was not established."
+    },
+    {
+     "a": [
+      "64.190.63.111"
+     ],
+     "aaaa": [],
+     "ascii": "bacell.com",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "missing 'k'",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "bacell.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "bacell.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "localhost",
+       "note": null,
+       "preference": 0,
+       "unusable_reason": "localhost",
+       "usable": false
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns1.sedoparking.com",
+      "ns2.sedoparking.com"
+     ],
+     "null_mx": false,
+     "rank": 31,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "sending_dns_evidence": false,
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "omission",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles bakcell.com (missing 'k'), but its MX (localhost) cannot receive mail. Its DNS points to 64.190.63.111."
+    },
+    {
+     "a": [
+      "125.210.225.20",
+      "125.210.225.31",
+      "125.210.225.32",
+      "125.210.225.33",
+      "125.210.225.34",
+      "125.210.225.35",
+      "125.210.225.36",
+      "125.210.225.37"
+     ],
+     "aaaa": [],
+     "ascii": "bekcell.com",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'e' for 'a'",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "bekcell.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "bekcell.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [],
+     "mx_observed": true,
+     "ns": [
+      "dns10.hichina.com",
+      "dns9.hichina.com"
+     ],
+     "null_mx": false,
+     "rank": 46,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "vowel_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles bakcell.com ('e' for 'a') and has DNS address 125.210.225.20. Sending or receiving capability was not established."
+    },
+    {
+     "a": [
+      "13.248.169.48",
+      "76.223.54.146"
+     ],
+     "aaaa": [],
+     "ascii": "bakcell.net",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".net instead of .com",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "bakcell.net",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "bakcell.net",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": true,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "",
+       "preference": 0,
+       "unusable_reason": "null MX",
+       "usable": false
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns3.afternic.com",
+      "ns4.afternic.com"
+     ],
+     "null_mx": true,
+     "rank": 10,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "LOW",
+     "sending_dns_evidence": false,
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles bakcell.com (.net instead of .com) but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, a typical defensive registration. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "104.18.0.25",
+      "104.18.1.25"
+     ],
+     "aaaa": [
+      "2606:4700::6812:119",
+      "2606:4700::6812:19"
+     ],
+     "ascii": "bakcell.az",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".az instead of .com",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "bakcell.az",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "none",
+      "record": "v=DMARC1; p=none; rua=mailto:5400ab39dd0a43a8b554834ca46c7178@dmarc-reports.cloudflare.net"
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "bakcell.az",
+     "error": null,
+     "likely_yours": true,
+     "likely_yours_reason": "uses the same name servers as bakcell.com",
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [],
+     "mx_observed": true,
+     "ns": [
+      "fred.ns.cloudflare.com",
+      "teagan.ns.cloudflare.com"
+     ],
+     "null_mx": false,
+     "rank": 19,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "LOW",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles bakcell.com (.az instead of .com) and uses the same name servers as bakcell.com: it is likely registered by the same owner. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [],
+     "aaaa": [],
+     "ascii": "bakcell.com.az",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".com.az instead of .com",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "bakcell.com.az",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "none",
+      "record": "v=DMARC1; p=none; rua=mailto:cb76df37e29c4a428a91ed697e13ac7b@dmarc-reports.cloudflare.net"
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "bakcell.com.az",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [],
+     "mx_observed": true,
+     "ns": [
+      "elaine.ns.cloudflare.com",
+      "karl.ns.cloudflare.com"
+     ],
+     "null_mx": false,
+     "rank": 20,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "LOW",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": false,
+     "web_available": null,
+     "why": "Resembles bakcell.com (.com.az instead of .com) and resolves in DNS. The scan found no address or usable mail records. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [],
+     "aaaa": [],
+     "ascii": "bakcell.net.az",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".net.az instead of .com",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "bakcell.net.az",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "bakcell.net.az",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [],
+     "mx_observed": true,
+     "ns": [
+      "elaine.ns.cloudflare.com",
+      "karl.ns.cloudflare.com"
+     ],
+     "null_mx": false,
+     "rank": 21,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "LOW",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": false,
+     "web_available": null,
+     "why": "Resembles bakcell.com (.net.az instead of .com) and resolves in DNS. The scan found no address or usable mail records. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [],
+     "aaaa": [],
+     "ascii": "bakcell.org.az",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".org.az instead of .com",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "bakcell.org.az",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "bakcell.org.az",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [],
+     "mx_observed": true,
+     "ns": [
+      "elaine.ns.cloudflare.com",
+      "karl.ns.cloudflare.com"
+     ],
+     "null_mx": false,
+     "rank": 22,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "LOW",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": false,
+     "web_available": null,
+     "why": "Resembles bakcell.com (.org.az instead of .com) and resolves in DNS. The scan found no address or usable mail records. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "13.248.169.48",
+      "76.223.54.146"
+     ],
+     "aaaa": [],
+     "ascii": "baicell.com",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'i' for 'k' (adjacent key)",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "baicell.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "baicell.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": true,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "",
+       "preference": 0,
+       "unusable_reason": "null MX",
+       "usable": false
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns1.afternic.com",
+      "ns2.afternic.com"
+     ],
+     "null_mx": true,
+     "rank": 62,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "LOW",
+     "sending_dns_evidence": false,
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "replacement",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles bakcell.com ('i' for 'k' (adjacent key)) but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, a typical defensive registration."
+    },
+    {
+     "a": [
+      "13.248.169.48",
+      "76.223.54.146"
+     ],
+     "aaaa": [],
+     "ascii": "baocell.com",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'o' for 'k' (adjacent key)",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "baocell.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "baocell.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": true,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "",
+       "preference": 0,
+       "unusable_reason": "null MX",
+       "usable": false
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns3.afternic.com",
+      "ns4.afternic.com"
+     ],
+     "null_mx": true,
+     "rank": 63,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "LOW",
+     "sending_dns_evidence": false,
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "replacement",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles bakcell.com ('o' for 'k' (adjacent key)) but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, a typical defensive registration."
+    }
+   ],
+   "scan_ms": 9754,
+   "unresolved_top": [
+    {
+     "ascii": "xn--bkcell-3nf.com",
+     "detail": "Cyrillic а for a",
+     "domain": "bаkcell.com",
+     "rank": 0,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--bkcell-wyc.com",
+     "detail": "Azerbaijani ə for a",
+     "domain": "bəkcell.com",
+     "rank": 1,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--bakell-krf.com",
+     "detail": "Cyrillic с for c",
+     "domain": "bakсell.com",
+     "rank": 2,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--bakell-yua.com",
+     "detail": "Azerbaijani ç for c",
+     "domain": "bakçell.com",
+     "rank": 3,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--bakcll-6of.com",
+     "detail": "Cyrillic е for e",
+     "domain": "bakcеll.com",
+     "rank": 4,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--bakcll-zyc.com",
+     "detail": "Azerbaijani ə for e",
+     "domain": "bakcəll.com",
+     "rank": 5,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "bakce1l.com",
+     "detail": "1 for l",
+     "domain": "bakce1l.com",
+     "rank": 6,
+     "technique": "ascii_homoglyph"
+    },
+    {
+     "ascii": "bakcel1.com",
+     "detail": "1 for l",
+     "domain": "bakcel1.com",
+     "rank": 7,
+     "technique": "ascii_homoglyph"
+    },
+    {
+     "ascii": "bakceil.com",
+     "detail": "i for l",
+     "domain": "bakceil.com",
+     "rank": 8,
+     "technique": "ascii_homoglyph"
+    },
+    {
+     "ascii": "bakceli.com",
+     "detail": "i for l",
+     "domain": "bakceli.com",
+     "rank": 9,
+     "technique": "ascii_homoglyph"
+    }
+   ]
+  },
   "innoway.az": {
    "cached_at": "2026-11-21T00:57:47Z",
    "checked": 178,
@@ -1917,6 +5383,3776 @@
      "domain": "lnnoway.az",
      "rank": 9,
      "technique": "ascii_homoglyph"
+    }
+   ]
+  },
+  "pashabank.az": {
+   "cached_at": "2026-12-09T06:33:17Z",
+   "checked": 231,
+   "counts": {
+    "check_failed": 0,
+    "defensive": 0,
+    "high": 0,
+    "low": 1,
+    "marked": 0,
+    "medium": 2,
+    "unresolved": 228
+   },
+   "discovery": {
+    "ct_error": "certificate transparency not checked",
+    "error": null,
+    "results": []
+   },
+   "domain": "pashabank.az",
+   "error": null,
+   "generated": 231,
+   "input": "pashabank.az",
+   "not_resolving": [
+    {
+     "ascii": "xn--ashabank-4bh.az",
+     "certificates": null,
+     "detail": "Cyrillic р for p",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "рashabank.az",
+     "error": null,
+     "rank": 0,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "xn--pshabank-16g.az",
+     "certificates": null,
+     "detail": "Cyrillic а for a",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pаshabank.az",
+     "error": null,
+     "rank": 1,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "xn--pshabank-xqd.az",
+     "certificates": null,
+     "detail": "Azerbaijani ə for a",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pəshabank.az",
+     "error": null,
+     "rank": 2,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "xn--pahabank-owb.az",
+     "certificates": null,
+     "detail": "Azerbaijani ş for s",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "paşhabank.az",
+     "error": null,
+     "rank": 3,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "xn--pashbank-46g.az",
+     "certificates": null,
+     "detail": "Cyrillic а for a",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashаbank.az",
+     "error": null,
+     "rank": 4,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "xn--pashbank-0qd.az",
+     "certificates": null,
+     "detail": "Azerbaijani ə for a",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashəbank.az",
+     "error": null,
+     "rank": 5,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "xn--pashabnk-66g.az",
+     "certificates": null,
+     "detail": "Cyrillic а for a",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabаnk.az",
+     "error": null,
+     "rank": 6,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "xn--pashabnk-2qd.az",
+     "certificates": null,
+     "detail": "Azerbaijani ə for a",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabənk.az",
+     "error": null,
+     "rank": 7,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank.net",
+     "certificates": null,
+     "detail": ".net instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank.net",
+     "error": null,
+     "rank": 9,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank.org",
+     "certificates": null,
+     "detail": ".org instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank.org",
+     "error": null,
+     "rank": 10,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank.co",
+     "certificates": null,
+     "detail": ".co instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank.co",
+     "error": null,
+     "rank": 11,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank.io",
+     "certificates": null,
+     "detail": ".io instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank.io",
+     "error": null,
+     "rank": 12,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank.info",
+     "certificates": null,
+     "detail": ".info instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank.info",
+     "error": null,
+     "rank": 13,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank.biz",
+     "certificates": null,
+     "detail": ".biz instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank.biz",
+     "error": null,
+     "rank": 14,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank.site",
+     "certificates": null,
+     "detail": ".site instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank.site",
+     "error": null,
+     "rank": 16,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank.com.az",
+     "certificates": null,
+     "detail": ".com.az instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank.com.az",
+     "error": null,
+     "rank": 18,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank.net.az",
+     "certificates": null,
+     "detail": ".net.az instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank.net.az",
+     "error": null,
+     "rank": 19,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank.org.az",
+     "certificates": null,
+     "detail": ".org.az instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank.org.az",
+     "error": null,
+     "rank": 20,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabankaz.com",
+     "certificates": null,
+     "detail": ".az folded into the name on .com",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabankaz.com",
+     "error": null,
+     "rank": 21,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-az.com",
+     "certificates": null,
+     "detail": ".az hyphenated into the name on .com",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-az.com",
+     "error": null,
+     "rank": 22,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pa.shabank.az",
+     "certificates": null,
+     "detail": "brand split across DNS labels",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pa.shabank.az",
+     "error": null,
+     "rank": 23,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "subdomain",
+     "web_available": null
+    },
+    {
+     "ascii": "pas.habank.az",
+     "certificates": null,
+     "detail": "brand split across DNS labels",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pas.habank.az",
+     "error": null,
+     "rank": 24,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "subdomain",
+     "web_available": null
+    },
+    {
+     "ascii": "pash.abank.az",
+     "certificates": null,
+     "detail": "brand split across DNS labels",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pash.abank.az",
+     "error": null,
+     "rank": 25,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "subdomain",
+     "web_available": null
+    },
+    {
+     "ascii": "pasha.bank.az",
+     "certificates": null,
+     "detail": "brand split across DNS labels",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasha.bank.az",
+     "error": null,
+     "rank": 26,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "subdomain",
+     "web_available": null
+    },
+    {
+     "ascii": "pashab.ank.az",
+     "certificates": null,
+     "detail": "brand split across DNS labels",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashab.ank.az",
+     "error": null,
+     "rank": 27,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "subdomain",
+     "web_available": null
+    },
+    {
+     "ascii": "pashaba.nk.az",
+     "certificates": null,
+     "detail": "brand split across DNS labels",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashaba.nk.az",
+     "error": null,
+     "rank": 28,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "subdomain",
+     "web_available": null
+    },
+    {
+     "ascii": "ashabank.az",
+     "certificates": null,
+     "detail": "missing 'p'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "ashabank.az",
+     "error": null,
+     "rank": 29,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "omission",
+     "web_available": null
+    },
+    {
+     "ascii": "pshabank.az",
+     "certificates": null,
+     "detail": "missing 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pshabank.az",
+     "error": null,
+     "rank": 30,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "omission",
+     "web_available": null
+    },
+    {
+     "ascii": "pahabank.az",
+     "certificates": null,
+     "detail": "missing 's'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pahabank.az",
+     "error": null,
+     "rank": 31,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "omission",
+     "web_available": null
+    },
+    {
+     "ascii": "pasabank.az",
+     "certificates": null,
+     "detail": "missing 'h'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasabank.az",
+     "error": null,
+     "rank": 32,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "omission",
+     "web_available": null
+    },
+    {
+     "ascii": "pashbank.az",
+     "certificates": null,
+     "detail": "missing 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashbank.az",
+     "error": null,
+     "rank": 33,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "omission",
+     "web_available": null
+    },
+    {
+     "ascii": "pashaank.az",
+     "certificates": null,
+     "detail": "missing 'b'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashaank.az",
+     "error": null,
+     "rank": 34,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "omission",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabnk.az",
+     "certificates": null,
+     "detail": "missing 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabnk.az",
+     "error": null,
+     "rank": 35,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "omission",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabak.az",
+     "certificates": null,
+     "detail": "missing 'n'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabak.az",
+     "error": null,
+     "rank": 36,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "omission",
+     "web_available": null
+    },
+    {
+     "ascii": "pashaban.az",
+     "certificates": null,
+     "detail": "missing 'k'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashaban.az",
+     "error": null,
+     "rank": 37,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "omission",
+     "web_available": null
+    },
+    {
+     "ascii": "apshabank.az",
+     "certificates": null,
+     "detail": "'p' and 'a' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "apshabank.az",
+     "error": null,
+     "rank": 38,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "psahabank.az",
+     "certificates": null,
+     "detail": "'a' and 's' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "psahabank.az",
+     "error": null,
+     "rank": 39,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "pahsabank.az",
+     "certificates": null,
+     "detail": "'s' and 'h' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pahsabank.az",
+     "error": null,
+     "rank": 40,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "pasahbank.az",
+     "certificates": null,
+     "detail": "'h' and 'a' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasahbank.az",
+     "error": null,
+     "rank": 41,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "pashbaank.az",
+     "certificates": null,
+     "detail": "'a' and 'b' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashbaank.az",
+     "error": null,
+     "rank": 42,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "pashaabnk.az",
+     "certificates": null,
+     "detail": "'b' and 'a' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashaabnk.az",
+     "error": null,
+     "rank": 43,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabnak.az",
+     "certificates": null,
+     "detail": "'a' and 'n' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabnak.az",
+     "error": null,
+     "rank": 44,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabakn.az",
+     "certificates": null,
+     "detail": "'n' and 'k' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabakn.az",
+     "error": null,
+     "rank": 45,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "ppashabank.az",
+     "certificates": null,
+     "detail": "doubled 'p'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "ppashabank.az",
+     "error": null,
+     "rank": 46,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "paashabank.az",
+     "certificates": null,
+     "detail": "doubled 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "paashabank.az",
+     "error": null,
+     "rank": 47,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "pashhabank.az",
+     "certificates": null,
+     "detail": "doubled 'h'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashhabank.az",
+     "error": null,
+     "rank": 48,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "pashaabank.az",
+     "certificates": null,
+     "detail": "doubled 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashaabank.az",
+     "error": null,
+     "rank": 49,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabbank.az",
+     "certificates": null,
+     "detail": "doubled 'b'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabbank.az",
+     "error": null,
+     "rank": 50,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabaank.az",
+     "certificates": null,
+     "detail": "doubled 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabaank.az",
+     "error": null,
+     "rank": 51,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabannk.az",
+     "certificates": null,
+     "detail": "doubled 'n'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabannk.az",
+     "error": null,
+     "rank": 52,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabankk.az",
+     "certificates": null,
+     "detail": "doubled 'k'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabankk.az",
+     "error": null,
+     "rank": 53,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "peshabank.az",
+     "certificates": null,
+     "detail": "'e' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "peshabank.az",
+     "error": null,
+     "rank": 54,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pishabank.az",
+     "certificates": null,
+     "detail": "'i' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pishabank.az",
+     "error": null,
+     "rank": 55,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "poshabank.az",
+     "certificates": null,
+     "detail": "'o' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "poshabank.az",
+     "error": null,
+     "rank": 56,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pushabank.az",
+     "certificates": null,
+     "detail": "'u' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pushabank.az",
+     "error": null,
+     "rank": 57,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashebank.az",
+     "certificates": null,
+     "detail": "'e' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashebank.az",
+     "error": null,
+     "rank": 58,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashibank.az",
+     "certificates": null,
+     "detail": "'i' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashibank.az",
+     "error": null,
+     "rank": 59,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashobank.az",
+     "certificates": null,
+     "detail": "'o' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashobank.az",
+     "error": null,
+     "rank": 60,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashubank.az",
+     "certificates": null,
+     "detail": "'u' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashubank.az",
+     "error": null,
+     "rank": 61,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabenk.az",
+     "certificates": null,
+     "detail": "'e' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabenk.az",
+     "error": null,
+     "rank": 62,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabink.az",
+     "certificates": null,
+     "detail": "'i' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabink.az",
+     "error": null,
+     "rank": 63,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabonk.az",
+     "certificates": null,
+     "detail": "'o' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabonk.az",
+     "error": null,
+     "rank": 64,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabunk.az",
+     "certificates": null,
+     "detail": "'u' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabunk.az",
+     "error": null,
+     "rank": 65,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "oashabank.az",
+     "certificates": null,
+     "detail": "'o' for 'p' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "oashabank.az",
+     "error": null,
+     "rank": 66,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "lashabank.az",
+     "certificates": null,
+     "detail": "'l' for 'p' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "lashabank.az",
+     "error": null,
+     "rank": 67,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pqshabank.az",
+     "certificates": null,
+     "detail": "'q' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pqshabank.az",
+     "error": null,
+     "rank": 68,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pwshabank.az",
+     "certificates": null,
+     "detail": "'w' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pwshabank.az",
+     "error": null,
+     "rank": 69,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "psshabank.az",
+     "certificates": null,
+     "detail": "'s' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "psshabank.az",
+     "error": null,
+     "rank": 70,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pzshabank.az",
+     "certificates": null,
+     "detail": "'z' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pzshabank.az",
+     "error": null,
+     "rank": 71,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pawhabank.az",
+     "certificates": null,
+     "detail": "'w' for 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pawhabank.az",
+     "error": null,
+     "rank": 72,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "paehabank.az",
+     "certificates": null,
+     "detail": "'e' for 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "paehabank.az",
+     "error": null,
+     "rank": 73,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "paahabank.az",
+     "certificates": null,
+     "detail": "'a' for 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "paahabank.az",
+     "error": null,
+     "rank": 74,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "padhabank.az",
+     "certificates": null,
+     "detail": "'d' for 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "padhabank.az",
+     "error": null,
+     "rank": 75,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pazhabank.az",
+     "certificates": null,
+     "detail": "'z' for 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pazhabank.az",
+     "error": null,
+     "rank": 76,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "paxhabank.az",
+     "certificates": null,
+     "detail": "'x' for 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "paxhabank.az",
+     "error": null,
+     "rank": 77,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pasyabank.az",
+     "certificates": null,
+     "detail": "'y' for 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasyabank.az",
+     "error": null,
+     "rank": 78,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pasuabank.az",
+     "certificates": null,
+     "detail": "'u' for 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasuabank.az",
+     "error": null,
+     "rank": 79,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pasjabank.az",
+     "certificates": null,
+     "detail": "'j' for 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasjabank.az",
+     "error": null,
+     "rank": 80,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pasgabank.az",
+     "certificates": null,
+     "detail": "'g' for 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasgabank.az",
+     "error": null,
+     "rank": 81,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pasbabank.az",
+     "certificates": null,
+     "detail": "'b' for 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasbabank.az",
+     "error": null,
+     "rank": 82,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pasnabank.az",
+     "certificates": null,
+     "detail": "'n' for 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasnabank.az",
+     "error": null,
+     "rank": 83,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashqbank.az",
+     "certificates": null,
+     "detail": "'q' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashqbank.az",
+     "error": null,
+     "rank": 84,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashwbank.az",
+     "certificates": null,
+     "detail": "'w' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashwbank.az",
+     "error": null,
+     "rank": 85,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashsbank.az",
+     "certificates": null,
+     "detail": "'s' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashsbank.az",
+     "error": null,
+     "rank": 86,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashzbank.az",
+     "certificates": null,
+     "detail": "'z' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashzbank.az",
+     "error": null,
+     "rank": 87,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashavank.az",
+     "certificates": null,
+     "detail": "'v' for 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashavank.az",
+     "error": null,
+     "rank": 88,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashagank.az",
+     "certificates": null,
+     "detail": "'g' for 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashagank.az",
+     "error": null,
+     "rank": 89,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashahank.az",
+     "certificates": null,
+     "detail": "'h' for 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashahank.az",
+     "error": null,
+     "rank": 90,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashanank.az",
+     "certificates": null,
+     "detail": "'n' for 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashanank.az",
+     "error": null,
+     "rank": 91,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabqnk.az",
+     "certificates": null,
+     "detail": "'q' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabqnk.az",
+     "error": null,
+     "rank": 92,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabwnk.az",
+     "certificates": null,
+     "detail": "'w' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabwnk.az",
+     "error": null,
+     "rank": 93,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabsnk.az",
+     "certificates": null,
+     "detail": "'s' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabsnk.az",
+     "error": null,
+     "rank": 94,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabznk.az",
+     "certificates": null,
+     "detail": "'z' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabznk.az",
+     "error": null,
+     "rank": 95,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashababk.az",
+     "certificates": null,
+     "detail": "'b' for 'n' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashababk.az",
+     "error": null,
+     "rank": 96,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabahk.az",
+     "certificates": null,
+     "detail": "'h' for 'n' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabahk.az",
+     "error": null,
+     "rank": 97,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabajk.az",
+     "certificates": null,
+     "detail": "'j' for 'n' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabajk.az",
+     "error": null,
+     "rank": 98,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabamk.az",
+     "certificates": null,
+     "detail": "'m' for 'n' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabamk.az",
+     "error": null,
+     "rank": 99,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabani.az",
+     "certificates": null,
+     "detail": "'i' for 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabani.az",
+     "error": null,
+     "rank": 100,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabano.az",
+     "certificates": null,
+     "detail": "'o' for 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabano.az",
+     "error": null,
+     "rank": 101,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabanl.az",
+     "certificates": null,
+     "detail": "'l' for 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabanl.az",
+     "error": null,
+     "rank": 102,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabanm.az",
+     "certificates": null,
+     "detail": "'m' for 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabanm.az",
+     "error": null,
+     "rank": 103,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabanj.az",
+     "certificates": null,
+     "detail": "'j' for 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabanj.az",
+     "error": null,
+     "rank": 104,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabanks.az",
+     "certificates": null,
+     "detail": "plural 's' added",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabanks.az",
+     "error": null,
+     "rank": 105,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "plural",
+     "web_available": null
+    },
+    {
+     "ascii": "p-ashabank.az",
+     "certificates": null,
+     "detail": "hyphen added: p-ashabank",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "p-ashabank.az",
+     "error": null,
+     "rank": 106,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "pa-shabank.az",
+     "certificates": null,
+     "detail": "hyphen added: pa-shabank",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pa-shabank.az",
+     "error": null,
+     "rank": 107,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "pas-habank.az",
+     "certificates": null,
+     "detail": "hyphen added: pas-habank",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pas-habank.az",
+     "error": null,
+     "rank": 108,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "pash-abank.az",
+     "certificates": null,
+     "detail": "hyphen added: pash-abank",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pash-abank.az",
+     "error": null,
+     "rank": 109,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "pasha-bank.az",
+     "certificates": null,
+     "detail": "hyphen added: pasha-bank",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasha-bank.az",
+     "error": null,
+     "rank": 110,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "pashab-ank.az",
+     "certificates": null,
+     "detail": "hyphen added: pashab-ank",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashab-ank.az",
+     "error": null,
+     "rank": 111,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "pashaba-nk.az",
+     "certificates": null,
+     "detail": "hyphen added: pashaba-nk",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashaba-nk.az",
+     "error": null,
+     "rank": 112,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "pashaban-k.az",
+     "certificates": null,
+     "detail": "hyphen added: pashaban-k",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashaban-k.az",
+     "error": null,
+     "rank": 113,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "opashabank.az",
+     "certificates": null,
+     "detail": "extra 'o' before 'p' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "opashabank.az",
+     "error": null,
+     "rank": 114,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "poashabank.az",
+     "certificates": null,
+     "detail": "extra 'o' after 'p' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "poashabank.az",
+     "error": null,
+     "rank": 115,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "lpashabank.az",
+     "certificates": null,
+     "detail": "extra 'l' before 'p' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "lpashabank.az",
+     "error": null,
+     "rank": 116,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "plashabank.az",
+     "certificates": null,
+     "detail": "extra 'l' after 'p' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "plashabank.az",
+     "error": null,
+     "rank": 117,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pqashabank.az",
+     "certificates": null,
+     "detail": "extra 'q' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pqashabank.az",
+     "error": null,
+     "rank": 118,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "paqshabank.az",
+     "certificates": null,
+     "detail": "extra 'q' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "paqshabank.az",
+     "error": null,
+     "rank": 119,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pwashabank.az",
+     "certificates": null,
+     "detail": "extra 'w' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pwashabank.az",
+     "error": null,
+     "rank": 120,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pawshabank.az",
+     "certificates": null,
+     "detail": "extra 'w' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pawshabank.az",
+     "error": null,
+     "rank": 121,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "psashabank.az",
+     "certificates": null,
+     "detail": "extra 's' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "psashabank.az",
+     "error": null,
+     "rank": 122,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "passhabank.az",
+     "certificates": null,
+     "detail": "extra 's' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "passhabank.az",
+     "error": null,
+     "rank": 123,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pzashabank.az",
+     "certificates": null,
+     "detail": "extra 'z' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pzashabank.az",
+     "error": null,
+     "rank": 124,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pazshabank.az",
+     "certificates": null,
+     "detail": "extra 'z' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pazshabank.az",
+     "error": null,
+     "rank": 125,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "paswhabank.az",
+     "certificates": null,
+     "detail": "extra 'w' after 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "paswhabank.az",
+     "error": null,
+     "rank": 126,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "paeshabank.az",
+     "certificates": null,
+     "detail": "extra 'e' before 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "paeshabank.az",
+     "error": null,
+     "rank": 127,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pasehabank.az",
+     "certificates": null,
+     "detail": "extra 'e' after 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasehabank.az",
+     "error": null,
+     "rank": 128,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pasahabank.az",
+     "certificates": null,
+     "detail": "extra 'a' after 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasahabank.az",
+     "error": null,
+     "rank": 129,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "padshabank.az",
+     "certificates": null,
+     "detail": "extra 'd' before 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "padshabank.az",
+     "error": null,
+     "rank": 130,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pasdhabank.az",
+     "certificates": null,
+     "detail": "extra 'd' after 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasdhabank.az",
+     "error": null,
+     "rank": 131,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "paszhabank.az",
+     "certificates": null,
+     "detail": "extra 'z' after 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "paszhabank.az",
+     "error": null,
+     "rank": 132,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "paxshabank.az",
+     "certificates": null,
+     "detail": "extra 'x' before 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "paxshabank.az",
+     "error": null,
+     "rank": 133,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pasxhabank.az",
+     "certificates": null,
+     "detail": "extra 'x' after 's' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasxhabank.az",
+     "error": null,
+     "rank": 134,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pasyhabank.az",
+     "certificates": null,
+     "detail": "extra 'y' before 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasyhabank.az",
+     "error": null,
+     "rank": 135,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashyabank.az",
+     "certificates": null,
+     "detail": "extra 'y' after 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashyabank.az",
+     "error": null,
+     "rank": 136,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pasuhabank.az",
+     "certificates": null,
+     "detail": "extra 'u' before 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasuhabank.az",
+     "error": null,
+     "rank": 137,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashuabank.az",
+     "certificates": null,
+     "detail": "extra 'u' after 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashuabank.az",
+     "error": null,
+     "rank": 138,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pasjhabank.az",
+     "certificates": null,
+     "detail": "extra 'j' before 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasjhabank.az",
+     "error": null,
+     "rank": 139,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashjabank.az",
+     "certificates": null,
+     "detail": "extra 'j' after 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashjabank.az",
+     "error": null,
+     "rank": 140,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pasghabank.az",
+     "certificates": null,
+     "detail": "extra 'g' before 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasghabank.az",
+     "error": null,
+     "rank": 141,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashgabank.az",
+     "certificates": null,
+     "detail": "extra 'g' after 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashgabank.az",
+     "error": null,
+     "rank": 142,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pasbhabank.az",
+     "certificates": null,
+     "detail": "extra 'b' before 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasbhabank.az",
+     "error": null,
+     "rank": 143,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashbabank.az",
+     "certificates": null,
+     "detail": "extra 'b' after 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashbabank.az",
+     "error": null,
+     "rank": 144,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pasnhabank.az",
+     "certificates": null,
+     "detail": "extra 'n' before 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pasnhabank.az",
+     "error": null,
+     "rank": 145,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashnabank.az",
+     "certificates": null,
+     "detail": "extra 'n' after 'h' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashnabank.az",
+     "error": null,
+     "rank": 146,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashqabank.az",
+     "certificates": null,
+     "detail": "extra 'q' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashqabank.az",
+     "error": null,
+     "rank": 147,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashaqbank.az",
+     "certificates": null,
+     "detail": "extra 'q' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashaqbank.az",
+     "error": null,
+     "rank": 148,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashwabank.az",
+     "certificates": null,
+     "detail": "extra 'w' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashwabank.az",
+     "error": null,
+     "rank": 149,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashawbank.az",
+     "certificates": null,
+     "detail": "extra 'w' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashawbank.az",
+     "error": null,
+     "rank": 150,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashsabank.az",
+     "certificates": null,
+     "detail": "extra 's' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashsabank.az",
+     "error": null,
+     "rank": 151,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashasbank.az",
+     "certificates": null,
+     "detail": "extra 's' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashasbank.az",
+     "error": null,
+     "rank": 152,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashzabank.az",
+     "certificates": null,
+     "detail": "extra 'z' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashzabank.az",
+     "error": null,
+     "rank": 153,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashazbank.az",
+     "certificates": null,
+     "detail": "extra 'z' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashazbank.az",
+     "error": null,
+     "rank": 154,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashavbank.az",
+     "certificates": null,
+     "detail": "extra 'v' before 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashavbank.az",
+     "error": null,
+     "rank": 155,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabvank.az",
+     "certificates": null,
+     "detail": "extra 'v' after 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabvank.az",
+     "error": null,
+     "rank": 156,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashagbank.az",
+     "certificates": null,
+     "detail": "extra 'g' before 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashagbank.az",
+     "error": null,
+     "rank": 157,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabgank.az",
+     "certificates": null,
+     "detail": "extra 'g' after 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabgank.az",
+     "error": null,
+     "rank": 158,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashahbank.az",
+     "certificates": null,
+     "detail": "extra 'h' before 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashahbank.az",
+     "error": null,
+     "rank": 159,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabhank.az",
+     "certificates": null,
+     "detail": "extra 'h' after 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabhank.az",
+     "error": null,
+     "rank": 160,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashanbank.az",
+     "certificates": null,
+     "detail": "extra 'n' before 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashanbank.az",
+     "error": null,
+     "rank": 161,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabnank.az",
+     "certificates": null,
+     "detail": "extra 'n' after 'b' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabnank.az",
+     "error": null,
+     "rank": 162,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabqank.az",
+     "certificates": null,
+     "detail": "extra 'q' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabqank.az",
+     "error": null,
+     "rank": 163,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabaqnk.az",
+     "certificates": null,
+     "detail": "extra 'q' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabaqnk.az",
+     "error": null,
+     "rank": 164,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabwank.az",
+     "certificates": null,
+     "detail": "extra 'w' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabwank.az",
+     "error": null,
+     "rank": 165,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabawnk.az",
+     "certificates": null,
+     "detail": "extra 'w' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabawnk.az",
+     "error": null,
+     "rank": 166,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabsank.az",
+     "certificates": null,
+     "detail": "extra 's' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabsank.az",
+     "error": null,
+     "rank": 167,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabasnk.az",
+     "certificates": null,
+     "detail": "extra 's' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabasnk.az",
+     "error": null,
+     "rank": 168,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabzank.az",
+     "certificates": null,
+     "detail": "extra 'z' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabzank.az",
+     "error": null,
+     "rank": 169,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabaznk.az",
+     "certificates": null,
+     "detail": "extra 'z' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabaznk.az",
+     "error": null,
+     "rank": 170,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashababnk.az",
+     "certificates": null,
+     "detail": "extra 'b' before 'n' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashababnk.az",
+     "error": null,
+     "rank": 171,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabanbk.az",
+     "certificates": null,
+     "detail": "extra 'b' after 'n' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabanbk.az",
+     "error": null,
+     "rank": 172,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabahnk.az",
+     "certificates": null,
+     "detail": "extra 'h' before 'n' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabahnk.az",
+     "error": null,
+     "rank": 173,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabanhk.az",
+     "certificates": null,
+     "detail": "extra 'h' after 'n' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabanhk.az",
+     "error": null,
+     "rank": 174,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabajnk.az",
+     "certificates": null,
+     "detail": "extra 'j' before 'n' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabajnk.az",
+     "error": null,
+     "rank": 175,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabanjk.az",
+     "certificates": null,
+     "detail": "extra 'j' after 'n' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabanjk.az",
+     "error": null,
+     "rank": 176,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabamnk.az",
+     "certificates": null,
+     "detail": "extra 'm' before 'n' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabamnk.az",
+     "error": null,
+     "rank": 177,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabanmk.az",
+     "certificates": null,
+     "detail": "extra 'm' after 'n' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabanmk.az",
+     "error": null,
+     "rank": 178,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabanik.az",
+     "certificates": null,
+     "detail": "extra 'i' before 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabanik.az",
+     "error": null,
+     "rank": 179,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabanki.az",
+     "certificates": null,
+     "detail": "extra 'i' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabanki.az",
+     "error": null,
+     "rank": 180,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabanok.az",
+     "certificates": null,
+     "detail": "extra 'o' before 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabanok.az",
+     "error": null,
+     "rank": 181,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabanko.az",
+     "certificates": null,
+     "detail": "extra 'o' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabanko.az",
+     "error": null,
+     "rank": 182,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabanlk.az",
+     "certificates": null,
+     "detail": "extra 'l' before 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabanlk.az",
+     "error": null,
+     "rank": 183,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabankl.az",
+     "certificates": null,
+     "detail": "extra 'l' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabankl.az",
+     "error": null,
+     "rank": 184,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabankm.az",
+     "certificates": null,
+     "detail": "extra 'm' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabankm.az",
+     "error": null,
+     "rank": 185,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabankj.az",
+     "certificates": null,
+     "detail": "extra 'j' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabankj.az",
+     "error": null,
+     "rank": 186,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-login.az",
+     "certificates": null,
+     "detail": "'login' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-login.az",
+     "error": null,
+     "rank": 187,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "login-pashabank.az",
+     "certificates": null,
+     "detail": "'login' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "login-pashabank.az",
+     "error": null,
+     "rank": 188,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-login.com",
+     "certificates": null,
+     "detail": "'login' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-login.com",
+     "error": null,
+     "rank": 189,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "login-pashabank.com",
+     "certificates": null,
+     "detail": "'login' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "login-pashabank.com",
+     "error": null,
+     "rank": 190,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-secure.az",
+     "certificates": null,
+     "detail": "'secure' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-secure.az",
+     "error": null,
+     "rank": 191,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "secure-pashabank.az",
+     "certificates": null,
+     "detail": "'secure' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "secure-pashabank.az",
+     "error": null,
+     "rank": 192,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-secure.com",
+     "certificates": null,
+     "detail": "'secure' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-secure.com",
+     "error": null,
+     "rank": 193,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "secure-pashabank.com",
+     "certificates": null,
+     "detail": "'secure' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "secure-pashabank.com",
+     "error": null,
+     "rank": 194,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-support.az",
+     "certificates": null,
+     "detail": "'support' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-support.az",
+     "error": null,
+     "rank": 195,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "support-pashabank.az",
+     "certificates": null,
+     "detail": "'support' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "support-pashabank.az",
+     "error": null,
+     "rank": 196,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-support.com",
+     "certificates": null,
+     "detail": "'support' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-support.com",
+     "error": null,
+     "rank": 197,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "support-pashabank.com",
+     "certificates": null,
+     "detail": "'support' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "support-pashabank.com",
+     "error": null,
+     "rank": 198,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-pay.az",
+     "certificates": null,
+     "detail": "'pay' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-pay.az",
+     "error": null,
+     "rank": 199,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pay-pashabank.az",
+     "certificates": null,
+     "detail": "'pay' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pay-pashabank.az",
+     "error": null,
+     "rank": 200,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-pay.com",
+     "certificates": null,
+     "detail": "'pay' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-pay.com",
+     "error": null,
+     "rank": 201,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pay-pashabank.com",
+     "certificates": null,
+     "detail": "'pay' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pay-pashabank.com",
+     "error": null,
+     "rank": 202,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-billing.az",
+     "certificates": null,
+     "detail": "'billing' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-billing.az",
+     "error": null,
+     "rank": 203,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "billing-pashabank.az",
+     "certificates": null,
+     "detail": "'billing' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "billing-pashabank.az",
+     "error": null,
+     "rank": 204,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-billing.com",
+     "certificates": null,
+     "detail": "'billing' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-billing.com",
+     "error": null,
+     "rank": 205,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "billing-pashabank.com",
+     "certificates": null,
+     "detail": "'billing' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "billing-pashabank.com",
+     "error": null,
+     "rank": 206,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-invoice.az",
+     "certificates": null,
+     "detail": "'invoice' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-invoice.az",
+     "error": null,
+     "rank": 207,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "invoice-pashabank.az",
+     "certificates": null,
+     "detail": "'invoice' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "invoice-pashabank.az",
+     "error": null,
+     "rank": 208,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-invoice.com",
+     "certificates": null,
+     "detail": "'invoice' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-invoice.com",
+     "error": null,
+     "rank": 209,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "invoice-pashabank.com",
+     "certificates": null,
+     "detail": "'invoice' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "invoice-pashabank.com",
+     "error": null,
+     "rank": 210,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-mail.az",
+     "certificates": null,
+     "detail": "'mail' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-mail.az",
+     "error": null,
+     "rank": 211,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "mail-pashabank.az",
+     "certificates": null,
+     "detail": "'mail' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "mail-pashabank.az",
+     "error": null,
+     "rank": 212,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-mail.com",
+     "certificates": null,
+     "detail": "'mail' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-mail.com",
+     "error": null,
+     "rank": 213,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "mail-pashabank.com",
+     "certificates": null,
+     "detail": "'mail' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "mail-pashabank.com",
+     "error": null,
+     "rank": 214,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-account.az",
+     "certificates": null,
+     "detail": "'account' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-account.az",
+     "error": null,
+     "rank": 215,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "account-pashabank.az",
+     "certificates": null,
+     "detail": "'account' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "account-pashabank.az",
+     "error": null,
+     "rank": 216,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-account.com",
+     "certificates": null,
+     "detail": "'account' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-account.com",
+     "error": null,
+     "rank": 217,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "account-pashabank.com",
+     "certificates": null,
+     "detail": "'account' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "account-pashabank.com",
+     "error": null,
+     "rank": 218,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-verify.az",
+     "certificates": null,
+     "detail": "'verify' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-verify.az",
+     "error": null,
+     "rank": 219,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "verify-pashabank.az",
+     "certificates": null,
+     "detail": "'verify' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "verify-pashabank.az",
+     "error": null,
+     "rank": 220,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-verify.com",
+     "certificates": null,
+     "detail": "'verify' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-verify.com",
+     "error": null,
+     "rank": 221,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "verify-pashabank.com",
+     "certificates": null,
+     "detail": "'verify' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "verify-pashabank.com",
+     "error": null,
+     "rank": 222,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-portal.az",
+     "certificates": null,
+     "detail": "'portal' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-portal.az",
+     "error": null,
+     "rank": 223,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "portal-pashabank.az",
+     "certificates": null,
+     "detail": "'portal' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "portal-pashabank.az",
+     "error": null,
+     "rank": 224,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-portal.com",
+     "certificates": null,
+     "detail": "'portal' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-portal.com",
+     "error": null,
+     "rank": 225,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "portal-pashabank.com",
+     "certificates": null,
+     "detail": "'portal' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "portal-pashabank.com",
+     "error": null,
+     "rank": 226,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-online.az",
+     "certificates": null,
+     "detail": "'online' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-online.az",
+     "error": null,
+     "rank": 227,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "online-pashabank.az",
+     "certificates": null,
+     "detail": "'online' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "online-pashabank.az",
+     "error": null,
+     "rank": 228,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pashabank-online.com",
+     "certificates": null,
+     "detail": "'online' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pashabank-online.com",
+     "error": null,
+     "rank": 229,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "online-pashabank.com",
+     "certificates": null,
+     "detail": "'online' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "online-pashabank.com",
+     "error": null,
+     "rank": 230,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    }
+   ],
+   "offline": false,
+   "original": {
+    "mx": [
+     {
+      "exchange": "mxb-0047e201.gslb.pphosted.com",
+      "note": null,
+      "preference": 10,
+      "unusable_reason": null,
+      "usable": true
+     },
+     {
+      "exchange": "mxa-0047e201.gslb.pphosted.com",
+      "note": null,
+      "preference": 10,
+      "unusable_reason": null,
+      "usable": true
+     }
+    ],
+    "ns": [
+     "ns0.dnsmadeeasy.com",
+     "ns1.dnsmadeeasy.com",
+     "ns2.dnsmadeeasy.com",
+     "ns3.dnsmadeeasy.com",
+     "ns4.dnsmadeeasy.com"
+    ],
+    "status": "resolves"
+   },
+   "results": [
+    {
+     "a": [
+      "64.190.63.222"
+     ],
+     "aaaa": [],
+     "ascii": "pashabank.com",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".com instead of .az",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "pashabank.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "pashabank.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "localhost",
+       "note": null,
+       "preference": 0,
+       "unusable_reason": "localhost",
+       "usable": false
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns1.sedoparking.com",
+      "ns2.sedoparking.com"
+     ],
+     "null_mx": false,
+     "rank": 8,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "sending_dns_evidence": false,
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles pashabank.az (.com instead of .az), but its MX (localhost) cannot receive mail. Its DNS points to 64.190.63.222. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "15.197.148.33",
+      "3.33.130.190"
+     ],
+     "aaaa": [],
+     "ascii": "pashabank.online",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".online instead of .az",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "pashabank.online",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "quarantine",
+      "record": "v=DMARC1; p=quarantine; adkim=r; aspf=r; rua=mailto:dmarc_rua@onsecureserver.net;"
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "pashabank.online",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [],
+     "mx_observed": true,
+     "ns": [
+      "ns25.domaincontrol.com",
+      "ns26.domaincontrol.com"
+     ],
+     "null_mx": false,
+     "rank": 15,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles pashabank.az (.online instead of .az) and has DNS address 15.197.148.33. Sending or receiving capability was not established. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "13.248.169.48",
+      "76.223.54.146"
+     ],
+     "aaaa": [],
+     "ascii": "pashabank.xyz",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".xyz instead of .az",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "pashabank.xyz",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "pashabank.xyz",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": true,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "",
+       "preference": 0,
+       "unusable_reason": "null MX",
+       "usable": false
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns5.afternic.com",
+      "ns6.afternic.com"
+     ],
+     "null_mx": true,
+     "rank": 17,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "LOW",
+     "sending_dns_evidence": false,
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles pashabank.az (.xyz instead of .az) but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, a typical defensive registration. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    }
+   ],
+   "scan_ms": 4768,
+   "unresolved_top": [
+    {
+     "ascii": "xn--ashabank-4bh.az",
+     "detail": "Cyrillic р for p",
+     "domain": "рashabank.az",
+     "rank": 0,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--pshabank-16g.az",
+     "detail": "Cyrillic а for a",
+     "domain": "pаshabank.az",
+     "rank": 1,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--pshabank-xqd.az",
+     "detail": "Azerbaijani ə for a",
+     "domain": "pəshabank.az",
+     "rank": 2,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--pahabank-owb.az",
+     "detail": "Azerbaijani ş for s",
+     "domain": "paşhabank.az",
+     "rank": 3,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--pashbank-46g.az",
+     "detail": "Cyrillic а for a",
+     "domain": "pashаbank.az",
+     "rank": 4,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--pashbank-0qd.az",
+     "detail": "Azerbaijani ə for a",
+     "domain": "pashəbank.az",
+     "rank": 5,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--pashabnk-66g.az",
+     "detail": "Cyrillic а for a",
+     "domain": "pashabаnk.az",
+     "rank": 6,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--pashabnk-2qd.az",
+     "detail": "Azerbaijani ə for a",
+     "domain": "pashabənk.az",
+     "rank": 7,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "pashabank.net",
+     "detail": ".net instead of .az",
+     "domain": "pashabank.net",
+     "rank": 9,
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "pashabank.org",
+     "detail": ".org instead of .az",
+     "domain": "pashabank.org",
+     "rank": 10,
+     "technique": "tld_swap"
     }
    ]
   },
