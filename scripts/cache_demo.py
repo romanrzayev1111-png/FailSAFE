@@ -34,6 +34,7 @@ DEFAULT_DOMAINS = [
     "innoway.az", "azercell.com", "ada.edu.az", "mit.edu",                 # SPOOFABLE / MONITORED_ONLY
     "github.com", "bakcell.com", "pashabank.az", "wikipedia.org", "bbc.co.uk",  # PARTIALLY_PROTECTED
     "paypal.com", "google.com", "microsoft.com", "example.com", "gov.az", "kapitalbank.az",  # ENFORCED
+    "akm.az",                                                              # lookalike demo
 ]
 VENDOR_DIR = ROOT / "app" / "static" / "vendor"
 ASSETS = {

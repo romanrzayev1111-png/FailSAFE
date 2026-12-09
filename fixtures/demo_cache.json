@@ -232,6 +232,131 @@
     "uses_ptr": false
    }
   },
+  "akm.az": {
+   "cached_at": "2026-12-09T07:16:45Z",
+   "dkim": {
+    "checked": [
+     "default",
+     "google",
+     "selector1",
+     "selector2",
+     "k1",
+     "k2",
+     "s1",
+     "s2",
+     "mail",
+     "dkim",
+     "zoho",
+     "sendgrid",
+     "mandrill",
+     "smtp"
+    ],
+    "dns_errors": [],
+    "domain": "akm.az",
+    "error": null,
+    "found": [
+     {
+      "key_bits": null,
+      "key_type": "rsa",
+      "name": "default._domainkey.akm.az",
+      "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6xEAQU+MQnNbZQ8J6OeA1Lk1VgHlWwagZumZ12tJgA6dRynfwLmjEtRR8yWRi+KI9EODV4bKLbbG7XvF3uFVF/P6dAKcgX46hMjD2e3+P+ZwOHjG5uaGsDeOb/n0vSBx+nK4LZTGq42zpxq6adgXPAKkBqShmtv+R9Y4mrkltP6SMCRfvxcprkrNLpwzCZWYm",
+      "revoked": false,
+      "selector": "default",
+      "testing": false
+     }
+    ],
+    "issues": [],
+    "wildcard": false
+   },
+   "dmarc": {
+    "adkim": "r",
+    "aspf": "r",
+    "domain": "akm.az",
+    "effective_policy": "quarantine",
+    "error": null,
+    "fo": "1",
+    "found": true,
+    "issues": [],
+    "org_domain": "akm.az",
+    "p": "quarantine",
+    "pct": 100,
+    "policy_domain": "akm.az",
+    "record": "v=DMARC1; p=quarantine; rua=mailto:reports@akm.az; ruf=mailto:reports@akm.az; fo=1",
+    "rua": [
+     "mailto:reports@akm.az"
+    ],
+    "ruf": [
+     "mailto:reports@akm.az"
+    ],
+    "source": "domain",
+    "sp": "quarantine"
+   },
+   "dnssec": {
+    "error": null,
+    "signed": false,
+    "status": "unsigned"
+   },
+   "domain": "akm.az",
+   "error": null,
+   "mta_sts": {
+    "error": null,
+    "found": false,
+    "id": null,
+    "record": null
+   },
+   "mx": {
+    "error": null,
+    "hosts": [
+     {
+      "exchange": "akm-az.mail.protection.outlook.com",
+      "preference": 0
+     }
+    ],
+    "null_mx": false,
+    "status": "ok"
+   },
+   "spf": {
+    "all_qualifier": "-all",
+    "all_result": "fail",
+    "all_source": "akm.az",
+    "broad_cidrs": [],
+    "domain": "akm.az",
+    "error": null,
+    "exceeds_lookup_limit": false,
+    "failed_includes": [],
+    "found": true,
+    "include_plus_all": [],
+    "issues": [],
+    "lookup_count": 1,
+    "lookup_limit": 10,
+    "multiple_records": false,
+    "ptr_domains": [],
+    "record": "v=spf1 include:spf.protection.outlook.com -all",
+    "syntax_errors": [],
+    "tree": {
+     "children": [
+      {
+       "children": [],
+       "domain": "spf.protection.outlook.com",
+       "issues": [],
+       "lookups": 0,
+       "record": "v=spf1 ip4:40.92.0.0/15 ip4:40.107.0.0/16 ip4:52.100.0.0/15 ip4:52.102.0.0/16 ip4:52.103.0.0/17 ip4:104.47.0.0/17 ip6:2a01:111:f400::/48 ip6:2a01:111:f403::/49 ip6:2a01:111:f403:8000::/51 ip6:2a01:111:f403:c000::/51 ip6:2a01:111:f403:f000::/52 -all"
+      }
+     ],
+     "domain": "akm.az",
+     "issues": [],
+     "lookups": 1,
+     "record": "v=spf1 include:spf.protection.outlook.com -all"
+    },
+    "uses_ptr": false
+   },
+   "tls_rpt": {
+    "error": null,
+    "found": false,
+    "record": null,
+    "rua": []
+   }
+  },
   "azercell.com": {
    "cached_at": "2026-11-20T22:45:53Z",
    "dkim": {

@@ -1,7 +1,2739 @@
 {
- "captured_at": "2026-12-09T06:33:17Z",
+ "captured_at": "2026-12-09T07:16:59Z",
  "note": "Cached live lookalike scans for FailSafe offline demo mode (FAILSAFE_OFFLINE=1). Regenerate with scripts/cache_lookalike.py.",
  "scans": {
+  "akm.az": {
+   "cached_at": "2026-12-09T07:16:59Z",
+   "checked": 110,
+   "counts": {
+    "check_failed": 1,
+    "defensive": 0,
+    "high": 9,
+    "low": 2,
+    "marked": 0,
+    "medium": 3,
+    "unresolved": 95
+   },
+   "discovery": {
+    "ct_error": "certificate transparency not checked",
+    "error": null,
+    "results": []
+   },
+   "domain": "akm.az",
+   "error": null,
+   "generated": 110,
+   "input": "akm.az",
+   "not_resolving": [
+    {
+     "ascii": "xn--km-6kc.az",
+     "certificates": null,
+     "detail": "Cyrillic а for a",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "аkm.az",
+     "error": null,
+     "rank": 0,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "xn--km-tfb.az",
+     "certificates": null,
+     "detail": "Azerbaijani ə for a",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "əkm.az",
+     "error": null,
+     "rank": 1,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "idn_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "akrn.az",
+     "certificates": null,
+     "detail": "rn for m",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akrn.az",
+     "error": null,
+     "rank": 2,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "ascii_homoglyph",
+     "web_available": null
+    },
+    {
+     "ascii": "akm.net",
+     "certificates": null,
+     "detail": ".net instead of .az",
+     "dns_observed": [],
+     "domain": "akm.net",
+     "error": "NS servfail; A servfail; AAAA servfail; MX servfail",
+     "rank": 4,
+     "sources": null,
+     "status": "check_failed",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "akm.biz",
+     "certificates": null,
+     "detail": ".biz instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm.biz",
+     "error": null,
+     "rank": 9,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "akm.online",
+     "certificates": null,
+     "detail": ".online instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm.online",
+     "error": null,
+     "rank": 10,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "akm.site",
+     "certificates": null,
+     "detail": ".site instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm.site",
+     "error": null,
+     "rank": 11,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "akm.com.az",
+     "certificates": null,
+     "detail": ".com.az instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm.com.az",
+     "error": null,
+     "rank": 13,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "akm.net.az",
+     "certificates": null,
+     "detail": ".net.az instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm.net.az",
+     "error": null,
+     "rank": 14,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "akm.org.az",
+     "certificates": null,
+     "detail": ".org.az instead of .az",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm.org.az",
+     "error": null,
+     "rank": 15,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-az.com",
+     "certificates": null,
+     "detail": ".az hyphenated into the name on .com",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-az.com",
+     "error": null,
+     "rank": 17,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "tld_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "km.az",
+     "certificates": null,
+     "detail": "missing 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "km.az",
+     "error": null,
+     "rank": 18,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "omission",
+     "web_available": null
+    },
+    {
+     "ascii": "am.az",
+     "certificates": null,
+     "detail": "missing 'k'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "am.az",
+     "error": null,
+     "rank": 19,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "omission",
+     "web_available": null
+    },
+    {
+     "ascii": "ak.az",
+     "certificates": null,
+     "detail": "missing 'm'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "ak.az",
+     "error": null,
+     "rank": 20,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "omission",
+     "web_available": null
+    },
+    {
+     "ascii": "kam.az",
+     "certificates": null,
+     "detail": "'a' and 'k' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "kam.az",
+     "error": null,
+     "rank": 21,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "amk.az",
+     "certificates": null,
+     "detail": "'k' and 'm' swapped",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "amk.az",
+     "error": null,
+     "rank": 22,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "transposition",
+     "web_available": null
+    },
+    {
+     "ascii": "aakm.az",
+     "certificates": null,
+     "detail": "doubled 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "aakm.az",
+     "error": null,
+     "rank": 23,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "akkm.az",
+     "certificates": null,
+     "detail": "doubled 'k'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akkm.az",
+     "error": null,
+     "rank": 24,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "repetition",
+     "web_available": null
+    },
+    {
+     "ascii": "ekm.az",
+     "certificates": null,
+     "detail": "'e' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "ekm.az",
+     "error": null,
+     "rank": 25,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "ukm.az",
+     "certificates": null,
+     "detail": "'u' for 'a'",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "ukm.az",
+     "error": null,
+     "rank": 28,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "vowel_swap",
+     "web_available": null
+    },
+    {
+     "ascii": "qkm.az",
+     "certificates": null,
+     "detail": "'q' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "qkm.az",
+     "error": null,
+     "rank": 29,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "wkm.az",
+     "certificates": null,
+     "detail": "'w' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "wkm.az",
+     "error": null,
+     "rank": 30,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "skm.az",
+     "certificates": null,
+     "detail": "'s' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "skm.az",
+     "error": null,
+     "rank": 31,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "zkm.az",
+     "certificates": null,
+     "detail": "'z' for 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "zkm.az",
+     "error": null,
+     "rank": 32,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "aom.az",
+     "certificates": null,
+     "detail": "'o' for 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "aom.az",
+     "error": null,
+     "rank": 34,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "alm.az",
+     "certificates": null,
+     "detail": "'l' for 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "alm.az",
+     "error": null,
+     "rank": 35,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "ajm.az",
+     "certificates": null,
+     "detail": "'j' for 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "ajm.az",
+     "error": null,
+     "rank": 37,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "akn.az",
+     "certificates": null,
+     "detail": "'n' for 'm' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akn.az",
+     "error": null,
+     "rank": 38,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "replacement",
+     "web_available": null
+    },
+    {
+     "ascii": "akms.az",
+     "certificates": null,
+     "detail": "plural 's' added",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akms.az",
+     "error": null,
+     "rank": 41,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "plural",
+     "web_available": null
+    },
+    {
+     "ascii": "a-km.az",
+     "certificates": null,
+     "detail": "hyphen added: a-km",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "a-km.az",
+     "error": null,
+     "rank": 42,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "ak-m.az",
+     "certificates": null,
+     "detail": "hyphen added: ak-m",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "ak-m.az",
+     "error": null,
+     "rank": 43,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "hyphenation",
+     "web_available": null
+    },
+    {
+     "ascii": "qakm.az",
+     "certificates": null,
+     "detail": "extra 'q' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "qakm.az",
+     "error": null,
+     "rank": 44,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "aqkm.az",
+     "certificates": null,
+     "detail": "extra 'q' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "aqkm.az",
+     "error": null,
+     "rank": 45,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "wakm.az",
+     "certificates": null,
+     "detail": "extra 'w' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "wakm.az",
+     "error": null,
+     "rank": 46,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "awkm.az",
+     "certificates": null,
+     "detail": "extra 'w' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "awkm.az",
+     "error": null,
+     "rank": 47,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "sakm.az",
+     "certificates": null,
+     "detail": "extra 's' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "sakm.az",
+     "error": null,
+     "rank": 48,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "askm.az",
+     "certificates": null,
+     "detail": "extra 's' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "askm.az",
+     "error": null,
+     "rank": 49,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "zakm.az",
+     "certificates": null,
+     "detail": "extra 'z' before 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "zakm.az",
+     "error": null,
+     "rank": 50,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "azkm.az",
+     "certificates": null,
+     "detail": "extra 'z' after 'a' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "azkm.az",
+     "error": null,
+     "rank": 51,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "aikm.az",
+     "certificates": null,
+     "detail": "extra 'i' before 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "aikm.az",
+     "error": null,
+     "rank": 52,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "akim.az",
+     "certificates": null,
+     "detail": "extra 'i' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akim.az",
+     "error": null,
+     "rank": 53,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "aokm.az",
+     "certificates": null,
+     "detail": "extra 'o' before 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "aokm.az",
+     "error": null,
+     "rank": 54,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "akom.az",
+     "certificates": null,
+     "detail": "extra 'o' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akom.az",
+     "error": null,
+     "rank": 55,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "alkm.az",
+     "certificates": null,
+     "detail": "extra 'l' before 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "alkm.az",
+     "error": null,
+     "rank": 56,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "aklm.az",
+     "certificates": null,
+     "detail": "extra 'l' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "aklm.az",
+     "error": null,
+     "rank": 57,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "amkm.az",
+     "certificates": null,
+     "detail": "extra 'm' before 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "amkm.az",
+     "error": null,
+     "rank": 58,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "akmm.az",
+     "certificates": null,
+     "detail": "extra 'm' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akmm.az",
+     "error": null,
+     "rank": 59,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "ajkm.az",
+     "certificates": null,
+     "detail": "extra 'j' before 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "ajkm.az",
+     "error": null,
+     "rank": 60,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "akjm.az",
+     "certificates": null,
+     "detail": "extra 'j' after 'k' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akjm.az",
+     "error": null,
+     "rank": 61,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "aknm.az",
+     "certificates": null,
+     "detail": "extra 'n' before 'm' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "aknm.az",
+     "error": null,
+     "rank": 62,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "akmn.az",
+     "certificates": null,
+     "detail": "extra 'n' after 'm' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akmn.az",
+     "error": null,
+     "rank": 63,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "akmj.az",
+     "certificates": null,
+     "detail": "extra 'j' after 'm' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akmj.az",
+     "error": null,
+     "rank": 64,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "akmk.az",
+     "certificates": null,
+     "detail": "extra 'k' after 'm' (adjacent key)",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akmk.az",
+     "error": null,
+     "rank": 65,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "insertion",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-login.az",
+     "certificates": null,
+     "detail": "'login' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-login.az",
+     "error": null,
+     "rank": 66,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "login-akm.az",
+     "certificates": null,
+     "detail": "'login' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "login-akm.az",
+     "error": null,
+     "rank": 67,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-login.com",
+     "certificates": null,
+     "detail": "'login' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-login.com",
+     "error": null,
+     "rank": 68,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "login-akm.com",
+     "certificates": null,
+     "detail": "'login' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "login-akm.com",
+     "error": null,
+     "rank": 69,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-secure.az",
+     "certificates": null,
+     "detail": "'secure' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-secure.az",
+     "error": null,
+     "rank": 70,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "secure-akm.az",
+     "certificates": null,
+     "detail": "'secure' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "secure-akm.az",
+     "error": null,
+     "rank": 71,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-secure.com",
+     "certificates": null,
+     "detail": "'secure' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-secure.com",
+     "error": null,
+     "rank": 72,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "secure-akm.com",
+     "certificates": null,
+     "detail": "'secure' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "secure-akm.com",
+     "error": null,
+     "rank": 73,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-support.az",
+     "certificates": null,
+     "detail": "'support' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-support.az",
+     "error": null,
+     "rank": 74,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "support-akm.az",
+     "certificates": null,
+     "detail": "'support' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "support-akm.az",
+     "error": null,
+     "rank": 75,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-support.com",
+     "certificates": null,
+     "detail": "'support' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-support.com",
+     "error": null,
+     "rank": 76,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "support-akm.com",
+     "certificates": null,
+     "detail": "'support' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "support-akm.com",
+     "error": null,
+     "rank": 77,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-pay.az",
+     "certificates": null,
+     "detail": "'pay' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-pay.az",
+     "error": null,
+     "rank": 78,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pay-akm.az",
+     "certificates": null,
+     "detail": "'pay' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pay-akm.az",
+     "error": null,
+     "rank": 79,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-pay.com",
+     "certificates": null,
+     "detail": "'pay' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-pay.com",
+     "error": null,
+     "rank": 80,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "pay-akm.com",
+     "certificates": null,
+     "detail": "'pay' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "pay-akm.com",
+     "error": null,
+     "rank": 81,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-billing.az",
+     "certificates": null,
+     "detail": "'billing' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-billing.az",
+     "error": null,
+     "rank": 82,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "billing-akm.az",
+     "certificates": null,
+     "detail": "'billing' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "billing-akm.az",
+     "error": null,
+     "rank": 83,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-billing.com",
+     "certificates": null,
+     "detail": "'billing' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-billing.com",
+     "error": null,
+     "rank": 84,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "billing-akm.com",
+     "certificates": null,
+     "detail": "'billing' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "billing-akm.com",
+     "error": null,
+     "rank": 85,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-invoice.az",
+     "certificates": null,
+     "detail": "'invoice' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-invoice.az",
+     "error": null,
+     "rank": 86,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "invoice-akm.az",
+     "certificates": null,
+     "detail": "'invoice' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "invoice-akm.az",
+     "error": null,
+     "rank": 87,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-invoice.com",
+     "certificates": null,
+     "detail": "'invoice' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-invoice.com",
+     "error": null,
+     "rank": 88,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "invoice-akm.com",
+     "certificates": null,
+     "detail": "'invoice' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "invoice-akm.com",
+     "error": null,
+     "rank": 89,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-mail.az",
+     "certificates": null,
+     "detail": "'mail' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-mail.az",
+     "error": null,
+     "rank": 90,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "mail-akm.az",
+     "certificates": null,
+     "detail": "'mail' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "mail-akm.az",
+     "error": null,
+     "rank": 91,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-mail.com",
+     "certificates": null,
+     "detail": "'mail' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-mail.com",
+     "error": null,
+     "rank": 92,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "mail-akm.com",
+     "certificates": null,
+     "detail": "'mail' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "mail-akm.com",
+     "error": null,
+     "rank": 93,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-account.az",
+     "certificates": null,
+     "detail": "'account' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-account.az",
+     "error": null,
+     "rank": 94,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "account-akm.az",
+     "certificates": null,
+     "detail": "'account' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "account-akm.az",
+     "error": null,
+     "rank": 95,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-account.com",
+     "certificates": null,
+     "detail": "'account' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-account.com",
+     "error": null,
+     "rank": 96,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "account-akm.com",
+     "certificates": null,
+     "detail": "'account' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "account-akm.com",
+     "error": null,
+     "rank": 97,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-verify.az",
+     "certificates": null,
+     "detail": "'verify' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-verify.az",
+     "error": null,
+     "rank": 98,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "verify-akm.az",
+     "certificates": null,
+     "detail": "'verify' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "verify-akm.az",
+     "error": null,
+     "rank": 99,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-verify.com",
+     "certificates": null,
+     "detail": "'verify' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-verify.com",
+     "error": null,
+     "rank": 100,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "verify-akm.com",
+     "certificates": null,
+     "detail": "'verify' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "verify-akm.com",
+     "error": null,
+     "rank": 101,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-portal.az",
+     "certificates": null,
+     "detail": "'portal' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-portal.az",
+     "error": null,
+     "rank": 102,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "portal-akm.az",
+     "certificates": null,
+     "detail": "'portal' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "portal-akm.az",
+     "error": null,
+     "rank": 103,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-portal.com",
+     "certificates": null,
+     "detail": "'portal' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-portal.com",
+     "error": null,
+     "rank": 104,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "portal-akm.com",
+     "certificates": null,
+     "detail": "'portal' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "portal-akm.com",
+     "error": null,
+     "rank": 105,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "akm-online.az",
+     "certificates": null,
+     "detail": "'online' added after the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "akm-online.az",
+     "error": null,
+     "rank": 106,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "online-akm.az",
+     "certificates": null,
+     "detail": "'online' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "online-akm.az",
+     "error": null,
+     "rank": 107,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    },
+    {
+     "ascii": "online-akm.com",
+     "certificates": null,
+     "detail": "'online' added before the name",
+     "dns_observed": [
+      "NS"
+     ],
+     "domain": "online-akm.com",
+     "error": null,
+     "rank": 109,
+     "sources": null,
+     "status": "does not resolve",
+     "technique": "keyword",
+     "web_available": null
+    }
+   ],
+   "offline": false,
+   "original": {
+    "mx": [
+     {
+      "exchange": "akm-az.mail.protection.outlook.com",
+      "note": null,
+      "preference": 0,
+      "unusable_reason": null,
+      "usable": true
+     }
+    ],
+    "ns": [
+     "ns1.akm.az",
+     "ns2.akm.az"
+    ],
+    "status": "resolves"
+   },
+   "results": [
+    {
+     "a": [],
+     "aaaa": [],
+     "ascii": "akm.com",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".com instead of .az",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "akm.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "none",
+      "record": "v=DMARC1; p=none; rua=mailto:dmarc@rnkwg8f7.uriports.com; ruf=mailto:dmarc@rnkwg8f7.uriports.com; fo=1:d:s"
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "akm.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "mx1.hc1333-60.eu.iphmx.com",
+       "note": null,
+       "preference": 1,
+       "unusable_reason": null,
+       "usable": true
+      },
+      {
+       "exchange": "mx2.hc1333-60.eu.iphmx.com",
+       "note": null,
+       "preference": 2,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "a1-124.akam.net",
+      "a10-64.akam.net",
+      "a13-65.akam.net",
+      "a22-66.akam.net",
+      "a7-64.akam.net",
+      "a8-67.akam.net"
+     ],
+     "null_mx": false,
+     "rank": 3,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": true,
+     "spf": "v=spf1 include:spf.protection.outlook.com include:spf.ak-int.net include:mktomail.com ~all",
+     "spf_authorizes": true,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": false,
+     "web_available": null,
+     "why": "Resembles akm.az (.com instead of .az), has MX mx1.hc1333-60.eu.iphmx.com and an SPF record that authorizes senders: it can send email and receive replies. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "198.185.159.144",
+      "198.185.159.145",
+      "198.49.23.144",
+      "198.49.23.145"
+     ],
+     "aaaa": [],
+     "ascii": "akm.io",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".io instead of .az",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "akm.io",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "akm.io",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "aspmx.l.google.com",
+       "note": null,
+       "preference": 1,
+       "unusable_reason": null,
+       "usable": true
+      },
+      {
+       "exchange": "alt1.aspmx.l.google.com",
+       "note": null,
+       "preference": 5,
+       "unusable_reason": null,
+       "usable": true
+      },
+      {
+       "exchange": "alt2.aspmx.l.google.com",
+       "note": null,
+       "preference": 5,
+       "unusable_reason": null,
+       "usable": true
+      },
+      {
+       "exchange": "aspmx2.googlemail.com",
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
+      },
+      {
+       "exchange": "aspmx3.googlemail.com",
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "pdns1.registrar-servers.com",
+      "pdns2.registrar-servers.com"
+     ],
+     "null_mx": false,
+     "rank": 7,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles akm.az (.io instead of .az) and has MX aspmx.l.google.com: it can receive mail and reply inside a conversation. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "185.155.220.101"
+     ],
+     "aaaa": [
+      "2a10:9903:311:186::1"
+     ],
+     "ascii": "akm.info",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".info instead of .az",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "akm.info",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "reject",
+      "record": "v=DMARC1;p=reject; sp=reject; rua=mailto:dmarc@atworx.com; ruf=mailto:dmarc@atworx.com"
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "akm.info",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "mail.atworx.com",
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns1.eudns.nl",
+      "ns2.eudns.nl"
+     ],
+     "null_mx": false,
+     "rank": 8,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": true,
+     "spf": "v=spf1 a mx ip4:185.155.220.101 ip6:2a10:9903:311:186:0:0:0:1 ~all",
+     "spf_authorizes": true,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles akm.az (.info instead of .az), has MX mail.atworx.com and an SPF record that authorizes senders: it can send email and receive replies. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "192.0.78.24",
+      "192.0.78.25"
+     ],
+     "aaaa": [],
+     "ascii": "akm.xyz",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".xyz instead of .az",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "akm.xyz",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "akm.xyz",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "smtp.secureserver.net",
+       "note": null,
+       "preference": 0,
+       "unusable_reason": null,
+       "usable": true
+      },
+      {
+       "exchange": "mailstore1.secureserver.net",
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns13.domaincontrol.com",
+      "ns14.domaincontrol.com"
+     ],
+     "null_mx": false,
+     "rank": 12,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles akm.az (.xyz instead of .az) and has MX smtp.secureserver.net: it can receive mail and reply inside a conversation. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "76.76.21.21"
+     ],
+     "aaaa": [],
+     "ascii": "ikm.az",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'i' for 'a'",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "ikm.az",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "ikm.az",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "aspmx.l.google.com",
+       "note": null,
+       "preference": 1,
+       "unusable_reason": null,
+       "usable": true
+      },
+      {
+       "exchange": "alt1.aspmx.l.google.com",
+       "note": null,
+       "preference": 5,
+       "unusable_reason": null,
+       "usable": true
+      },
+      {
+       "exchange": "alt2.aspmx.l.google.com",
+       "note": null,
+       "preference": 5,
+       "unusable_reason": null,
+       "usable": true
+      },
+      {
+       "exchange": "alt3.aspmx.l.google.com",
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
+      },
+      {
+       "exchange": "alt4.aspmx.l.google.com",
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ajay.ns.cloudflare.com",
+      "oaklyn.ns.cloudflare.com"
+     ],
+     "null_mx": false,
+     "rank": 26,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": true,
+     "spf": "v=spf1 include:_spf.google.com -all",
+     "spf_authorizes": true,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "vowel_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles akm.az ('i' for 'a'), has MX aspmx.l.google.com and an SPF record that authorizes senders: it can send email and receive replies."
+    },
+    {
+     "a": [
+      "94.20.153.119"
+     ],
+     "aaaa": [],
+     "ascii": "amm.az",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'m' for 'k' (adjacent key)",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "amm.az",
+      "error": null,
+      "found": [
+       {
+        "key_bits": 2048,
+        "key_type": "rsa",
+        "name": "default._domainkey.amm.az",
+        "record": "v=DKIM1; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3QvHd3/hD1Trho9LyLs7Ma+2mgW2ui8AtJLSNay7odMw9OuCnbzH3Q3N6usv/9lkSEdxWA6PurHT6dfBe2yq6ck8KRJp1zkfbhSfYl+K9E/hNTB9OTISm+3riOXZ6kjCBQD0OAdXHv1H2rSKs5MX+/x1mcr+ebj38VfYQY96hpKCbsMFSYEiOv/7sEMnbEOa8GaFfGbsAoIckkuMRGdLjiUQmsr204GPv4qFH87o+f4EGvJTPPusXsbZnL9nxOtjnVopyigfVdhvNLMFYhommERyNL1zICbEv1DwEzd93ZDuz9x8bCz9QSksyS4CTWp34GEZ+f62y1T8qgQSirMV9wIDAQAB;",
+        "revoked": false,
+        "selector": "default",
+        "testing": false
+       }
+      ],
+      "issues": [],
+      "wildcard": false
+     },
+     "dkim_key_seen": true,
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "quarantine",
+      "record": "v=DMARC1; p=quarantine; adkim=s; aspf=s"
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "amm.az",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "mail.amm.az",
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns1.amm.az",
+      "ns2.amm.az"
+     ],
+     "null_mx": false,
+     "rank": 36,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": true,
+     "spf": "v=spf1 +a +mx +a:determined-carson.94-20-153-119.plesk.page -all",
+     "spf_authorizes": true,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "replacement",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles akm.az ('m' for 'k' (adjacent key)), has MX mail.amm.az and an SPF record that authorizes senders: it can send email and receive replies."
+    },
+    {
+     "a": [
+      "62.212.239.135"
+     ],
+     "aaaa": [],
+     "ascii": "akj.az",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'j' for 'm' (adjacent key)",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "akj.az",
+      "error": null,
+      "found": [
+       {
+        "key_bits": 2048,
+        "key_type": "rsa",
+        "name": "default._domainkey.akj.az",
+        "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArqrL9tZiF3khkVr5KPY8hVaTFPuqTAqwN/7OEpT/Bnu5XKPZ5mJonBYKX2H9jEQ6StjTbr8A4nHaIvCoAIhl0YE0ZD2oxQ2evHiMakOPLLMdZKp3BUyyQdFgbxTOLOyjktll/6oO4JCvd8C+gML4+oOw1EeMUKf/UdJbs/VxAPnaiQBLrNTpWFq208ItBoShACbm1VaBX4N32Moj5onhwmqhY/moyhi6Ge35Ugsx6OsbV7TZ1X8QpL5yiVp8LgwoYVGCxQOGCMF9ZBJBX8kLPNLhWiMBwy0xYs+XntFNYBwxQcHjtyBx/ZRg7KwqlIdjzbwisqohUMDvuvVuIeKDQQIDAQAB;",
+        "revoked": false,
+        "selector": "default",
+        "testing": false
+       }
+      ],
+      "issues": [],
+      "wildcard": false
+     },
+     "dkim_key_seen": true,
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "none",
+      "record": "v=DMARC1; p=none;"
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "akj.az",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "akj.az",
+       "note": null,
+       "preference": 0,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "nizami.yer.az",
+      "ulduz.yer.az"
+     ],
+     "null_mx": false,
+     "rank": 39,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": true,
+     "spf": "v=spf1 +a +mx +ip4:62.212.239.135 ~all",
+     "spf_authorizes": true,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "replacement",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles akm.az ('j' for 'm' (adjacent key)), has MX akj.az and an SPF record that authorizes senders: it can send email and receive replies."
+    },
+    {
+     "a": [
+      "176.57.64.57"
+     ],
+     "aaaa": [],
+     "ascii": "akk.az",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'k' for 'm' (adjacent key)",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "akk.az",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "akk.az",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "mx.zoho.com",
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
+      },
+      {
+       "exchange": "mx2.zoho.com",
+       "note": null,
+       "preference": 20,
+       "unusable_reason": null,
+       "usable": true
+      },
+      {
+       "exchange": "mx3.zoho.com",
+       "note": null,
+       "preference": 50,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns1.tildadns.com",
+      "ns2.tildadns.com"
+     ],
+     "null_mx": false,
+     "rank": 40,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": true,
+     "spf": "v=spf1 include:zoho.com ~all",
+     "spf_authorizes": true,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "replacement",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles akm.az ('k' for 'm' (adjacent key)), has MX mx.zoho.com and an SPF record that authorizes senders: it can send email and receive replies."
+    },
+    {
+     "a": [
+      "217.160.0.245"
+     ],
+     "aaaa": [
+      "2001:8d8:100f:f000::286"
+     ],
+     "ascii": "akm-online.com",
+     "can_receive_email": true,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'online' added after the name",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "akm-online.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": true,
+      "p": "none",
+      "record": "v=DMARC1; p=none;"
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "akm-online.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": true,
+     "mx": [
+      {
+       "exchange": "mx00.ionos.de",
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
+      },
+      {
+       "exchange": "mx01.ionos.de",
+       "note": null,
+       "preference": 10,
+       "unusable_reason": null,
+       "usable": true
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns1043.ui-dns.org",
+      "ns1086.ui-dns.biz",
+      "ns1109.ui-dns.de",
+      "ns1119.ui-dns.com"
+     ],
+     "null_mx": false,
+     "rank": 108,
+     "resolves": true,
+     "risk": "HIGH",
+     "risk_unmarked": "HIGH",
+     "sending_dns_evidence": true,
+     "spf": "v=spf1 include:_spf-eu.ionos.com ~all",
+     "spf_authorizes": true,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "keyword",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles akm.az ('online' added after the name), has MX mx00.ionos.de and an SPF record that authorizes senders: it can send email and receive replies."
+    },
+    {
+     "a": [
+      "15.197.225.128",
+      "3.33.251.168"
+     ],
+     "aaaa": [],
+     "ascii": "akm.org",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".org instead of .az",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "akm.org",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "akm.org",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [],
+     "mx_observed": true,
+     "ns": [
+      "ns49.domaincontrol.com",
+      "ns50.domaincontrol.com"
+     ],
+     "null_mx": false,
+     "rank": 5,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles akm.az (.org instead of .az) and has DNS address 15.197.225.128. Sending or receiving capability was not established. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "104.21.84.94",
+      "172.67.190.231"
+     ],
+     "aaaa": [
+      "2606:4700:3035::ac43:bee7",
+      "2606:4700:3036::6815:545e"
+     ],
+     "ascii": "okm.az",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'o' for 'a'",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "okm.az",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "okm.az",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [],
+     "mx_observed": true,
+     "ns": [
+      "kaiser.ns.cloudflare.com",
+      "rosalyn.ns.cloudflare.com"
+     ],
+     "null_mx": false,
+     "rank": 27,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "vowel_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles akm.az ('o' for 'a') and has DNS address 104.21.84.94. Sending or receiving capability was not established."
+    },
+    {
+     "a": [
+      "76.13.78.109"
+     ],
+     "aaaa": [],
+     "ascii": "aim.az",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": "'i' for 'k' (adjacent key)",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "aim.az",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "aim.az",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": false,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [],
+     "mx_observed": true,
+     "ns": [
+      "gordon.ns.cloudflare.com",
+      "nelly.ns.cloudflare.com"
+     ],
+     "null_mx": false,
+     "rank": 33,
+     "resolves": true,
+     "risk": "MEDIUM",
+     "risk_unmarked": "MEDIUM",
+     "sending_dns_evidence": false,
+     "spf": null,
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "replacement",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles akm.az ('i' for 'k' (adjacent key)) and has DNS address 76.13.78.109. Sending or receiving capability was not established."
+    },
+    {
+     "a": [
+      "13.248.169.48",
+      "76.223.54.146"
+     ],
+     "aaaa": [],
+     "ascii": "akm.co",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".co instead of .az",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "akm.co",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "akm.co",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": true,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "",
+       "preference": 0,
+       "unusable_reason": "null MX",
+       "usable": false
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns3.afternic.com",
+      "ns4.afternic.com"
+     ],
+     "null_mx": true,
+     "rank": 6,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "LOW",
+     "sending_dns_evidence": false,
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles akm.az (.co instead of .az) but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, a typical defensive registration. The same name on another TLD often belongs to an unrelated organization; confirm ownership before acting."
+    },
+    {
+     "a": [
+      "13.248.169.48",
+      "76.223.54.146"
+     ],
+     "aaaa": [],
+     "ascii": "akmaz.com",
+     "can_receive_email": false,
+     "certificate_seen": null,
+     "defensive": false,
+     "defensive_evidence": null,
+     "detail": ".az folded into the name on .com",
+     "dkim": {
+      "checked": [
+       "default",
+       "google",
+       "selector1",
+       "selector2"
+      ],
+      "dns_errors": [],
+      "domain": "akmaz.com",
+      "error": null,
+      "found": [],
+      "issues": [
+       "no DKIM key found at common selectors (domain may use a custom selector)"
+      ],
+      "wildcard": false
+     },
+     "dkim_key_seen": false,
+     "dmarc": {
+      "error": null,
+      "found": false,
+      "p": null,
+      "record": null
+     },
+     "dns_observed": [
+      "NS",
+      "A",
+      "AAAA",
+      "MX"
+     ],
+     "domain": "akmaz.com",
+     "error": null,
+     "likely_yours": false,
+     "likely_yours_reason": null,
+     "locked_down": true,
+     "mail_checked": true,
+     "mail_ready": false,
+     "mx": [
+      {
+       "exchange": "",
+       "preference": 0,
+       "unusable_reason": "null MX",
+       "usable": false
+      }
+     ],
+     "mx_observed": true,
+     "ns": [
+      "ns1.afternic.com",
+      "ns2.afternic.com"
+     ],
+     "null_mx": true,
+     "rank": 16,
+     "resolves": true,
+     "risk": "LOW",
+     "risk_unmarked": "LOW",
+     "sending_dns_evidence": false,
+     "spf": "v=spf1 -all",
+     "spf_authorizes": false,
+     "spf_multiple": false,
+     "spf_observed": true,
+     "status": "resolves",
+     "technique": "tld_swap",
+     "web": true,
+     "web_available": null,
+     "why": "Resembles akm.az (.az folded into the name on .com) but has a null MX and 'v=spf1 -all': it is set up to send and receive no email, a typical defensive registration."
+    }
+   ],
+   "scan_ms": 12099,
+   "unresolved_top": [
+    {
+     "ascii": "xn--km-6kc.az",
+     "detail": "Cyrillic а for a",
+     "domain": "аkm.az",
+     "rank": 0,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "xn--km-tfb.az",
+     "detail": "Azerbaijani ə for a",
+     "domain": "əkm.az",
+     "rank": 1,
+     "technique": "idn_homoglyph"
+    },
+    {
+     "ascii": "akrn.az",
+     "detail": "rn for m",
+     "domain": "akrn.az",
+     "rank": 2,
+     "technique": "ascii_homoglyph"
+    },
+    {
+     "ascii": "akm.biz",
+     "detail": ".biz instead of .az",
+     "domain": "akm.biz",
+     "rank": 9,
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "akm.online",
+     "detail": ".online instead of .az",
+     "domain": "akm.online",
+     "rank": 10,
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "akm.site",
+     "detail": ".site instead of .az",
+     "domain": "akm.site",
+     "rank": 11,
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "akm.com.az",
+     "detail": ".com.az instead of .az",
+     "domain": "akm.com.az",
+     "rank": 13,
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "akm.net.az",
+     "detail": ".net.az instead of .az",
+     "domain": "akm.net.az",
+     "rank": 14,
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "akm.org.az",
+     "detail": ".org.az instead of .az",
+     "domain": "akm.org.az",
+     "rank": 15,
+     "technique": "tld_swap"
+    },
+    {
+     "ascii": "akm-az.com",
+     "detail": ".az hyphenated into the name on .com",
+     "domain": "akm-az.com",
+     "rank": 17,
+     "technique": "tld_swap"
+    }
+   ]
+  },
   "bakcell.com": {
    "cached_at": "2026-12-09T06:33:12Z",
    "checked": 160,

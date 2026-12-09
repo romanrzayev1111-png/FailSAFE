@@ -101,7 +101,7 @@ from app import db
 from app.dmarc import organizational_domain
 from app.lookalike import scan
 db.init_db()
-for dom in ("innoway.az", "paypal.com", "bakcell.com", "pashabank.az"):
+for dom in ("innoway.az", "paypal.com", "bakcell.com", "pashabank.az", "akm.az"):
     org = organizational_domain(dom)
     r = scan(dom)
     if r.get("error"):
@@ -126,7 +126,7 @@ db.init_db()
 info = offline_info() or {}
 if info.get("error") or not info.get("domains"):
     print("offline cache unavailable:", info.get("error")); sys.exit(1)
-demo_domains = [d for d in ("innoway.az", "paypal.com", "bakcell.com", "pashabank.az") if d in info["domains"]]
+demo_domains = [d for d in ("innoway.az", "paypal.com", "bakcell.com", "pashabank.az", "akm.az") if d in info["domains"]]
 for dom in demo_domains:
     db.upsert_verified_domain(1, dom, seeded_demo=True)
 have = {r["domain"] for r in db.portfolio(org_id=1) if r.get("verdict")}
