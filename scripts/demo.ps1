@@ -93,7 +93,7 @@ if ($ResetAuth) {
 & $Py scripts\seed_drift.py innoway.az --hours-ago 12
 if ($LASTEXITCODE -ne 0) { Write-Host "seed_drift.py failed" -ForegroundColor Red; exit 1 }
 
-# 5. Seed: a lookalike check for innoway.az from the offline cache, stored like the app stores one
+# 5. Seed: a lookalike check for every demo domain from the offline cache, stored like the app stores one
 #    (the report shows the lookalike section only for a check from the last 7 days)
 $lookalike = @'
 import sys
@@ -101,17 +101,19 @@ from app import db
 from app.dmarc import organizational_domain
 from app.lookalike import scan
 db.init_db()
-org = organizational_domain("innoway.az")
-r = scan("innoway.az")
-if r.get("error"):
-    print("lookalike check failed:", r["error"]); sys.exit(1)
-db.save_lookalike_scan(org, r)
-print("lookalike check stored for %s: %s names checked (cached data)" % (org, r.get("checked", "?")))
+for dom in ("innoway.az", "paypal.com", "bakcell.com", "pashabank.az"):
+    org = organizational_domain(dom)
+    r = scan(dom)
+    if r.get("error"):
+        print("lookalike check failed:", dom, r["error"]); sys.exit(1)
+    db.save_lookalike_scan(org, r)
+    print("lookalike check stored for %s: %s names checked (cached data)" % (org, r.get("checked", "?")))
 '@
 $lookalike | & $Py -
 if ($LASTEXITCODE -ne 0) { Write-Host "lookalike seed failed" -ForegroundColor Red; exit 1 }
 
-# 6. Prefill the portfolio: every other domain in the offline cache, registered as Demo-verified (seeded)
+# 6. Prefill the portfolio: the demo domains (real public DNS captured in the offline cache), registered as
+#    Demo-verified (seeded)
 #    in Demo Org (org_id=1), through app.main.batch_scan -> collect -> evaluate -> db.save_scan.
 #    innoway.az is skipped: its latest scan must stay the one the seeded drift events point at.
 $prefill = @'
@@ -124,7 +126,8 @@ db.init_db()
 info = offline_info() or {}
 if info.get("error") or not info.get("domains"):
     print("offline cache unavailable:", info.get("error")); sys.exit(1)
-for dom in info["domains"]:
+demo_domains = [d for d in ("innoway.az", "paypal.com", "bakcell.com", "pashabank.az") if d in info["domains"]]
+for dom in demo_domains:
     db.upsert_verified_domain(1, dom, seeded_demo=True)
 have = {r["domain"] for r in db.portfolio(org_id=1) if r.get("verdict")}
 for dom in have:
@@ -132,7 +135,7 @@ for dom in have:
         sc = (db.latest_scan(dom, org_id=1) or {}).get("scan") or collect(dom)
         if not sc.get("error"):
             db.save_reputation(dom, assess_reputation(dom, sc, offline=True), org_id=1)
-todo = [d for d in info["domains"] if d not in have]
+todo = [d for d in demo_domains if d not in have]
 res = asyncio.run(batch_scan(todo, org_id=1))
 rows = res.get("rows") or res.get("results") or []
 bad = [r for r in rows if r.get("error")]
@@ -164,6 +167,9 @@ res = analyze_files(files, rdns=get_ptr)
 if res.get("error"):
     print("RUA seed failed:", res["error"]); sys.exit(1)
 db.save_inventory("demo-rua", res, org_id=1)
+# Automation: intake on for the demo organisation only, so "Load demo messages" works on stage.
+# Shadow mode stays on (the engine recommends, nothing is acted on). Real organisations keep intake off by default.
+db.set_automation_settings(1, {"intake_enabled": True, "shadow_mode": True}, None)
 print("RUA sender inventory seeded: %d messages across %d senders (%s)"
       % (res["total_volume"], len(res["senders"]), ", ".join(res["policy_domains"])))
 '@
